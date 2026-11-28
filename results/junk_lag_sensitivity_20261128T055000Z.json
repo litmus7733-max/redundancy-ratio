@@ -1,0 +1,44 @@
+{
+  "analysis": "junk spread publication-lag sensitivity (signal only, not a backtest)",
+  "created_utc": "2026-11-28T05:50:00Z",
+  "input_run_id": "20261128T050030Z",
+  "input_sha256": {
+    "junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "monthly_audit.csv": "2662e0cc94c9a61003488da878a8e7631ec04fdbaeb2fc349347b164c7b24808"
+  },
+  "months": 358,
+  "months_signal_between_3_and_9": 293,
+  "rr_rule": "spread<=3 -> +30, >=9 -> -30, linear between (10 RR pp per 1 spread pp)",
+  "alternatives": {
+    "same_day": {
+      "months_compared": 357,
+      "months_rr_changed": 285,
+      "mean_abs_rr_change_pp": 0.61,
+      "max_abs_rr_change_pp": 4.2,
+      "max_change_month": "2020-02",
+      "months_change_ge_5pp": 0,
+      "months_change_ge_10pp": 0,
+      "months_zone_changed": 7
+    },
+    "one_older": {
+      "months_compared": 358,
+      "months_rr_changed": 266,
+      "mean_abs_rr_change_pp": 0.44,
+      "max_abs_rr_change_pp": 3.6,
+      "max_change_month": "2022-06",
+      "months_change_ge_5pp": 0,
+      "months_change_ge_10pp": 0,
+      "months_zone_changed": 0
+    },
+    "two_older": {
+      "months_compared": 358,
+      "months_rr_changed": 277,
+      "mean_abs_rr_change_pp": 0.72,
+      "max_abs_rr_change_pp": 7.3,
+      "max_change_month": "2002-06",
+      "months_change_ge_5pp": 3,
+      "months_change_ge_10pp": 0,
+      "months_zone_changed": 5
+    }
+  }
+}

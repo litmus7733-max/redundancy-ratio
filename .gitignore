@@ -9,6 +9,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+# 로컬 전용 기록(멈춤·오류 상세에 값이 들어갈 수 있음, 실행 잠금, 끊긴 실행 보관)
+data/local/
 
 # 백테스트 결과 중 지수 값이 그대로 들어간 대용량 데이터는 나중에 필요하면 여기서 제외 규칙 추가
 
