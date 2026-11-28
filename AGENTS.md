@@ -1,11 +1,17 @@
-# 여분 비율(yeobun-ratio) 프로젝트 설명서
+# 여분비율(Redundancy Ratio, RR) 프로젝트 설명서
 
 > CLAUDE.md(Engineer: Claude Code용)와 AGENTS.md(Reviewer: Codex용)는 **같은 내용**이다.
 > 한쪽을 고치면 다른 쪽도 똑같이 고친다.
 
 ## 1. 프로젝트 요약
 
-- **여분 비율(RR)** = 100% − 주식 비중.
+- **이름**: 영문 Redundancy Ratio, 약어 **RR**, 한글 **여분비율**.
+  GitHub 저장소 `litmus7733-max/redundancy-ratio`(비공개), 우분투 작업 폴더 `~/redundancy-ratio`.
+  2026-11-28에 예전 이름 `yeobun-ratio`에서 바꿨다. RR 계산식과 투자 규칙은 그대로다.
+  옛 보고서에 남은 옛 이름·주소는 기록이므로 고치지 않는다(GitHub이 옛 주소를 새 저장소로 연결한다).
+- **YR(Yeobun Ratio)과 다른 지표다.** YR은 PM의 개인 투자 결산에서 쓰는 별도 지표이며 이 프로젝트에서는 쓰지 않는다.
+  이 프로젝트의 비율 약어는 RR뿐이다.
+- **여분비율(RR)** = 100% − 주식 비중.
   - RR 30% → 주식 70%, 현금 30%
   - RR −30% → 주식 130% (순자산의 30%를 차입)
 - **대상 자산**: S&P 500 총수익 지수(배당 재투자 포함).

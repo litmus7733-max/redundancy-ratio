@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""여분 비율(yeobun-ratio) 데이터 갱신 스크립트.
+"""여분비율(Redundancy Ratio, RR) 데이터 갱신 스크립트.
 
 작업지시서 4~6번 단계를 한 번에 실행한다.
   4. 정크 스프레드(ICE BofA US High Yield OAS, FRED: BAMLH0A0HYM2) 최신화

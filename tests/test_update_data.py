@@ -63,7 +63,7 @@ class Env:
     """임시 복사본 하나."""
 
     def __init__(self):
-        self.dir = Path(tempfile.mkdtemp(prefix="yeobun_test_"))
+        self.dir = Path(tempfile.mkdtemp(prefix="rr_test_"))
         (self.dir / "scripts").mkdir()
         shutil.copy2(SCRIPT, self.dir / "scripts" / "update_data.py")
         shutil.copytree(REPO / "data", self.dir / "data",
