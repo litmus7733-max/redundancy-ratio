@@ -65,6 +65,9 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 - `RUN_ID` 형식: `YYYYMMDDTHHMMSSZ`(UTC).
 - 데이터 파일(data/raw, data/processed, data/local)은 라이선스 문제로 **GitHub에 올리지 않는다**(.gitignore). 이 컴퓨터에만 있다.
 - **업로드되는 기록(매니페스트, 업데이트 로그, 보고서, results/)에는 지수 값·스프레드 값 원값을 쓰지 않는다.** 날짜·건수·오류 종류·해시·차이 통계만 쓴다. 값이 필요한 상세는 data/local/ 또는 checks_detail.json(업로드 안 함)에 둔다. 스크립트는 정수부 3자리 이상 소수(지수 값 모양)를 로그에서 가리고, 매니페스트에 있으면 확정하지 않는다.
+- **Git 이력 재작성(2026-11-28, PM 승인 C안)**: 예전 커밋에 있던 데이터 값 5개를 `[값 생략]`으로 바꾸고 이력을 다시 썼다.
+  첫 커밋 말고는 커밋 번호가 모두 바뀌었다(대응표: `reports/2026-11-28_git_history_rewrite.md`). **재작성 이전에 받은 복사본에서 push하지 않는다**
+  (옛 값이 다시 올라간다). 새로 clone하거나 `git fetch origin && git reset --hard origin/main` 으로 맞춘다.
 
 ## 4. 데이터 정의
 
