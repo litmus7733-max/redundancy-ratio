@@ -54,13 +54,14 @@ data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일�
   fred_rejected/   사용되지 않은 FRED 스냅샷(대조 실패, 멈춤, 저장 실패·중단된 실행분. PM 확인용)
   yahoo/           Yahoo ^SP500TR, ^GSPC 원본 JSON          SP500TR_<RUN_ID>.json
   damodaran/       교차점검용 Damodaran 연간 수익률 HTML
-data/processed/    가공 데이터. 최신본(*.csv) + versions/<RUN_ID>/ (버전별 영구 보존)
+data/processed/    가공 데이터. versions/<RUN_ID>/ (버전별 영구 보존)
                    .staging/<RUN_ID>/ 는 확정 전 준비 위치(끝나면 비어 있음)
 data/manifests/    실행별 기록(입력·출력 SHA-256, 행 수, 점검 결과). 지수 값은 넣지 않는다. 업로드함.
                    매니페스트가 있는 실행만 "확정"된 실행이다.
-data/update_log.csv  데이터 갱신 이력(추가만). 지수 값은 넣지 않는다. 업로드함.
+data/update_log.csv  데이터 갱신 이력(완성된 행 보존, 새 행 추가). 원값은 넣지 않는다. 업로드함.
 data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오류 상세(값 포함 가능),
-                   incomplete/ 끊긴 실행의 흔적 보관, update.lock 실행 잠금
+                   incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
+                   update.lock 운영체제 잠금 파일(실행 후에도 경로는 남음)
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의
@@ -70,14 +71,16 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 
 - `RUN_ID` 형식: `YYYYMMDDTHHMMSSZ`(UTC).
 - 데이터 파일(data/raw, data/processed, data/local)은 라이선스 문제로 **GitHub에 올리지 않는다**(.gitignore). 이 컴퓨터에만 있다.
-- **업로드되는 기록(매니페스트, 업데이트 로그, 보고서, results/)에는 지수 값·스프레드 값 원값을 쓰지 않는다.** 날짜·건수·오류 종류·해시·차이 통계만 쓴다. 값이 필요한 상세는 data/local/ 또는 checks_detail.json(업로드 안 함)에 둔다. 스크립트는 정수부 3자리 이상 소수(지수 값 모양)를 로그에서 가리고, 매니페스트에 있으면 확정하지 않는다.
+- **업로드되는 기록(매니페스트, 업데이트 로그, 보고서, results/)에는 지수 값·스프레드 값 원값을 쓰지 않는다.** 날짜·건수·오류 종류·해시·차이 통계만 쓴다. 갱신 로그에는 고정된 오류 문구를 쓰고, 응답 원문과 예외 상세는 data/local/ 또는 checks_detail.json(업로드 안 함)에 둔다. 매니페스트에 지수 값으로 보이는 정수부 3자리 이상 소수가 있으면 확정하지 않는다.
 - **Git 이력 재작성(2026-11-28, PM 승인 C안)**: 예전 커밋에 있던 데이터 값 5개를 `[값 생략]`으로 바꾸고 이력을 다시 썼다.
   첫 커밋 말고는 커밋 번호가 모두 바뀌었다(대응표: `reports/2026-11-28_git_history_rewrite.md`). **재작성 이전에 받은 복사본에서 push하지 않는다**
   (옛 값이 다시 올라간다). 새로 clone하거나 `git fetch origin && git reset --hard origin/main` 으로 맞춘다.
 
 ## 4. 데이터 정의
 
-### 정크 스프레드 — `data/processed/junk_spread_daily.csv` (date, junk_spread, source)
+아래 가공 파일은 확정 실행의 `data/processed/versions/<RUN_ID>/`에 있다.
+
+### 정크 스프레드 — `junk_spread_daily.csv` (date, junk_spread, source)
 - ICE BofA US High Yield Index Option-Adjusted Spread (FRED: BAMLH0A0HYM2), 단위 %.
 - PM 제공 원본 위에 FRED 최신 스냅샷을 시간순으로 이어 붙인다.
   - 겹치는 날짜는 **먼저 있던 값을 유지**하고 새 값과 대조만 한다.
@@ -86,10 +89,10 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 - FRED는 2026년 4월부터 최근 3년치만 제공한다 → 과거 스냅샷(data/raw/fred)이 없어지면 복구할 수 없다. 지우지 말 것.
 - 빈 값(휴일 등)은 빈 칸 그대로 둔다. 월말이 주말이면 ICE가 주말 날짜 값을 내기도 한다(그대로 보존).
 
-### S&P 500 TR — `data/processed/sp500tr.csv` (date, sp500tr)
+### S&P 500 TR — `sp500tr.csv` (date, sp500tr)
 - 출처: Yahoo Finance `^SP500TR`(S&P Dow Jones Indices의 공식 S&P 500 Total Return 지수), 일별 종가, 1988-01-04부터.
 - Yahoo가 주는 float32 근삿값을 소수 2자리로 반올림(공식 지수 표기 자릿수).
-- **가장 최근 거래일은 잠정치로 보고 제외**한다(규칙 버전 2). 다음 거래일 자료가 생기면 포함된다. Yahoo가 장 마감 몇 시간 뒤에도 마지막 날 값을 고친 적이 있다(2026-11-27, 0.0002%).
+- **가장 최근 거래일은 잠정치로 보고 제외**한다(규칙 버전 2). 다음 거래일 자료가 생기면 포함된다. 새 갱신은 미국 동부 18시까지 지난 가장 최근 NYSE 거래일이 Yahoo에 있는지 잠정치 제외 전에 확인한다. Yahoo가 장 마감 몇 시간 뒤에도 마지막 날 값을 고친 적이 있다(2026-11-27, 0.0002%).
 - 가공 규칙 버전은 `RULES_VERSION`과 매니페스트의 `rules_version`에 기록한다. `--rebuild`는 그 실행 당시 규칙으로 재현한다.
 - 1988~1996 자료는 주식사이클맨의 초기 고점 계산용. 1997년 이전 고점은 1996년 안에 있다(1987년 고점은 이보다 훨씬 낮음).
 - 점검(다르면 멈춤): 종목 기호(^SP500TR)·통화·시간대, 끝난 거래일의 빈 종가, 첫 거래일(1988-01-04),
@@ -101,7 +104,7 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
   S&P DJI 또는 공식 지수를 인용한 공시로 확인한다. 기대한 비교 연도가 빠지면 경고한다.
 - 다음 갱신 때 과거 값이 바뀌거나 사라지면 멈추고 PM에게 질문.
 
-### 월말 자료 — `data/processed/monthly.csv` (date, sp500tr, junk_spread)
+### 월말 자료 — `monthly.csv` (date, sp500tr, junk_spread)
 - `date` = 그 달 **S&P 마지막 거래일**(리밸런싱 시점). 예: 2024-03은 Good Friday 때문에 2024-03-28.
   - 1997-01~2026-10의 358개월 중 **달력상 월말과 다른 달은 107개월**이다:
     월말이 주말이라 마지막 평일로 옮긴 달 99개월 + **마지막 평일도 휴장이라 더 앞당긴 달 8개월**
@@ -110,6 +113,7 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 - `junk_spread` = 그 날보다 **앞선 날짜** 중 가장 최근 값. ICE 종가 기준 값은 장 마감 후 산출되므로 당일 값은 쓰지 않는다.
   전날 관측값이 리밸런싱일 장 마감 전에 공개됐다고 **가정**한다(아래 "가정과 한계").
 - 미완료 월 제외: 다음 달 S&P 자료가 생기고 달력상 월이 끝난 경우에만 포함.
+- 완료 월에 필요한 직전 S&P 거래일까지 정크 스프레드 관측 행이 도착하지 않았으면 새 갱신을 멈춘다.
 - 검증용 상세: `monthly_audit.csv`(관측일, 시차, 당일 참고값, 전일 S&P 등).
 - 시작 월: 1997-01.
 
@@ -143,16 +147,16 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 ## 6. 자주 하는 작업
 
 - **"데이터 갱신해줘"** → `python3 scripts/update_data.py`
-  - 결과: `data/processed/versions/<RUN_ID>/`, 최신본 `data/processed/*.csv`, 기록 `data/manifests/<RUN_ID>.json`, `data/update_log.csv`
-  - 종료 코드 0 = 성공, 1 = 오류(저장 실패 등, 기존 결과는 그대로), 2 = PM 확인이 필요해서 멈춤(가공 결과는 저장하지 않음), 3 = 다른 갱신이 실행 중.
-  - 시작할 때 모든 확정 실행의 원본·결과 파일을 매니페스트 SHA-256과 대조한다. 빠지거나 바뀐 파일이 있으면 경로를 알리고 멈춘다.
-  - 저장 도중 끊긴 실행은 다음 실행이 시작할 때 자동으로 정리한다(지우지 않고 옮기며, 로그에 `recovered`로 남김).
+  - 결과는 `data/processed/versions/<RUN_ID>/`, `data/manifests/<RUN_ID>.json`, `data/update_log.csv`에 남는다. 최신 자료를 읽을 때는 가장 최근 매니페스트의 실행 ID를 한 번 골라 해당 버전의 파일을 함께 연다. 예전 `data/processed/*.csv` 등은 첫 갱신에서 `data/local/legacy_latest/`로 옮겨 보관한다.
+  - 종료 코드 0 = 성공, 1 = 오류(저장 실패 등. 매니페스트가 이미 생겼으면 해당 버전은 확정), 2 = PM 확인이 필요해서 멈춤, 3 = 다른 갱신이 실행 중.
+  - 확정 기록과 모든 확정 실행의 원본·결과 SHA-256을 확인한 뒤 미완료 파일을 정리한다. 확정 기록에 대응하는 매니페스트나 입력·결과가 빠지거나 바뀌면 경로를 알리고 멈춘다.
+  - 저장 도중 끊긴 실행과 로그 조각을 보관하고 확정 실행의 빠진 성공 로그는 다음 실행에서 보충한다.
   - 갱신 후 매니페스트와 업데이트 로그를 커밋·푸시한다.
 - **재현 확인** → `python3 scripts/update_data.py --rebuild <RUN_ID>` 또는 `--rebuild all`
   (저장된 원본만으로 다시 만들어, 다시 만든 결과·저장된 버전 파일·매니페스트의 SHA-256이 모두 같은지 비교)
 - **저장 상태 점검** → `python3 scripts/update_data.py --verify` (아무것도 쓰지 않음)
 - **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 약 2분)
-- Python 표준 라이브러리만 사용(추가 설치 불필요).
+- Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서
 

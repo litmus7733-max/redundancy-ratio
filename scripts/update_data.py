@@ -10,7 +10,7 @@
   python3 scripts/update_data.py                  # 내려받기 + 가공 (평소 "데이터 갱신")
   python3 scripts/update_data.py --rebuild RUN_ID # 저장된 원본만으로 다시 만들어 당시 결과와 비교
   python3 scripts/update_data.py --rebuild all    # 성공한 모든 실행을 재현 확인
-  python3 scripts/update_data.py --verify         # 저장된 원본·결과·최신본이 기록과 같은지 점검만
+  python3 scripts/update_data.py --verify         # 저장된 원본·버전·기록 점검만
 
 종료 코드
   0 성공 / 1 오류(저장 실패, 재현 실패, 훼손 발견 등) / 2 PM 확인이 필요해서 멈춤 /
@@ -20,7 +20,8 @@
   - 원본(data/raw) 파일은 수정하지 않는다. 새로 받은 파일은 새 이름으로 저장한다.
   - 가공 결과는 준비 폴더(data/processed/.staging)에서 모두 만들고 검증한 뒤에 확정한다.
     확정 표시는 매니페스트(data/manifests/RUN_ID.json)다. 매니페스트가 없는 실행은 미완료다.
-  - 확정 순서: FRED 스냅샷 → 버전 폴더 → 매니페스트(확정) → 업데이트 로그 → 최신본 복사.
+  - 확정 순서: FRED 스냅샷 → 버전 폴더 → 매니페스트(확정) → 업데이트 로그.
+    최신 자료는 가장 최근 매니페스트의 버전 폴더에서 읽는다.
     중간에 끊기면 다음 실행이 처음에 미완료 흔적을 data/local/incomplete 로 옮기고,
     쓰이지 않은 FRED 스냅샷은 data/raw/fred_rejected 로 옮긴 뒤 진행한다(복구 기록 남김).
   - 매 실행 전 모든 확정 실행의 입력·출력 파일을 매니페스트의 SHA-256과 대조한다.
@@ -38,6 +39,7 @@ import argparse
 import csv
 import datetime as dt
 import decimal
+import fcntl
 import hashlib
 import html
 import io
@@ -46,11 +48,11 @@ import math
 import os
 import re
 import shutil
-import socket
 import sys
 import time
 import traceback
 import urllib.request
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -90,6 +92,7 @@ JUNK_TOLERANCE = Decimal("0.05")  # 겹치는 구간 허용 차이(%p). 초과 �
 SP_REVISION_TOLERANCE = 1e-9 # S&P 과거값이 이전 버전과 달라지면 멈춤(소수 2자리 기준 동일해야 함)
 START_MONTH = (1997, 1)      # monthly.csv 시작 월
 EXPECTED_SP_FIRST = dt.date(1988, 1, 4)  # Yahoo ^SP500TR 첫 거래일. 바뀌면 멈춤
+YAHOO_DAILY_CUTOFF = dt.time(18)  # 미국 동부 시각, 마감 후 자료 반영 유예 포함
 JUNK_MAX_LAG_DAYS = 5        # 월말 신호에 쓴 정크 스프레드 관측일이 이보다 오래되면 경고
 DAILY_MOVE_WARN = 0.15       # S&P TR 하루 변동이 ±15%를 넘으면 경고
 DAMODARAN_WARN_PP = 1.0      # 연간 수익률이 Damodaran과 1%p 넘게 다르면 경고(공식 자료로 확인할 것)
@@ -282,6 +285,15 @@ def nyse_trading_days(lo: dt.date, hi: dt.date) -> list[dt.date]:
     return out
 
 
+def latest_expected_session(as_of: dt.datetime) -> dt.date:
+    day = as_of.date()
+    if as_of.time() < YAHOO_DAILY_CUTOFF:
+        day -= dt.timedelta(days=1)
+    while nyse_closed_reason(day) is not None:
+        day -= dt.timedelta(days=1)
+    return day
+
+
 def write_csv_bytes(header: list[str], rows: list[list[str]]) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
@@ -435,10 +447,11 @@ def parse_yahoo(b: bytes, name: str, cutoff: dt.datetime,
         raise StopForPM("yahoo_format", f"{name}: 응답 구조가 예상과 다름")
     sym = meta.get("symbol")
     if sym != expect_symbol:
-        raise StopForPM("yahoo_symbol", f"{name}: 종목 기호가 {expect_symbol}이 아님({sym!r})")
+        raise StopForPM("yahoo_symbol", f"{name}: 종목 기호가 {expect_symbol}이 아님",
+                        f"응답의 종목 기호: {sym!r}")
     if meta.get("currency") != "USD" or meta.get("exchangeTimezoneName") != "America/New_York":
-        raise StopForPM("yahoo_meta", f"{name}: 통화/시간대가 예상(USD, America/New_York)과 다름 "
-                        f"({meta.get('currency')!r}, {meta.get('exchangeTimezoneName')!r})")
+        raise StopForPM("yahoo_meta", f"{name}: 통화/시간대가 예상(USD, America/New_York)과 다름",
+                        f"응답의 통화/시간대: {meta.get('currency')!r}, {meta.get('exchangeTimezoneName')!r}")
     if not isinstance(closes, list) or len(ts) != len(closes):
         raise StopForPM("yahoo_format", f"{name}: 날짜 수와 값 수가 다름")
     out: dict[dt.date, float] = {}
@@ -449,7 +462,7 @@ def parse_yahoo(b: bytes, name: str, cutoff: dt.datetime,
         # 일봉 타임스탬프는 개장 시각(09:30 ET = 13:30/14:30 UTC) → UTC-5로 바꿔도 날짜는 같다
         d = (dt.datetime.fromtimestamp(t, dt.timezone.utc) - dt.timedelta(hours=5)).date()
         # 장 마감(16:00 ET) 후 여유를 두어 18:00 ET 전인 날은 미확정으로 보고 제외
-        if dt.datetime.combine(d, dt.time(18)) > cutoff:
+        if dt.datetime.combine(d, YAHOO_DAILY_CUTOFF) > cutoff:
             dropped_live.append(str(d))
             continue
         if c is None:
@@ -491,7 +504,8 @@ def parse_damodaran(b: bytes) -> dict[int, float]:
 # 가공 본체 (내려받기와 분리: --rebuild 로 그대로 재현 가능)
 # ---------------------------------------------------------------------------
 def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
-          gspc_raw: Path | None, damodaran_raw: Path | None, rules_version: int = RULES_VERSION):
+          gspc_raw: Path | None, damodaran_raw: Path | None, rules_version: int = RULES_VERSION,
+          *, check_freshness: bool = False):
     """출력 파일 내용(bytes)과 요약을 만든다. 파일은 쓰지 않는다.
 
     warnings 는 업로드되는 매니페스트에 들어가므로 날짜·건수만 쓴다(값 없음).
@@ -511,6 +525,12 @@ def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
 
     # 5. S&P 500 TR ---------------------------------------------------------
     sp_raw, sp_meta = parse_yahoo(yahoo_raw.read_bytes(), yahoo_raw.name, as_of, "^SP500TR")
+    if check_freshness:
+        expected = latest_expected_session(as_of)
+        received = max(sp_raw)
+        if received != expected:
+            raise StopForPM("sp_latest_date", f"S&P TR 최신 거래일이 기대 날짜와 다름: "
+                            f"기대 {expected}, 자료 {received}. 제공 지연 또는 휴장 여부 확인 필요")
     # Yahoo는 float32 근삿값을 준다(소수 2자리 값 뒤에 긴 꼬리가 붙음). 공식 지수는 소수 2자리이므로 반올림.
     sp = {d: round(v, 2) for d, v in sp_raw.items()}
     max_round = max(abs(sp_raw[d] - sp[d]) / sp[d] for d in sp)
@@ -545,12 +565,15 @@ def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
         warnings.append(f"S&P TR 하루 변동 ±{DAILY_MOVE_WARN:.0%} 초과 {len(big_moves)}일: "
                         f"{[x['date'] for x in big_moves[:20]]} (변동률은 checks_detail.json)")
 
-    # 교차점검 1: 독립 거래소 달력(NYSE 규칙)과 거래일 목록 비교. 다르면 멈춘다.
+    # 새 갱신에서는 잠정일을 포함한 수신 목록을 대조해 그 직전 거래일 누락도 찾는다.
+    # 과거 실행 재현 시에는 당시 점검 범위를 유지한다.
     s = set(sp_dates)
-    cal = set(nyse_trading_days(sp_dates[0], sp_dates[-1]))
-    cal_missing, cal_extra = sorted(cal - s), sorted(s - cal)
+    received_days = set(sp_raw) if check_freshness else s
+    cal_end = max(received_days)
+    cal = set(nyse_trading_days(sp_dates[0], cal_end))
+    cal_missing, cal_extra = sorted(cal - received_days), sorted(received_days - cal)
     info["trading_calendar_check"] = {
-        "range": [str(sp_dates[0]), str(sp_dates[-1])], "expected_days": len(cal),
+        "range": [str(sp_dates[0]), str(cal_end)], "expected_days": len(cal),
         "missing_in_sp500tr": [str(d) for d in cal_missing],
         "not_in_calendar": [str(d) for d in cal_extra]}
     if cal_missing or cal_extra:
@@ -687,6 +710,9 @@ def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
         idx = sp_dates.index(T)
         T_prev = sp_dates[idx - 1]
         if junk_last_row < T_prev:
+            if check_freshness:
+                raise StopForPM("fred_stale", f"{y:04d}-{m:02d}: 월말 신호에 필요한 정크 스프레드가 "
+                                f"{T_prev}까지 갱신되지 않음(마지막 날짜 {junk_last_row})")
             excluded.append(f"{y:04d}-{m:02d}: 정크 스프레드가 {T_prev}까지 갱신되지 않음")
             continue
         # 발표 시차 가정: ICE 종가 기준 OAS는 당일 장 마감 후 산출된다고 보고,
@@ -760,14 +786,9 @@ def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
 # 파일 저장 도우미 (끊겨도 반쯤 쓴 파일이 최종 이름으로 남지 않게)
 # ---------------------------------------------------------------------------
 def _fsync_dir(d: Path):
-    try:
-        fd = os.open(d, os.O_RDONLY)
-    except OSError:
-        return
+    fd = os.open(d, os.O_RDONLY)
     try:
         os.fsync(fd)
-    except OSError:
-        pass
     finally:
         os.close(fd)
 
@@ -827,27 +848,54 @@ LOG_HEADER = ["run_id", "mode", "as_of_us_eastern", "status", "junk_last", "sp50
               "monthly_first", "monthly_last", "monthly_rows", "warnings", "note"]
 
 
+def log_parts() -> tuple[bytes, bytes]:
+    """줄 끝까지 쓰인 기록과 끊긴 마지막 행을 구분한다."""
+    try:
+        data = UPDATE_LOG.read_bytes()
+    except FileNotFoundError:
+        return b"", b""
+    end = data.rfind(b"\n") + 1
+    return data[:end], data[end:]
+
+
+def parse_log(data: bytes) -> list[dict]:
+    if not data:
+        return []
+    try:
+        header, *rows = csv.reader(io.StringIO(data.decode("utf-8"), newline=""), strict=True)
+        if header != LOG_HEADER or any(len(row) != len(header) for row in rows):
+            raise ValueError("열 목록 또는 행 길이가 예상과 다름")
+        return [dict(zip(header, row)) for row in rows]
+    except (ValueError, csv.Error) as e:
+        raise StopForPM("log_broken", f"갱신 로그 형식 오류: {rel(UPDATE_LOG)}", str(e))
+
+
 def append_log(row: dict):
-    """업데이트 로그에 한 줄을 추가한다(추가만). note는 값이 남지 않게 가린다."""
+    """기존 기록을 유지하고, 다음 행까지 모두 준비된 뒤 파일을 교체한다."""
+    data, tail = log_parts()
+    if tail:
+        raise StopForPM("log_partial", f"갱신 로그 마지막 행이 끊김: {rel(UPDATE_LOG)}")
     row = dict(row)
     row["note"] = redact_public(str(row.get("note", "")))[:500]
-    new = not UPDATE_LOG.exists()
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=LOG_HEADER, lineterminator="\n")
-    if new:
+    if not data:
         w.writeheader()
     w.writerow({k: row.get(k, "") for k in LOG_HEADER})
-    with UPDATE_LOG.open("a", newline="", encoding="utf-8") as f:
-        f.write(buf.getvalue())
-        f.flush()
-        os.fsync(f.fileno())
+    atomic_write(UPDATE_LOG, data + buf.getvalue().encode("utf-8"), overwrite=True)
 
 
 def read_log() -> list[dict]:
-    if not UPDATE_LOG.exists():
-        return []
-    with UPDATE_LOG.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
+    data, tail = log_parts()
+    if tail:
+        raise StopForPM("log_partial", f"갱신 로그 마지막 행이 끊김: {rel(UPDATE_LOG)}")
+    return parse_log(data)
+
+
+def missing_logged_manifests(rows: list[dict], manifests: dict[str, dict]) -> list[str]:
+    recorded = {row["run_id"] for row in rows if row["status"] in ("ok", "failed_after_commit")}
+    return [f"확정 기록의 매니페스트 없음: {rel(MANIFESTS)}/{rid}.json"
+            for rid in sorted(recorded - manifests.keys())]
 
 
 def load_manifests() -> dict[str, dict]:
@@ -858,7 +906,7 @@ def load_manifests() -> dict[str, dict]:
     for p in sorted(MANIFESTS.glob("*.json")):
         try:
             m = json.loads(p.read_text(encoding="utf-8"))
-            if m.get("run_id") != p.stem or not isinstance(m.get("inputs"), dict) or \
+            if not isinstance(m, dict) or m.get("run_id") != p.stem or not isinstance(m.get("inputs"), dict) or \
                     not isinstance(m.get("outputs"), dict):
                 raise ValueError("필수 항목 없음")
         except (ValueError, OSError) as e:
@@ -902,7 +950,7 @@ def verify_run(rid: str, m: dict) -> list[str]:
     return problems
 
 
-def verify_all(manifests: dict[str, dict]) -> list[str]:
+def verify_all(manifests: dict[str, dict], *, allow_uncommitted: bool = False) -> list[str]:
     problems = []
     if not HISTORY_FILE.is_file():
         problems.append(f"원본 파일 없음: {rel(HISTORY_FILE)}")
@@ -911,33 +959,11 @@ def verify_all(manifests: dict[str, dict]) -> list[str]:
     for rid, m in manifests.items():
         problems += verify_run(rid, m)
     used = {n for m in manifests.values() for n in m.get("fred_snapshots_used", [])}
-    if FRED_DIR.exists():
+    if not allow_uncommitted and FRED_DIR.exists():
         orphan = sorted(p.name for p in FRED_DIR.glob("*.csv") if p.name not in used)
         if orphan:
             problems.append(f"어떤 확정 실행에도 기록되지 않은 FRED 스냅샷: {orphan}")
     return problems
-
-
-def latest_problems(manifests: dict[str, dict]) -> list[str]:
-    """최신본(data/processed/*.csv 등)이 가장 최근 확정 실행의 결과와 같은지."""
-    if not manifests:
-        return []
-    rid, m = list(manifests.items())[-1]
-    out = []
-    for key, o in m["outputs"].items():
-        f = PROCESSED / output_name(key)
-        if not f.is_file():
-            out.append(f"최신본 없음: {rel(f)}")
-        elif sha256_file(f) != o["sha256"]:
-            out.append(f"최신본이 {rid} 결과와 다름: {rel(f)}")
-    return out
-
-
-def check_history():
-    if not HISTORY_FILE.exists():
-        raise StopForPM("history_missing", f"원본 파일이 없음: {rel(HISTORY_FILE)}")
-    if sha256_file(HISTORY_FILE) != HISTORY_SHA256:
-        raise StopForPM("history_changed", f"원본 파일이 바뀜(SHA-256 불일치): {rel(HISTORY_FILE)}")
 
 
 def check_sp_revisions(outputs: dict, info: dict, manifests: dict[str, dict]):
@@ -973,55 +999,17 @@ def check_sp_revisions(outputs: dict, info: dict, manifests: dict[str, dict]):
 # ---------------------------------------------------------------------------
 # 잠금과 복구
 # ---------------------------------------------------------------------------
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
-def acquire_lock(run_id: str) -> list[str]:
-    """동시에 두 갱신이 돌지 않게 잠근다. 주인이 사라진 잠금은 기록을 남기고 푼다."""
+@contextmanager
+def acquire_lock():
+    """잠근 파일을 열어 둔 동안 다른 갱신을 즉시 차단한다."""
     LOCAL.mkdir(parents=True, exist_ok=True)
-    notes = []
-    for _ in range(2):
+    with LOCK_FILE.open("a") as lock:
         try:
-            fd = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
-            try:
-                info = json.loads(LOCK_FILE.read_text(encoding="utf-8"))
-            except (ValueError, OSError):
-                info = {}
-            pid = info.get("pid")
-            same_host = info.get("host") == socket.gethostname()
-            if isinstance(pid, int) and same_host and _pid_alive(pid):
-                raise LockBusy(f"다른 갱신이 실행 중입니다(실행 {info.get('run_id')}, "
-                               f"프로세스 {pid}, 잠금 파일 {rel(LOCK_FILE)}). 끝난 뒤 다시 실행하세요.")
-            if not same_host and info:
-                raise LockBusy(f"다른 컴퓨터({info.get('host')})의 잠금이 남아 있습니다: "
-                               f"{rel(LOCK_FILE)}. 그 컴퓨터에서 실행 중이 아닌지 확인하세요.")
-            notes.append(f"주인 없는 잠금 해제(이전 실행 {info.get('run_id')}, 프로세스 {pid})")
-            LOCK_FILE.unlink()
-            continue
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"pid": os.getpid(), "host": socket.gethostname(), "run_id": run_id,
-                       "started_utc": utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")}, f)
-        return notes
-    raise LockBusy("잠금을 얻지 못했습니다. 잠시 후 다시 실행하세요.")
-
-
-def release_lock(run_id: str):
-    try:
-        info = json.loads(LOCK_FILE.read_text(encoding="utf-8"))
-        if info.get("run_id") == run_id and info.get("pid") == os.getpid():
-            LOCK_FILE.unlink()
-    except (OSError, ValueError):
-        pass
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise LockBusy("다른 갱신이 실행 중입니다. 끝난 뒤 다시 실행하세요.") from None
+        # 닫을 때 커널이 잠금을 풀며 같은 파일을 다음 실행도 사용한다.
+        yield
 
 
 def run_id_taken(rid: str) -> bool:
@@ -1031,7 +1019,8 @@ def run_id_taken(rid: str) -> bool:
     for d in (FRED_DIR, FRED_PENDING_DIR, FRED_REJECTED_DIR, YAHOO_DIR, DAMODARAN_DIR):
         if d.exists() and any(d.glob(f"*_{rid}.*")):
             return True
-    return any(r.get("run_id") == rid for r in read_log())
+    data, tail = log_parts()
+    return tail.startswith(rid.encode("ascii")) or any(r["run_id"] == rid for r in parse_log(data))
 
 
 def new_run_id() -> tuple[str, dt.datetime]:
@@ -1052,6 +1041,13 @@ def recover(manifests: dict[str, dict]) -> list[tuple[str, str]]:
     """
     acts: list[tuple[str, str]] = []
     used = {n for m in manifests.values() for n in m.get("fred_snapshots_used", [])}
+    orphan_versions = [d for d in sorted(VERSIONS.iterdir())
+                       if d.is_dir() and d.name not in manifests] if VERSIONS.exists() else []
+    for d in orphan_versions:
+        prepared = [STAGING / d.name, *(INCOMPLETE / d.name).glob("staging*")]
+        if not any((stage / "manifest.json").is_file() for stage in prepared):
+            raise StopForPM("manifest_missing", f"확정 여부를 확인할 수 없는 버전: {rel(d)}. "
+                            f"매니페스트 확인 필요: {rel(MANIFESTS / (d.name + '.json'))}")
 
     def rid_of(name: str) -> str:
         m = re.search(r"(\d{8}T\d{6}Z)", name)
@@ -1069,13 +1065,11 @@ def recover(manifests: dict[str, dict]) -> list[tuple[str, str]]:
             os.replace(d, dst)
             acts.append((rid, f"미완료 준비 폴더를 {rel(dst)} 로 옮김"))
     # 2. 매니페스트 없는 버전 폴더 → 보관
-    if VERSIONS.exists():
-        for d in sorted(VERSIONS.iterdir()):
-            if d.is_dir() and d.name not in manifests:
-                dst = unique_dir(INCOMPLETE / d.name / "version")
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(d, dst)
-                acts.append((d.name, f"확정되지 않은 버전 폴더를 {rel(dst)} 로 옮김"))
+    for d in orphan_versions:
+        dst = unique_dir(INCOMPLETE / d.name / "version")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(d, dst)
+        acts.append((d.name, f"확정되지 않은 버전 폴더를 {rel(dst)} 로 옮김"))
     # 3. 확정 전 FRED 스냅샷 → 사용 안 됨(fred_rejected)
     if FRED_PENDING_DIR.exists():
         for p in sorted(FRED_PENDING_DIR.glob("*.csv")):
@@ -1089,15 +1083,15 @@ def recover(manifests: dict[str, dict]) -> list[tuple[str, str]]:
                 acts.append((rid_of(p.name), f"확정 실행에 기록되지 않은 FRED 스냅샷 {p.name} 을 "
                              "fred_rejected/ 로 옮김"))
     # 5. 끊긴 원자적 쓰기의 임시 파일 → 보관
-    for d in (FRED_DIR, FRED_PENDING_DIR, FRED_REJECTED_DIR, YAHOO_DIR, DAMODARAN_DIR,
-              PROCESSED, MANIFESTS):
-        if not d.exists():
-            continue
-        for p in sorted(d.glob(".*.tmp-*")):
-            dst = INCOMPLETE / rid_of(p.name) / "tmp" / p.name
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(p, unique_dir(dst))
-            acts.append((rid_of(p.name), f"쓰다 만 임시 파일 {rel(p)} 를 보관 폴더로 옮김"))
+    work_dirs = (FRED_DIR, FRED_PENDING_DIR, FRED_REJECTED_DIR, YAHOO_DIR, DAMODARAN_DIR,
+                 PROCESSED, MANIFESTS)
+    temp_files = [p for directory in work_dirs for p in directory.glob(".*.tmp-*")]
+    temp_files.extend(UPDATE_LOG.parent.glob(f".{UPDATE_LOG.name}.tmp-*"))
+    for p in sorted(temp_files):
+        dst = INCOMPLETE / rid_of(p.name) / "tmp" / p.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(p, unique_dir(dst))
+        acts.append((rid_of(p.name), f"쓰다 만 임시 파일 {rel(p)} 를 보관 폴더로 옮김"))
     # 6. 확정됐는데 로그에 성공 줄이 없는 실행 → 로그 보충
     logged_ok = {r["run_id"] for r in read_log() if r.get("status") == "ok"}
     for rid, m in manifests.items():
@@ -1114,47 +1108,43 @@ def recover(manifests: dict[str, dict]) -> list[tuple[str, str]]:
     return acts
 
 
-def repair_latest(manifests: dict[str, dict]) -> list[str]:
-    """최신본을 가장 최근 확정 버전에서 다시 복사한다(버전 폴더는 이미 검증된 상태)."""
-    if not manifests:
-        return []
-    rid, m = list(manifests.items())[-1]
-    fixed = []
-    for key, o in m["outputs"].items():
-        name = output_name(key)
-        f = PROCESSED / name
-        if not f.is_file() or sha256_file(f) != o["sha256"]:
-            atomic_write(f, (VERSIONS / rid / name).read_bytes(), overwrite=True)
-            fixed.append(name)
-    return fixed
+def archive_legacy_latest(manifests: dict[str, dict]):
+    """예전 위치의 복사본은 한 번 옮겨 이후 갱신 때 낡은 자료로 남지 않게 한다."""
+    names = {output_name(key) for m in manifests.values() for key in m["outputs"]}
+    for name in sorted(names):
+        old = PROCESSED / name
+        if old.is_file():
+            dst = unique_dir(LOCAL / "legacy_latest" / name)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(old, dst)
 
 
 # ---------------------------------------------------------------------------
 # 실행
 # ---------------------------------------------------------------------------
-def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
+def run_update(run_id: str, now_utc: dt.datetime) -> int:
     as_of = to_us_eastern(now_utc)
     print(f"[실행 {run_id}] 기준 시각(미국 동부) {as_of:%Y-%m-%d %H:%M}")
-    for n in lock_notes:
-        print(f"  복구: {n}")
-        append_log({"run_id": run_id, "mode": "recovery", "status": "recovered", "note": n})
-
-    # 0. 끊긴 실행 정리 → 확정 실행 전체 무결성 확인 → 최신본 점검
-    check_history()
+    # 0. 확정 실행을 검증한 뒤에만 미완료 파일을 정리한다.
+    data, tail = log_parts()
+    rows = parse_log(data)
     manifests = load_manifests()
-    for rid, act in recover(manifests):
-        print(f"  복구: [{rid}] {act}")
-        append_log({"run_id": rid, "mode": "recovery", "status": "recovered", "note": act})
-    problems = verify_all(manifests)
+    problems = missing_logged_manifests(rows, manifests) + verify_all(manifests, allow_uncommitted=True)
     if problems:
         raise StopForPM("integrity", f"저장된 파일 {len(problems)}건이 기록과 다르거나 없음: "
                         + "; ".join(problems[:10]), "\n".join(problems))
-    fixed = repair_latest(manifests)
-    if fixed:
-        prev = list(manifests)[-1]
-        print(f"  복구: 최신본 {fixed} 를 확정 버전 {prev} 에서 다시 복사함")
-        append_log({"run_id": prev, "mode": "recovery", "status": "latest_repaired",
-                    "note": f"최신본 {fixed} 이 확정 버전과 달라 버전 폴더에서 다시 복사함"})
+    if tail:
+        saved = INCOMPLETE / run_id / "update_log_tail"
+        atomic_write(saved, tail)
+        atomic_write(UPDATE_LOG, data, overwrite=True)
+        print(f"  복구: 잘린 로그 행을 {rel(saved)}에 보관함")
+        append_log({"run_id": run_id, "mode": "recovery", "status": "recovered",
+                    "note": "잘린 로그 마지막 행 보관"})
+    for rid, act in recover(manifests):
+        print(f"  복구: [{rid}] {act}")
+        append_log({"run_id": rid, "mode": "recovery", "status": "recovered",
+                    "note": "미완료 실행 파일을 로컬에 보관"})
+    archive_legacy_latest(manifests)
     print(f"  확정 실행 {len(manifests)}건의 원본·결과 파일 확인 완료")
 
     # 1. 내려받기 (FRED는 기본 User-Agent에만 응답, Yahoo는 브라우저형 User-Agent 필요)
@@ -1167,13 +1157,15 @@ def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
     try:
         print("  Yahoo ^GSPC(거래일 교차점검용) 내려받는 중...")
         gspc_b = fetch(YAHOO_URL.format(sym="%5EGSPC", p2=p2), "Mozilla/5.0")
-    except Exception as e:
-        print(f"  경고: ^GSPC 실패 {e}")
+    except Exception:
+        print("  경고: ^GSPC 다운로드 실패")
+        save_local_detail(run_id, "gspc_download.txt", traceback.format_exc())
     try:
         print("  Damodaran 연간 수익률(교차점검용) 내려받는 중...")
         dam_b = fetch(DAMODARAN_URL, "Mozilla/5.0")
-    except Exception as e:
-        print(f"  경고: Damodaran 실패 {e}")
+    except Exception:
+        print("  경고: Damodaran 다운로드 실패")
+        save_local_detail(run_id, "damodaran_download.txt", traceback.format_exc())
 
     # 2. 원본 스냅샷 저장(새 이름, 덮어쓰지 않음, 읽기 전용). FRED는 확정 전까지 fred_pending/.
     fred_pending = FRED_PENDING_DIR / f"BAMLH0A0HYM2_{run_id}.csv"
@@ -1193,7 +1185,7 @@ def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
     prior_names = sorted({n for m in manifests.values() for n in m.get("fred_snapshots_used", [])})
     prior_fred = [FRED_DIR / n for n in prior_names]
     outputs, stats, info, warnings = build(as_of, prior_fred + [fred_pending], yahoo_new,
-                                           gspc_new, dam_new)
+                                          gspc_new, dam_new, check_freshness=True)
     # build 안의 스냅샷 이름은 파일 이름만 쓰므로 위치(pending/fred)와 무관하다
     check_sp_revisions(outputs, info, manifests)
 
@@ -1248,12 +1240,13 @@ def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
         raise OSError("준비 폴더 매니페스트 확인 실패")
     checkpoint("staged")
 
-    # 5. 확정: FRED 스냅샷 → 버전 폴더 → 매니페스트(여기서 확정) → 로그 → 최신본
+    # 5. 확정: FRED 스냅샷 → 버전 폴더 → 매니페스트(여기서 확정) → 로그
     FRED_DIR.mkdir(parents=True, exist_ok=True)
     if fred_final.exists():
         raise FileExistsError(f"이미 있는 FRED 스냅샷: {rel(fred_final)}")
     os.replace(fred_pending, fred_final)
     _fsync_dir(FRED_DIR)
+    _fsync_dir(FRED_PENDING_DIR)
     checkpoint("fred_moved")
     VERSIONS.mkdir(parents=True, exist_ok=True)
     vdir = VERSIONS / run_id
@@ -1261,6 +1254,7 @@ def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
         raise FileExistsError(f"이미 있는 버전 폴더: {rel(vdir)}")
     os.rename(stage_v, vdir)
     _fsync_dir(VERSIONS)
+    _fsync_dir(stage)
     checkpoint("version_moved")
     MANIFESTS.mkdir(parents=True, exist_ok=True)
     mpath = MANIFESTS / f"{run_id}.json"
@@ -1279,13 +1273,6 @@ def run_update(run_id: str, now_utc: dt.datetime, lock_notes: list[str]) -> int:
                 "monthly_first": ms["first"], "monthly_last": ms["last"],
                 "monthly_rows": ms["rows"], "warnings": len(warnings)})
     checkpoint("logged")
-
-    for name in outputs:
-        atomic_write(PROCESSED / name, (vdir / name).read_bytes(), overwrite=True)
-        checkpoint(f"latest_file:{name}")
-    left = latest_problems(load_manifests())
-    if left:
-        raise OSError("최신본 확인 실패: " + "; ".join(left))
 
     print_summary(run_id, stats, info, warnings)
     return 0
@@ -1317,7 +1304,7 @@ def cleanup_failed_run(run_id: str) -> list[str]:
 
 
 def print_summary(run_id, stats, info, warnings):
-    print(f"\n완료: data/processed/versions/{run_id}/ (최신본은 data/processed/)")
+    print(f"\n완료: data/processed/versions/{run_id}/")
     for n, s in stats.items():
         print(f"  {n}: {s}")
     for c in info["junk_overlap_checks"]:
@@ -1344,7 +1331,13 @@ def _input_path(m: dict, prefix: str) -> Path | None:
 def run_rebuild(run_id: str) -> int:
     """저장된 원본만으로 다시 만들어, 다시 만든 결과·저장된 버전 파일·매니페스트 해시가
     모두 같은지 확인한다(아무것도 쓰지 않음)."""
+    rows = read_log()
     manifests = load_manifests()
+    missing = missing_logged_manifests(rows, manifests)
+    if missing:
+        for problem in missing:
+            print(f"  문제: {problem}")
+        return 1
     targets = list(manifests) if run_id == "all" else [run_id]
     if not targets:
         print("확정된 실행이 없습니다.")
@@ -1402,9 +1395,14 @@ def run_rebuild(run_id: str) -> int:
 
 
 def run_verify() -> int:
-    """저장된 원본·결과·최신본이 매니페스트와 같은지 점검만 한다(아무것도 쓰지 않음)."""
+    """저장된 원본·버전·기록 상태를 점검한다(아무것도 쓰지 않음)."""
+    rows = read_log()
     manifests = load_manifests()
-    problems = verify_all(manifests) + latest_problems(manifests)
+    problems = missing_logged_manifests(rows, manifests) + verify_all(manifests)
+    logged_ok = {row["run_id"] for row in rows if row["status"] == "ok"}
+    problems += [f"확정 실행의 성공 로그 없음: {rid}" for rid in sorted(manifests.keys() - logged_ok)]
+    problems += [f"매니페스트 없는 버전 폴더: {rel(p)}" for p in sorted(VERSIONS.glob("*"))
+                 if p.is_dir() and p.name not in manifests]
     if STAGING.exists() and any(STAGING.iterdir()):
         problems.append(f"미완료 준비 폴더가 남아 있음(다음 갱신 때 정리됨): {rel(STAGING)}")
     if FRED_PENDING_DIR.exists() and any(FRED_PENDING_DIR.glob("*.csv")):
@@ -1427,39 +1425,47 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return run_verify() if a.verify else run_rebuild(a.rebuild)
         except StopForPM as e:
-            print(f"\n[멈춤] {e.public}" + (f"\n  상세: {e.detail}" if e.detail else ""),
-                  file=sys.stderr)
+            print(f"\n[멈춤] {e.public}", file=sys.stderr)
             return 2
 
-    run_id = "unknown"
-    lock_notes: list[str] = []
     try:
-        run_id, now_utc = new_run_id()
-        lock_notes = acquire_lock(run_id)
+        with acquire_lock():
+            return update_locked()
     except LockBusy as e:
         print(f"[실행 안 함] {e}", file=sys.stderr)
         return 3
-    except Exception as e:
-        print(f"[실행 안 함] 시작 준비 중 오류 {type(e).__name__}: {e}", file=sys.stderr)
+    except OSError as e:
+        print(f"[실행 안 함] 잠금 오류 {type(e).__name__}: {e}", file=sys.stderr)
         return 1
+
+
+def update_locked() -> int:
+    run_id = None
     try:
-        return run_update(run_id, now_utc, lock_notes)
+        run_id, now_utc = new_run_id()
+        return run_update(run_id, now_utc)
     except StopForPM as e:
+        if run_id is None:
+            print(f"[멈춤] {e.public}", file=sys.stderr)
+            return 2
         sys.stdout.flush()
         acts = cleanup_failed_run(run_id)
         save_local_detail(run_id, "stop_detail.txt",
                           f"[{e.code}] {e.public}\n\n{e.detail}\n\n정리: {acts}\n")
-        print(f"\n[멈춤] {e.public}" + (f"\n  상세: {e.detail}" if e.detail else "") +
+        print(f"\n[멈춤] {e.public}"
               f"\n처리 결과는 저장하지 않았습니다. PM 확인이 필요합니다."
               f"\n상세 기록(업로드 안 함): data/local/runs/{run_id}/stop_detail.txt",
               file=sys.stderr)
         try:
             append_log({"run_id": run_id, "mode": "update", "status": "stopped",
-                        "note": f"[{e.code}] {e.public}"})
+                        "note": f"[{e.code}] PM 확인 필요"})
         except Exception:
             pass
         return 2
     except Exception as e:
+        if run_id is None:
+            print(f"[실행 안 함] 시작 준비 중 오류 {type(e).__name__}: {e}", file=sys.stderr)
+            return 1
         sys.stdout.flush()
         committed = (MANIFESTS / f"{run_id}.json").exists()
         acts = [] if committed else cleanup_failed_run(run_id)
@@ -1467,21 +1473,19 @@ def main(argv: list[str] | None = None) -> int:
         save_local_detail(run_id, "error.txt", f"{tb}\n정리: {acts}\n")
         if committed:
             status = "failed_after_commit"
-            msg = ("결과는 확정됐지만 그 뒤 단계(로그 또는 최신본 복사)에서 실패했습니다. "
-                   "다음 실행이 시작할 때 최신본과 로그를 자동으로 맞춥니다.")
+            msg = ("결과는 확정됐지만 이후 단계에서 실패했습니다. "
+                   "다음 실행이 시작할 때 빠진 성공 로그를 보충합니다.")
         else:
             status = "failed"
             msg = "저장 중 실패해서 이번 결과는 확정하지 않았습니다. 기존 결과는 그대로입니다."
-        print(f"\n[오류] {type(e).__name__}: {e}\n{msg}"
+        print(f"\n[오류] {type(e).__name__}\n{msg}"
               f"\n상세 기록(업로드 안 함): data/local/runs/{run_id}/error.txt", file=sys.stderr)
         try:
             append_log({"run_id": run_id, "mode": "update", "status": status,
-                        "note": f"[{type(e).__name__}] {str(e)[:200]} / 정리 {len(acts)}건"})
+                        "note": f"오류 상세는 로컬 기록에 보관 / 정리 {len(acts)}건"})
         except Exception:
             pass
         return 1
-    finally:
-        release_lock(run_id)
 
 
 if __name__ == "__main__":

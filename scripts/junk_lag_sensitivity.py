@@ -8,7 +8,7 @@
 
 목표 RR(작업 규칙): 스프레드 ≤ 3% → +30%, ≥ 9% → −30%, 사이는 직선 보간(1%p당 RR 10%p).
 
-입력: 가장 최근 확정 실행의 최신본(data/processed/junk_spread_daily.csv, monthly_audit.csv).
+입력: 가장 최근 확정 실행의 버전 폴더(junk_spread_daily.csv, monthly_audit.csv).
       매니페스트 SHA-256과 같을 때만 계산한다.
 출력: results/junk_lag_sensitivity_<분석 시각>.json (건수·통계·날짜만, 스프레드 값 없음)
 
@@ -20,13 +20,14 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import hashlib
+import io
 import json
 import sys
 from pathlib import Path
 
+from update_data import StopForPM, VERSIONS, load_manifests, missing_logged_manifests, read_log
+
 ROOT = Path(__file__).resolve().parent.parent
-PROCESSED = ROOT / "data" / "processed"
-MANIFESTS = ROOT / "data" / "manifests"
 RESULTS = ROOT / "results"
 
 
@@ -43,26 +44,40 @@ def zone(s: float) -> str:
 
 
 def main() -> int:
-    mids = sorted(p.stem for p in MANIFESTS.glob("*.json"))
-    if not mids:
+    try:
+        rows = read_log()
+        manifests = load_manifests()
+    except (StopForPM, OSError) as e:
+        print(f"확정 기록 확인 실패: {e}")
+        return 1
+    problems = missing_logged_manifests(rows, manifests)
+    if problems:
+        print("\n".join(problems))
+        return 1
+    if not manifests:
         print("확정 실행이 없습니다.")
         return 1
-    rid = mids[-1]
-    m = json.loads((MANIFESTS / f"{rid}.json").read_text(encoding="utf-8"))
-    hashes = {}
+    rid = max(manifests)
+    outputs = manifests[rid]["outputs"]
+    hashes, inputs = {}, {}
     for name in ("junk_spread_daily.csv", "monthly_audit.csv"):
-        want = m["outputs"][f"data/processed/versions/{rid}/{name}"]["sha256"]
-        got = hashlib.sha256((PROCESSED / name).read_bytes()).hexdigest()
+        path = VERSIONS / rid / name
+        key = f"data/processed/versions/{rid}/{name}"
+        try:
+            data = path.read_bytes()
+            want = outputs[key]["sha256"]
+        except (OSError, KeyError):
+            print(f"확정 입력 파일 또는 해시가 없습니다: {key}")
+            return 1
+        got = hashlib.sha256(data).hexdigest()
         if got != want:
-            print(f"최신본이 확정 실행 {rid} 와 다릅니다: data/processed/{name}")
+            print(f"확정 실행의 입력 파일이 매니페스트와 다릅니다: {key}")
             return 1
         hashes[name] = got
-
-    with (PROCESSED / "junk_spread_daily.csv").open(encoding="utf-8") as f:
-        junk = [(dt.date.fromisoformat(r["date"]), float(r["junk_spread"]))
-                for r in csv.DictReader(f) if r["junk_spread"]]
-    with (PROCESSED / "monthly_audit.csv").open(encoding="utf-8") as f:
-        audit = list(csv.DictReader(f))
+        inputs[name] = list(csv.DictReader(io.StringIO(data.decode("utf-8"), newline="")))
+    junk = [(dt.date.fromisoformat(r["date"]), float(r["junk_spread"]))
+            for r in inputs["junk_spread_daily.csv"] if r["junk_spread"]]
+    audit = inputs["monthly_audit.csv"]
 
     alts = {"same_day": 0, "one_older": 2, "two_older": 3}   # 현재 규칙 = 앞선 관측 중 1번째
     acc = {k: {"months": 0, "rr_changed": 0, "abs_sum": 0.0, "max_abs": 0.0, "max_month": None,
