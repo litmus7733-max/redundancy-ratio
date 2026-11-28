@@ -1,2 +1,4 @@
 run_id,mode,as_of_us_eastern,status,junk_last,sp500tr_last,monthly_first,monthly_last,monthly_rows,warnings,note
 20261128T031147Z,update,2026-11-27T22:11:47,ok,2026-11-26,2026-11-27,1997-01-31,2026-10-30,358,0,
+20261128T045912Z,update,,stopped,,,,,,,"Yahoo S&P TR 과거값이 이전 버전과 다릅니다. 사라진 날 [], 바뀐 값 [('2026-11-27', '[값 생략]', '[값 생략]')] → PM 확인 필요"
+20261128T050030Z,update,2026-11-28T00:00:30,ok,2026-11-26,2026-11-25,1997-01-31,2026-10-30,358,0,

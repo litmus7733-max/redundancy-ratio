@@ -71,6 +71,12 @@ JUNK_MAX_LAG_DAYS = 5        # 월말 신호에 쓴 정크 스프레드 관측�
 DAILY_MOVE_WARN = 0.15       # S&P TR 하루 변동이 ±15%를 넘으면 경고
 DAMODARAN_WARN_PP = 1.0      # 연간 수익률이 Damodaran과 1%p 넘게 다르면 경고
 
+# 가공 규칙 버전. 규칙을 바꾸면 올리고, 옛 실행은 --rebuild 때 당시 규칙으로 재현한다.
+#   1: 최초(2026-11-28)
+#   2: S&P TR의 가장 최근 거래일은 잠정치로 보고 제외(다음 거래일 자료가 생기면 포함).
+#      Yahoo가 장 마감 몇 시간 뒤에도 마지막 날 값을 고치는 경우가 있었음(2026-11-27).
+RULES_VERSION = 2
+
 
 class StopForPM(Exception):
     """PM 판단이 필요해서 멈춰야 하는 상황."""
@@ -310,7 +316,7 @@ def parse_damodaran(b: bytes) -> dict[int, float]:
 # 가공 본체 (내려받기와 분리: --rebuild 로 그대로 재현 가능)
 # ---------------------------------------------------------------------------
 def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
-          gspc_raw: Path | None, damodaran_raw: Path | None):
+          gspc_raw: Path | None, damodaran_raw: Path | None, rules_version: int = RULES_VERSION):
     warnings: list[str] = []
     info: dict = {}      # 매니페스트(업로드됨)에 들어갈 요약: 날짜·개수·통계만, 지수값 없음
     detail: dict = {}    # 데이터 값이 들어간 상세 점검 결과(업로드 제외)
@@ -332,6 +338,12 @@ def build(as_of: dt.datetime, fred_snapshots: list[Path], yahoo_raw: Path,
     sp = {d: round(v, 2) for d, v in sp_raw.items()}
     max_round = max(abs(sp_raw[d] - sp[d]) / sp[d] for d in sp)
     sp_dates = sorted(sp)
+    if rules_version >= 2:
+        # 가장 최근 거래일은 잠정치 → 제외(원본 스냅샷에는 그대로 남아 있음)
+        last = sp_dates.pop()
+        del sp[last]
+        sp_meta["provisional_last_day_excluded"] = str(last)
+    info["rules_version"] = rules_version
     info["sp500tr_source_rows"] = sp_meta
     info["sp500tr_max_rounding_rel_error"] = max_round
     if max_round > 1e-6:
@@ -521,6 +533,34 @@ def save_readonly(p: Path, b: bytes):
     p.chmod(0o444)
 
 
+def check_sp_revisions(outputs: dict, info: dict):
+    """S&P 과거값이 직전 성공 실행의 결과와 달라졌는지 확인(과거 결과 재현성 보호)."""
+    runs = sorted(d.name for d in VERSIONS.glob("*") if d.is_dir()) if VERSIONS.exists() else []
+    if not runs:
+        return
+    prev = runs[-1]
+    prev_sp = VERSIONS / prev / "sp500tr.csv"
+    pm = json.loads((MANIFESTS / f"{prev}.json").read_text(encoding="utf-8"))
+    old = {r["date"]: r["sp500tr"] for r in csv.DictReader(prev_sp.open(encoding="utf-8"))}
+    skipped = []
+    if pm.get("rules_version", 1) < 2 and old:
+        # 규칙 1로 만든 버전의 마지막 날은 잠정치였으므로 비교에서 뺀다
+        last = max(old)
+        skipped.append(last)
+        del old[last]
+    new = {r["date"]: r["sp500tr"] for r in
+           csv.DictReader(io.StringIO(outputs["sp500tr.csv"].decode()))}
+    missing = [d for d in old if d not in new]
+    changed = [(d, old[d], new[d]) for d in old if d in new and
+               abs(float(old[d]) - float(new[d])) > SP_REVISION_TOLERANCE]
+    info["sp500tr_vs_previous_version"] = {"previous_run": prev, "compared_days": len(old),
+                                           "skipped_provisional": skipped,
+                                           "missing_now": len(missing), "changed": len(changed)}
+    if missing or changed:
+        raise StopForPM(f"Yahoo S&P TR 과거값이 이전 버전({prev})과 다릅니다. "
+                        f"사라진 날 {missing[:10]}, 바뀐 값 {changed[:10]} → PM 확인 필요")
+
+
 def run_update(run_id: str, now_utc: dt.datetime) -> int:
     check_history()
     as_of = us_eastern_now()
@@ -568,27 +608,13 @@ def run_update(run_id: str, now_utc: dt.datetime) -> int:
         try:
             outputs, stats, info, warnings = build(as_of, prior_fred + [tmp_fred], yahoo_new,
                                                    gspc_new, dam_new)
+            check_sp_revisions(outputs, info)
         except StopForPM:
+            # 어느 단계에서 멈추든 새 FRED 스냅샷은 '사용됨(fred/)'에 넣지 않는다
             FRED_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
             save_readonly(FRED_REJECTED_DIR / fred_new.name, fred_b)
             raise
     save_readonly(fred_new, fred_b)
-
-    # S&P 과거값이 이전 최신본과 달라졌는지 확인(과거 결과 재현성 보호)
-    prev_sp = PROCESSED / "sp500tr.csv"
-    if prev_sp.exists():
-        old = {r["date"]: r["sp500tr"] for r in csv.DictReader(prev_sp.open(encoding="utf-8"))}
-        new = {r["date"]: r["sp500tr"] for r in
-               csv.DictReader(io.StringIO(outputs["sp500tr.csv"].decode()))}
-        missing = [d for d in old if d not in new]
-        changed = [(d, old[d], new[d]) for d in old if d in new and
-                   abs(float(old[d]) - float(new[d])) > SP_REVISION_TOLERANCE]
-        info["sp500tr_vs_previous_version"] = {"compared_days": len(old),
-                                               "missing_now": len(missing),
-                                               "changed": len(changed)}
-        if missing or changed:
-            raise StopForPM(f"Yahoo S&P TR 과거값이 이전 버전과 다릅니다. 사라진 날 {missing[:10]}, "
-                            f"바뀐 값 {changed[:10]} → PM 확인 필요")
 
     # 결과 저장: 버전 폴더(영구 보존) + 최신본 복사
     vdir = VERSIONS / run_id
@@ -600,6 +626,7 @@ def run_update(run_id: str, now_utc: dt.datetime) -> int:
     manifest = {
         "run_id": run_id,
         "mode": "update",
+        "rules_version": RULES_VERSION,
         "created_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "as_of_us_eastern": as_of.strftime("%Y-%m-%dT%H:%M:%S"),
         "script_sha256": sha256_file(Path(__file__)),
@@ -666,7 +693,8 @@ def run_rebuild(run_id: str) -> int:
     gspc = YAHOO_DIR / f"GSPC_{run_id}.json"
     dam = DAMODARAN_DIR / f"histretSP_{run_id}.html"
     outputs, _, _, _ = build(as_of, fred, YAHOO_DIR / f"SP500TR_{run_id}.json",
-                             gspc if gspc.exists() else None, dam if dam.exists() else None)
+                             gspc if gspc.exists() else None, dam if dam.exists() else None,
+                             rules_version=m.get("rules_version", 1))
     ok = True
     for n, b in outputs.items():
         want = m["outputs"][f"data/processed/versions/{run_id}/{n}"]["sha256"]

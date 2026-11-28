@@ -44,7 +44,7 @@
 data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일은 새 이름(실행 시각 포함)으로 추가만 한다.
   BAMLH0A0HYM2_history.csv   PM 제공 정크 스프레드 원본(1996-12-31~2026-04-02, 읽기 전용, SHA-256 고정)
   fred/            FRED 정크 스프레드 스냅샷(대조 통과분)  BAMLH0A0HYM2_<RUN_ID>.csv
-  fred_rejected/   대조 실패한 FRED 스냅샷(PM 확인용)
+  fred_rejected/   사용되지 않은 FRED 스냅샷(대조 실패, 또는 다른 이유로 멈춘 실행분. PM 확인용)
   yahoo/           Yahoo ^SP500TR, ^GSPC 원본 JSON          SP500TR_<RUN_ID>.json
   damodaran/       교차점검용 Damodaran 연간 수익률 HTML
 data/processed/    가공 데이터. 최신본(*.csv) + versions/<RUN_ID>/ (버전별 영구 보존)
@@ -72,6 +72,8 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 ### S&P 500 TR — `data/processed/sp500tr.csv` (date, sp500tr)
 - 출처: Yahoo Finance `^SP500TR`(S&P Dow Jones Indices의 공식 S&P 500 Total Return 지수), 일별 종가, 1988-01-04부터.
 - Yahoo가 주는 float32 근삿값을 소수 2자리로 반올림(공식 지수 표기 자릿수).
+- **가장 최근 거래일은 잠정치로 보고 제외**한다(규칙 버전 2). 다음 거래일 자료가 생기면 포함된다. Yahoo가 장 마감 몇 시간 뒤에도 마지막 날 값을 고친 적이 있다(2026-11-27, 0.0002%).
+- 가공 규칙 버전은 `RULES_VERSION`과 매니페스트의 `rules_version`에 기록한다. `--rebuild`는 그 실행 당시 규칙으로 재현한다.
 - 1988~1996 자료는 주식사이클맨의 초기 고점 계산용. 1997년 이전 고점은 1996년 안에 있다(1987년 고점은 이보다 훨씬 낮음).
 - 교차점검: ^GSPC와 거래일 목록 비교, Damodaran 연간 수익률(배당 포함)과 비교.
 - 다음 갱신 때 과거 값이 바뀌거나 사라지면 멈추고 PM에게 질문.
