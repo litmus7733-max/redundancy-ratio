@@ -14,7 +14,7 @@ data/local/
 /data/.update_log.csv.tmp-*
 
 # 백테스트 월별 기록: 절제B의 목표 RR로 스프레드 값을, 주식평가액 변화로 지수 월 수익률을 되돌려 알 수 있다.
-# 업로드 여부를 PM이 정할 때까지 올리지 않는다. 준비 중 폴더도 올리지 않는다.
+# 그래서 올리지 않는다(2026-11-29 PM 결정). 준비 중 폴더도 올리지 않는다.
 results/backtest_*/monthly_records.csv
 results/.staging_backtest_*
 
