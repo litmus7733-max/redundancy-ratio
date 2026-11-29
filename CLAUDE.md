@@ -179,7 +179,7 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
    순환맨을 절제형과 인내형으로 나눴다(1장 "리밸런싱"). 백테스트 첫 버전부터 7명으로 계산한다. 최종 명칭은 8번 작업지시서를 따른다.
 7. ~~순자산 0 이하 = 전체를 멈추고 보고~~(2026-11-29, `reports/2026-11-29_pm_decision_negative_equity.md`) → 8번 작업지시서의 파산 처리로 바뀌었고 PM이 재확인했다(9번).
 8. **백테스트 엔진 v1.0 작업지시서**(2026-11-29, PM 전달, `reports/2026-11-29_backtest_engine_v1.0.md`). 최종 명칭, RR 정의, 보유 원칙,
-   리밸런싱 공식, 월별 계산 순서, 파산 처리, 기록·평가 항목, 최대낙폭 계산을 1장에 반영했다. **공식 v1.0 실험은 Reviewer 검증이 끝난 뒤 한다.**
+   리밸런싱 공식, 월별 계산 순서, 파산 처리, 기록·평가 항목, 최대낙폭 계산을 1장에 반영했다. **공식 v1.0 실험은 Reviewer 검증이 끝난 뒤 한다**(2026-11-29 실행, 6장).
 9. **월별 기록 비공개, 파산 처리 확정**(2026-11-29, `reports/2026-11-29_pm_decision_records_bankruptcy.md`).
    백테스트 `monthly_records.csv`는 GitHub에 올리지 않는다(목표 RR·주식평가액으로 스프레드·지수 월 수익률을 역산할 수 있음).
    순위표 `summary.csv`, `run.json`, `scenario.json`은 올린다. 파산 처리는 작업지시서대로 "그 참가자만 종료, 나머지 계속"이다.
@@ -209,7 +209,7 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/v1.0.json` → `results/backtest_v1.0_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
   - v1.0 엔진은 이자·비용·세금·초기 자산 0, 자산 SP500TR만 받는다(다른 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
-  - 공식 v1.0 실험은 Reviewer 검증 뒤에 한다.
+  - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_v1.0_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 재계산·저장본·run.json의 SHA-256 비교)
 - **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 손계산·불변식 포함, 약 2분)
