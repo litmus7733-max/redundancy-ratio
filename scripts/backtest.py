@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.0.
+
+시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
+참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
+
+사용법
+  python3 scripts/backtest.py --scenario scenarios/v1.0.json   # 실행 → results/backtest_<시나리오>_<RUN_ID>/
+  python3 scripts/backtest.py --reproduce results/backtest_v1.0_<RUN_ID>   # 저장된 시나리오로 다시 계산해 SHA-256 비교
+
+종료 코드: 0 = 성공(재현 확인 일치), 1 = 입력·시나리오 오류 또는 재현 불일치.
+
+정의 (CLAUDE.md / AGENTS.md 1장)
+  순자산 = 주식평가액 + 현금 − 부채,  RR = (현금 − 부채) / 순자산
+  월별 순서: ① 기존 주식에 그 달 수익률 반영 ② 순자산 확인(파산 판정, 첫 달 제외) ③ 노동소득 투입
+            ④ 그 달 말 신호로 목표 RR 계산 ⑤ 리밸런싱 ⑥ 기록
+  목표 주식액 = 순자산 × (1 − 목표 RR)
+  절제형(고정 RR 포함): 주식 = 목표 주식액 / 인내형: 주식 = max(현재 주식평가액, 목표 주식액)
+  순자산 − 주식 > 0 이면 현금, < 0 이면 부채(현금과 부채를 동시에 갖지 않는다).
+"""
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ENGINE_VERSION = "1.0"
+ROOT = Path(__file__).resolve().parent.parent
+RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
+
+STYLES = {"restrained": "절제형", "patient": "인내형"}
+SIGNALS = ("fixed", "junk_spread", "drawdown")
+
+RECORD_COLUMNS = [
+    "date", "participant", "status", "cum_income", "net_worth_before_income",
+    "stock", "cash", "debt", "net_worth", "target_rr", "actual_rr", "buy", "sell",
+]
+SUMMARY_COLUMNS = [
+    "rank", "participant", "name", "status", "last_date", "final_net_worth", "cum_income",
+    "irr_annual", "mdd", "max_debt", "bankrupt_date",
+]
+
+ASSUMPTIONS = [
+    "정크 스프레드 신호는 리밸런싱일보다 앞선 날짜의 최신 관측값이며, 리밸런싱일 장 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
+    "주식순환맨은 리밸런싱일 종가로 하락률을 계산하고 같은 종가에 거래한다고 가정한다(실제로는 그대로 체결할 수 없음).",
+    "역사적 고점은 시작 월(1997-01) 말 값부터 추적한다.",
+    "새 비중은 리밸런싱 다음 달 수익률부터 적용한다.",
+    "IRR은 매월 같은 간격의 현금흐름(매월 말 노동소득 투입, 마지막 달 말 최종 순자산 회수)으로 계산해 연환산한다.",
+    "최대낙폭은 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 / 전월 최종 순자산 − 1)의 누적 지수로 계산한다.",
+]
+
+
+class InputError(Exception):
+    """시나리오나 입력 데이터가 기대와 다름(실행 중단)."""
+
+
+# ---------------------------------------------------------------- 공통
+
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def sha256_file(p):
+    return sha256_bytes(Path(p).read_bytes())
+
+
+def _finite_number(x, what):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+        raise InputError(f"{what}: 유한한 숫자가 아님")
+    return float(x)
+
+
+def fmt(x):
+    """CSV용 숫자 표기. 왕복 가능한 최단 표기(repr)를 쓰고 −0 은 0 으로 적는다."""
+    if x is None:
+        return ""
+    x = float(x) + 0.0
+    return repr(x)
+
+
+# ---------------------------------------------------------------- 시나리오
+
+def validate_scenario(sc):
+    if not isinstance(sc, dict):
+        raise InputError("시나리오: JSON 객체가 아님")
+    for key in ("scenario_id", "participant_rules_version", "data_run_id", "asset", "start_month",
+                "initial_assets", "monthly_income", "borrow_rate", "cash_rate",
+                "transaction_cost", "tax", "participants"):
+        if key not in sc:
+            raise InputError(f"시나리오: '{key}' 항목 없음")
+    if not re.fullmatch(r"[0-9A-Za-z._-]+", str(sc["scenario_id"])):
+        raise InputError("시나리오: scenario_id 형식 오류")
+    if not RUN_ID_RE.match(str(sc["data_run_id"])):
+        raise InputError("시나리오: data_run_id 형식 오류")
+    # v1.0 엔진이 지원하는 조건만 받는다(아직 필요 없는 기능은 만들지 않음).
+    if sc["asset"] != "SP500TR":
+        raise InputError("시나리오: v1.0 엔진은 asset=SP500TR 만 지원")
+    for key in ("initial_assets", "borrow_rate", "cash_rate", "transaction_cost", "tax"):
+        if _finite_number(sc[key], key) != 0:
+            raise InputError(f"시나리오: v1.0 엔진은 {key}=0 만 지원")
+    if _finite_number(sc["monthly_income"], "monthly_income") <= 0:
+        raise InputError("시나리오: monthly_income 은 0보다 커야 함")
+    for key in ("start_month", "end_month"):
+        v = sc.get(key)
+        if v is not None and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(v)):
+            raise InputError(f"시나리오: {key} 형식 오류(YYYY-MM)")
+    if sc.get("end_month") is not None and sc["end_month"] < sc["start_month"]:
+        raise InputError("시나리오: end_month 가 start_month 보다 앞섬")
+    ps = sc["participants"]
+    if not isinstance(ps, list) or not ps:
+        raise InputError("시나리오: participants 가 비어 있음")
+    seen = set()
+    for p in ps:
+        short = p.get("short")
+        if not short or short in seen:
+            raise InputError("시나리오: 참가자 short 이름이 없거나 중복")
+        seen.add(short)
+        if not p.get("name"):
+            raise InputError(f"시나리오: {short} 의 name 없음")
+        if p.get("style") not in STYLES:
+            raise InputError(f"시나리오: {short} 의 style 은 restrained/patient 중 하나")
+        sig = p.get("signal") or {}
+        t = sig.get("type")
+        if t not in SIGNALS:
+            raise InputError(f"시나리오: {short} 의 signal.type 오류")
+        if t == "fixed":
+            if _finite_number(sig.get("rr"), f"{short}.rr") >= 1:
+                raise InputError(f"시나리오: {short} 의 rr 은 1(100%)보다 작아야 함")
+        else:
+            vals = [_finite_number(sig.get(k), f"{short}.{k}")
+                    for k in ("x_low", "rr_at_low", "x_high", "rr_at_high")]
+            if not vals[0] < vals[2]:
+                raise InputError(f"시나리오: {short} 의 x_low < x_high 가 아님")
+            if max(vals[1], vals[3]) >= 1:
+                raise InputError(f"시나리오: {short} 의 rr 은 1(100%)보다 작아야 함")
+    return sc
+
+
+def load_scenario(path):
+    try:
+        sc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise InputError(f"시나리오 파일을 읽을 수 없음: {path} ({type(e).__name__})")
+    return validate_scenario(sc)
+
+
+# ---------------------------------------------------------------- 데이터
+
+def load_monthly(root, run_id):
+    """확정 실행의 monthly.csv 를 읽는다. 매니페스트의 SHA-256 과 다르면 멈춘다.
+
+    반환: (행 목록[{date, price, spread}], monthly.csv 의 SHA-256, 상대 경로)
+    """
+    root = Path(root)
+    man_path = root / "data" / "manifests" / f"{run_id}.json"
+    rel = f"data/processed/versions/{run_id}/monthly.csv"
+    if not man_path.is_file():
+        raise InputError(f"확정 매니페스트 없음: {man_path.relative_to(root)}")
+    try:
+        man = json.loads(man_path.read_text(encoding="utf-8"))
+        expected = man["outputs"][rel]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise InputError(f"매니페스트에서 {rel} 의 SHA-256 을 찾을 수 없음")
+    path = root / rel
+    if not path.is_file():
+        raise InputError(f"입력 파일 없음: {rel}")
+    raw = path.read_bytes()
+    actual = sha256_bytes(raw)
+    if actual != expected:
+        raise InputError(f"입력 파일 SHA-256 이 매니페스트와 다름: {rel}")
+    rows = []
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8")))
+    if reader.fieldnames != ["date", "sp500tr", "junk_spread"]:
+        raise InputError("monthly.csv 열 이름이 기대와 다름")
+    for i, r in enumerate(reader, start=2):
+        try:
+            d = datetime.strptime(r["date"], "%Y-%m-%d").date()
+            price = float(r["sp500tr"])
+            spread = float(r["junk_spread"])
+        except (ValueError, TypeError):
+            raise InputError(f"monthly.csv {i}행: 날짜 또는 숫자 형식 오류(빈 값 포함)")
+        if not (math.isfinite(price) and price > 0 and math.isfinite(spread)):
+            raise InputError(f"monthly.csv {i}행: 값이 유한한 양수가 아님")
+        rows.append({"date": d.isoformat(), "price": price, "spread": spread})
+    if not rows:
+        raise InputError("monthly.csv 가 비어 있음")
+    for a, b in zip(rows, rows[1:]):
+        ya, ma = int(a["date"][:4]), int(a["date"][5:7])
+        yb, mb = int(b["date"][:4]), int(b["date"][5:7])
+        if (yb * 12 + mb) - (ya * 12 + ma) != 1:
+            raise InputError(f"monthly.csv 월이 연속되지 않음: {a['date']} → {b['date']}")
+    return rows, actual, rel
+
+
+def select_period(rows, start_month, end_month=None):
+    out = [r for r in rows if r["date"][:7] >= start_month
+           and (end_month is None or r["date"][:7] <= end_month)]
+    if not out or out[0]["date"][:7] != start_month:
+        raise InputError(f"자료에 시작 월 {start_month} 이 없음")
+    if end_month is not None and out[-1]["date"][:7] != end_month:
+        raise InputError(f"자료에 끝 월 {end_month} 이 없음")
+    return out
+
+
+# ---------------------------------------------------------------- 신호와 목표 RR
+
+def clamped_linear(x, x_low, rr_at_low, x_high, rr_at_high):
+    """x ≤ x_low → rr_at_low, x ≥ x_high → rr_at_high, 사이는 직선 보간."""
+    if x <= x_low:
+        return float(rr_at_low)
+    if x >= x_high:
+        return float(rr_at_high)
+    t = (x - x_low) / (x_high - x_low)
+    return rr_at_low * (1 - t) + rr_at_high * t
+
+
+def add_drawdowns(months):
+    """각 달 말 값의 역사적 고점 대비 하락률. 고점은 기간 첫 달 말 값부터 그 달까지(그 달 포함)."""
+    peak = None
+    out = []
+    for m in months:
+        peak = m["price"] if peak is None else max(peak, m["price"])
+        out.append(dict(m, drawdown=m["price"] / peak - 1.0))
+    return out
+
+
+def target_rr(signal, month):
+    t = signal["type"]
+    if t == "fixed":
+        return float(signal["rr"])
+    x = month["spread"] if t == "junk_spread" else month["drawdown"]
+    return clamped_linear(x, signal["x_low"], signal["rr_at_low"], signal["x_high"], signal["rr_at_high"])
+
+
+# ---------------------------------------------------------------- 한 달 계산
+
+def split_cash_debt(net_worth, stock):
+    """순자산 − 주식 > 0 → 현금, < 0 → 부채. 동시에 갖지 않는다."""
+    rest = net_worth - stock
+    if rest > 0:
+        return rest, 0.0
+    if rest < 0:
+        return 0.0, -rest
+    return 0.0, 0.0
+
+
+def rebalance_stock(stock_now, net_worth, target, style):
+    """리밸런싱 후 주식액. 절제형 = 목표 주식액, 인내형 = max(현재, 목표)."""
+    target_stock = net_worth * (1.0 - target)
+    if style == "patient":
+        return max(stock_now, target_stock)
+    return target_stock
+
+
+def month_step(state, growth, income, target, style, first):
+    """참가자 한 명의 한 달 계산.
+
+    state: {stock, cash, debt, cum_income} (전월 최종 상태), growth: 이번 달 주가 배수(첫 달은 사용 안 함)
+    반환: (새 state 또는 None(파산), 기록 dict)
+    """
+    stock = state["stock"] if first else state["stock"] * growth          # ① 수익률 반영
+    cash, debt = state["cash"], state["debt"]
+    nw_before = stock + cash - debt                                        # ② 순자산 확인
+    if not first and nw_before <= 0:                                       #    파산(첫 달 제외)
+        rec = {"status": "bankrupt", "cum_income": state["cum_income"],
+               "net_worth_before_income": nw_before, "stock": stock, "cash": cash, "debt": debt,
+               "net_worth": nw_before, "target_rr": None, "actual_rr": None, "buy": 0.0, "sell": 0.0}
+        return None, rec
+    nw = nw_before + income                                                # ③ 소득 투입
+    cum_income = state["cum_income"] + income
+    new_stock = rebalance_stock(stock, nw, target, style)                  # ⑤ 리밸런싱(④는 호출 측)
+    buy = max(new_stock - stock, 0.0)
+    sell = max(stock - new_stock, 0.0)
+    new_cash, new_debt = split_cash_debt(nw, new_stock)
+    rec = {"status": "alive", "cum_income": cum_income, "net_worth_before_income": nw_before,
+           "stock": new_stock, "cash": new_cash, "debt": new_debt, "net_worth": nw,
+           "target_rr": target, "actual_rr": (new_cash - new_debt) / nw, "buy": buy, "sell": sell}
+    return {"stock": new_stock, "cash": new_cash, "debt": new_debt, "cum_income": cum_income}, rec
+
+
+# ---------------------------------------------------------------- 평가 지표
+
+def annual_irr(n_months, income, final_net_worth):
+    """매월 말 −income(0..n−1번째 달), 마지막 달 말 +최종 순자산. 월 IRR을 이분법으로 구해 연환산."""
+    if n_months < 2 or final_net_worth <= 0:
+        return None
+
+    def fv(r):  # 마지막 달 기준 미래가치 합. r 이 커질수록 작아진다(단조 감소).
+        g = 1.0 + r
+        return final_net_worth - income * sum(g ** k for k in range(n_months))
+
+    lo, hi = -0.999999, 1.0
+    if fv(lo) < 0 or fv(hi) > 0:
+        return None
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if fv(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    r = (lo + hi) / 2
+    return (1.0 + r) ** 12 - 1.0
+
+
+def max_drawdown(records):
+    """노동소득 효과를 뺀 최대낙폭. 월 수익률 = 소득 투입 전 순자산 / 전월 최종 순자산 − 1.
+
+    최종 순자산이 0인 달(초기 자산 0의 투입 전 등)은 시작점으로 쓰지 않는다. 파산 달의 수익률도 포함한다
+    (그 경우 지수가 0 이하가 돼 최대낙폭이 100% 이상이 될 수 있다).
+    """
+    index = peak = None
+    prev_final = None
+    mdd = 0.0
+    for rec in records:
+        if prev_final is not None and prev_final > 0:
+            r = rec["net_worth_before_income"] / prev_final - 1.0
+            if index is None:
+                index = peak = 1.0
+            index *= 1.0 + r
+            peak = max(peak, index)
+            mdd = max(mdd, 1.0 - index / peak)
+        prev_final = rec["net_worth"] if rec["status"] == "alive" else None
+    return mdd
+
+
+def rank_participants(results):
+    """순위: 생존자는 최종 순자산 높은 순, 파산자는 그 아래에 늦게 파산한 순. 같으면 같은 순위."""
+    def key(s):
+        if s["status"] == "alive":
+            return (0, -s["final_net_worth"])
+        return (1, tuple(-int(x) for x in s["bankrupt_date"].split("-")))
+
+    ordered = sorted(results, key=key)
+    prev_key, prev_rank = None, 0
+    for i, s in enumerate(ordered, start=1):
+        k = key(s)
+        s["rank"] = prev_rank if k == prev_key else i
+        prev_key, prev_rank = k, s["rank"]
+    return ordered
+
+
+# ---------------------------------------------------------------- 실행
+
+def run(scenario, months):
+    """months: 시나리오 기간의 월말 자료 [{date, price, spread}] (시간순). 반환: (records, summary)"""
+    months = add_drawdowns(months)
+    income = float(scenario["monthly_income"])
+    participants = scenario["participants"]
+    states = {p["short"]: {"stock": 0.0, "cash": 0.0, "debt": 0.0, "cum_income": 0.0} for p in participants}
+    per = {p["short"]: [] for p in participants}
+    bankrupt = {}
+    records = []
+    for i, m in enumerate(months):
+        growth = None if i == 0 else m["price"] / months[i - 1]["price"]
+        for p in participants:
+            s = p["short"]
+            if s in bankrupt:
+                continue                                   # 파산자는 이후 계산·부활 없음
+            target = target_rr(p["signal"], m)             # ④ 그 달 말 신호(그 달까지의 자료만 사용)
+            new_state, rec = month_step(states[s], growth, income, target, p["style"], first=(i == 0))
+            rec = dict(rec, date=m["date"], participant=s)
+            records.append(rec)
+            per[s].append(rec)
+            if new_state is None:
+                bankrupt[s] = m["date"]
+            else:
+                states[s] = new_state
+    summary = []
+    for p in participants:
+        s = p["short"]
+        recs = per[s]
+        last = recs[-1]
+        alive = s not in bankrupt
+        summary.append({
+            "participant": s, "name": p["name"], "status": "alive" if alive else "bankrupt",
+            "last_date": last["date"], "final_net_worth": last["net_worth"],
+            "cum_income": last["cum_income"],
+            "irr_annual": annual_irr(len(recs), income, last["net_worth"]) if alive else None,
+            "mdd": max_drawdown(recs), "max_debt": max(r["debt"] for r in recs),
+            "bankrupt_date": bankrupt.get(s, ""),
+        })
+    return records, rank_participants(summary)
+
+
+def records_csv(records):
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(RECORD_COLUMNS)
+    for r in records:
+        w.writerow([r["date"], r["participant"], r["status"]] +
+                   [fmt(r[c]) for c in RECORD_COLUMNS[3:]])
+    return buf.getvalue().encode("utf-8")
+
+
+def summary_csv(summary):
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(SUMMARY_COLUMNS)
+    for s in summary:
+        w.writerow([s["rank"], s["participant"], s["name"], s["status"], s["last_date"],
+                    fmt(s["final_net_worth"]), fmt(s["cum_income"]), fmt(s["irr_annual"]),
+                    fmt(s["mdd"]), fmt(s["max_debt"]), s["bankrupt_date"]])
+    return buf.getvalue().encode("utf-8")
+
+
+def compute(root, scenario):
+    """시나리오를 실행해 출력 파일 바이트와 입력 정보를 돌려준다(아무것도 쓰지 않음)."""
+    rows, data_sha, data_rel = load_monthly(root, scenario["data_run_id"])
+    months = select_period(rows, scenario["start_month"], scenario.get("end_month"))
+    records, summary = run(scenario, months)
+    outputs = {"monthly_records.csv": records_csv(records), "summary.csv": summary_csv(summary)}
+    info = {"data_file": data_rel, "data_sha256": data_sha,
+            "first_month": months[0]["date"], "last_month": months[-1]["date"], "months": len(months)}
+    return outputs, info, summary
+
+
+def write_result(root, scenario_bytes, scenario, run_id):
+    outputs, info, summary = compute(root, scenario)
+    results = Path(root) / "results"
+    final = results / f"backtest_{scenario['scenario_id']}_{run_id}"
+    staging = results / f".staging_backtest_{run_id}"
+    if final.exists() or staging.exists():
+        raise InputError(f"결과 폴더가 이미 있음(덮어쓰지 않음): {final.relative_to(root)}")
+    staging.mkdir(parents=True)
+    files = dict(outputs)
+    files["scenario.json"] = scenario_bytes
+    for name, data in files.items():
+        (staging / name).write_bytes(data)
+    run_info = {
+        "run_id": run_id,
+        "engine_version": ENGINE_VERSION,
+        "engine_sha256": sha256_file(Path(__file__)),
+        "scenario_id": scenario["scenario_id"],
+        "participant_rules_version": scenario["participant_rules_version"],
+        "scenario_sha256": sha256_bytes(scenario_bytes),
+        "data_run_id": scenario["data_run_id"],
+        "input": info,
+        "outputs": {name: sha256_bytes(data) for name, data in outputs.items()},
+        "bankrupt": [{"participant": s["participant"], "date": s["bankrupt_date"]}
+                     for s in summary if s["status"] == "bankrupt"],
+        "assumptions": ASSUMPTIONS,
+        "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    with open(staging / "run.json", "w", encoding="utf-8") as f:
+        json.dump(run_info, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.rename(staging, final)
+    return final, summary
+
+
+def reproduce(root, result_dir):
+    result_dir = Path(result_dir)
+    try:
+        run_info = json.loads((result_dir / "run.json").read_text(encoding="utf-8"))
+        scenario_bytes = (result_dir / "scenario.json").read_bytes()
+    except (OSError, ValueError):
+        raise InputError(f"결과 폴더의 run.json/scenario.json 을 읽을 수 없음: {result_dir}")
+    ok = sha256_bytes(scenario_bytes) == run_info.get("scenario_sha256")
+    print(f"  scenario.json: 기록과 {'일치' if ok else '불일치'}")
+    scenario = validate_scenario(json.loads(scenario_bytes.decode("utf-8")))
+    outputs, _, _ = compute(root, scenario)
+    for name, data in outputs.items():
+        recorded = run_info.get("outputs", {}).get(name)
+        stored = result_dir / name
+        stored_sha = sha256_file(stored) if stored.is_file() else None
+        new_sha = sha256_bytes(data)
+        same = new_sha == recorded == stored_sha
+        ok = ok and same
+        print(f"  {name}: 재계산={'일치' if new_sha == recorded else '불일치'}, "
+              f"저장본={'일치' if stored_sha == recorded else '불일치'}")
+    return ok
+
+
+def print_summary(summary):
+    print("순위  참가자  상태      최종 순자산      누적 소득   연환산 IRR   최대낙폭   최대 차입금")
+    for s in summary:
+        irr = "" if s["irr_annual"] is None else f"{s['irr_annual'] * 100:.2f}%"
+        status = "생존" if s["status"] == "alive" else f"파산 {s['bankrupt_date']}"
+        print(f"{s['rank']:>3}  {s['participant']:<5}  {status:<14} {s['final_net_worth']:>12,.0f}"
+              f"  {s['cum_income']:>10,.0f}  {irr:>10}  {s['mdd'] * 100:>7.2f}%  {s['max_debt']:>11,.0f}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="여분비율(RR) 백테스트 엔진 v1.0")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--scenario", help="시나리오 JSON 경로")
+    g.add_argument("--reproduce", help="재현 확인할 결과 폴더")
+    ap.add_argument("--run-id", help="실행 ID 지정(시험용, 형식 YYYYMMDDTHHMMSSZ)")
+    args = ap.parse_args(argv)
+    try:
+        if args.reproduce:
+            print(f"[재현 확인] {args.reproduce}")
+            ok = reproduce(ROOT, args.reproduce)
+            print("재현 성공" if ok else "재현 실패")
+            return 0 if ok else 1
+        run_id = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        if not RUN_ID_RE.match(run_id):
+            raise InputError("--run-id 형식 오류")
+        scenario_bytes = Path(args.scenario).read_bytes()
+        scenario = validate_scenario(json.loads(scenario_bytes.decode("utf-8")))
+        final, summary = write_result(ROOT, scenario_bytes, scenario, run_id)
+        print(f"결과: {final.relative_to(ROOT)}")
+        print_summary(summary)
+        return 0
+    except InputError as e:
+        print(f"[멈춤] {e}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as e:
+        print(f"[오류] {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
