@@ -1,9 +1,12 @@
-"""백테스트 엔진 v1.0 시험.
+"""백테스트 엔진 v1.2 시험(v1.0 시험 포함).
 
 - 손계산 시험은 가상 자료 6개월(주가 100, 110, 88, 66, 99, 89.1 / 정크 스프레드 2, 6, 9, 7.5, 3, 3)로 한다.
-  기대값은 계산기로 구한 값을 그대로 적었다(보고서 reports/2026-11-29_backtest_engine_v1.0.md 의 표와 같음).
+  v1.0(7명) 기대값은 보고서 reports/2026-11-29_backtest_engine_v1.0.md 의 표와 같다.
+  v1.2 이자(9명) 기대값은 reports/2026-12-04_backtest_engine_v1.2_and_us_rates.md 5장의 표와,
+  이 파일의 분수(Fraction) 독립 계산(reference_run, 엔진 함수를 부르지 않음)이다.
+- 이자 계산·CLI·재현성 시험은 가상 자료만 쓴다. scenarios/us_r*.json 은 형식·값 점검만 하고 **실행하지 않는다**.
 - 실행(CLI) 시험은 임시 폴더에 가상 데이터 버전과 매니페스트를 만들어 한다. 실제 data/ 에는 쓰지 않는다.
-- 실제 확정 데이터 시험은 읽기만 하고 결과 값은 출력하지 않는다(공식 실험은 Reviewer 검증 후).
+- 실제 확정 데이터는 v1.0 시나리오로만, 읽기 전용으로 쓰고 결과 값은 출력하지 않는다.
 """
 
 import copy
@@ -12,17 +15,21 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 import random
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "backtest.py"
 SCENARIO = REPO / "scenarios" / "v1.0.json"
+SCENARIO_V12 = REPO / "scenarios" / "v1.2.json"
+V1_RESULT = REPO / "results" / "backtest_v1.0_20261129T081320Z"
 
 spec = importlib.util.spec_from_file_location("backtest", SCRIPT)
 bt = importlib.util.module_from_spec(spec)
@@ -36,6 +43,13 @@ DATES = ["2000-01-31", "2000-02-29", "2000-03-31", "2000-04-28", "2000-05-31", "
 def scenario(**over):
     sc = json.loads(SCENARIO.read_text(encoding="utf-8"))
     sc.update(over)
+    return sc
+
+
+def v12(borrow=0, cash=0, **over):
+    """참가자 9명(v1.2) 시나리오에 가상 자료 시험용 금리를 넣는다."""
+    sc = json.loads(SCENARIO_V12.read_text(encoding="utf-8"))
+    sc.update(borrow_rate=borrow, cash_rate=cash, **over)
     return sc
 
 
@@ -266,12 +280,129 @@ class TestMetrics(unittest.TestCase):
         self.assertAlmostEqual(bt.annual_irr(12, 200, 2400), 0.0, places=12)
         self.assertIsNone(bt.annual_irr(1, 200, 200))
 
+    def test_irr_above_100_percent_monthly(self):
+        # 리뷰 지적: 월 IRR +200% 사례가 고정 상한 +100% 때문에 빈칸이 됐다 → 상한 확장
+        self.assertAlmostEqual(bt.annual_irr(2, 200, 800) / (3.0 ** 12 - 1), 1.0, places=12)
+        # 월 IRR 정확히 100%(상한 경계): 200 + 400 = 600
+        self.assertAlmostEqual(bt.annual_irr(2, 200, 600) / (2.0 ** 12 - 1), 1.0, places=12)
+        # 월 IRR 900%: 200·(1 + 10 + 100) = 22200
+        self.assertAlmostEqual(bt.annual_irr(3, 200, 22200) / (10.0 ** 12 - 1), 1.0, places=9)
+
+    def test_irr_none_cases_are_safe(self):
+        self.assertIsNone(bt.annual_irr(12, 200, 0))
+        self.assertIsNone(bt.annual_irr(12, 200, -5))
+        self.assertIsNone(bt.annual_irr(12, 200, 100))          # 월 IRR < −99.9999%
+        self.assertIsNone(bt.annual_irr(2, 200, 1e300))         # 월 IRR > IRR_MAX_MONTHLY
+
+    def test_irr_long_paths_when_upper_bound_overflows(self):
+        # 2차 리뷰 지적: 상한 평가의 미래가치 합이 실수 범위를 넘으면 유한한 해가 있어도 빈칸이었다
+        def flows(n, g):
+            return 200 * sum(g ** k for k in range(n))
+        # 600개월 월 1% 성장, 월 200 투입 → 이론값 1.01**12 − 1
+        self.assertAlmostEqual(bt.annual_irr(600, 200, flows(600, 1.01)), 1.01 ** 12 - 1, places=12)
+        # 1100개월 월 1%: fv(1.0) 자체가 실수 범위를 넘는다(2**1099)
+        with self.assertRaises(OverflowError):
+            2.0 ** 1099
+        self.assertAlmostEqual(bt.annual_irr(1100, 200, flows(1100, 1.01)) / (1.01 ** 12 - 1), 1.0, places=9)
+        # 600개월 월 210%: 상한이 1 → 2 → 4 로 넓어지며 fv(4) 가 실수 범위를 넘는다
+        self.assertAlmostEqual(bt.annual_irr(600, 200, flows(600, 3.1)) / (3.1 ** 12 - 1), 1.0, places=9)
+        # 예전에 빈칸이던 사례(600개월, 최종 1e300)도 해를 찾고, 그 해가 현금흐름을 맞춘다
+        annual = bt.annual_irr(600, 200, 1e300)
+        self.assertIsNotNone(annual)
+        g = (1.0 + annual) ** (1 / 12)
+        self.assertAlmostEqual(flows(600, g) / 1e300, 1.0, places=6)
+
+    def test_irr_upper_bound_never_exceeds_max(self):
+        # 2차 리뷰 지적: 상한을 2배씩 늘리다 IRR_MAX_MONTHLY(1e6)를 넘는 해를 반환했다
+        self.assertEqual(bt.IRR_MAX_MONTHLY, 1e6)
+        r = 1.04e6                                               # 2**20 > r > 1e6
+        self.assertIsNone(bt.annual_irr(2, 200, 200 * (1 + (1 + r))))
+        r = 8e5                                                  # 상한 안쪽(2**19 < r < 1e6)은 정상 계산
+        self.assertAlmostEqual(bt.annual_irr(2, 200, 200 * (1 + (1 + r))) / ((1 + r) ** 12 - 1), 1.0, places=9)
+        r = 1e6                                                  # 상한과 같은 해는 경계값 그대로 찾는다
+        self.assertAlmostEqual(bt.annual_irr(2, 200, 200 * (1 + (1 + r))) / ((1 + r) ** 12 - 1), 1.0, places=9)
+
+    def test_irr_unchanged_when_monthly_irr_at_most_100_percent(self):
+        # fv(1.0) ≤ 0 이면 v1.0 구현(고정 구간 [−0.999999, 1.0])과 비트 단위로 같다
+        def irr_v10(n, income, final):
+            def fv(r):
+                return final - income * sum((1.0 + r) ** k for k in range(n))
+            lo, hi = -0.999999, 1.0
+            if fv(lo) < 0 or fv(hi) > 0:
+                return None
+            for _ in range(200):
+                mid = (lo + hi) / 2
+                if fv(mid) > 0:
+                    lo = mid
+                else:
+                    hi = mid
+            return (1.0 + (lo + hi) / 2) ** 12 - 1.0
+
+        rng = random.Random(3)
+        same = wider = 0
+        for _ in range(300):
+            n = rng.randint(2, 400)
+            final = 200 * n * rng.uniform(0.01, 30)
+            old, new = irr_v10(n, 200.0, final), bt.annual_irr(n, 200.0, final)
+            with self.subTest(n=n, final=final):
+                if old is not None:
+                    self.assertEqual(new, old)                       # 비트 단위 동일
+                    same += 1
+                elif final >= 200 * n * 0.5:                         # v1.0 빈칸 = 월 IRR > 100%
+                    self.assertGreater(new, 2.0 ** 12 - 1)
+                    wider += 1
+        self.assertGreater(same, 200)
+        self.assertGreater(wider, 0)
+
     def test_mdd_removes_income_effect(self):
         # 성실의 순자산은 200 → 1192.7 로 매달 늘지만, 수익률 기준 최대낙폭은 주가와 같은 40%
         recs, summ = bt.run(scenario(), months(dates=DATES))
         nws = [r["net_worth"] for r in by(recs, "성실")]
         self.assertEqual(nws, sorted(nws))
         self.assertAlmostEqual({x["participant"]: x for x in summ}["성실"]["mdd"], 0.4, places=12)
+
+
+class TestNonFiniteGuards(unittest.TestCase):
+    """2차 리뷰 지적: 유한한 입력에서도 inf·nan 이 결과에 남던 경계 사례를 InputError 로 막는다."""
+
+    def test_clamped_linear_extreme_finite_signal(self):
+        # (x − x_low)·(x_high − x_low) 가 모두 실수 범위를 넘어 t = inf/inf = nan
+        with self.assertRaisesRegex(bt.InputError, "목표 RR 계산 중 유한하지 않은 값 발생"):
+            bt.clamped_linear(1e308, -1e308, -0.3, 1.5e308, 0.3)
+        with self.assertRaisesRegex(bt.InputError, "목표 RR 계산 중 유한하지 않은 값 발생"):
+            bt.clamped_linear(1.6e308, -0.9e308, 0.3, 1.7e308, -0.3)
+        # 보통 범위는 그대로
+        self.assertEqual(bt.clamped_linear(6.0, 3.0, 0.3, 9.0, -0.3), 0.3 * 0.5 + -0.3 * 0.5)
+
+    def test_engine_stops_on_extreme_signal(self):
+        sc = scenario()
+        for p in sc["participants"]:
+            if p["short"] == "인내B":
+                p["signal"] = dict(p["signal"], x_low=-1e308, x_high=1.5e308)
+        bt.validate_scenario(sc)                                 # 각 값은 유한하므로 검증은 통과
+        with self.assertRaises(bt.InputError):
+            bt.run(sc, months(PRICES, [1e308] * len(PRICES)))
+
+    def test_max_drawdown_bankrupt_month_overflow(self):
+        # 전월 순자산이 극히 작고 파산 달 순자산이 크게 음수 → 월 수익률 −inf
+        recs = [
+            {"status": "alive", "net_worth_before_income": 0.0, "net_worth": 1e-300},
+            {"status": "bankrupt", "net_worth_before_income": -1e10, "net_worth": -1e10},
+        ]
+        with self.assertRaisesRegex(bt.InputError, "최대낙폭 계산 중 유한하지 않은 값 발생"):
+            bt.max_drawdown(recs)
+        # 보통 파산(유한한 수익률)은 100% 이상의 유한한 값
+        recs[0]["net_worth"] = 100.0
+        recs[1]["net_worth_before_income"] = -50.0
+        self.assertAlmostEqual(bt.max_drawdown(recs), 1.5, places=12)
+
+    def test_fmt_rejects_non_finite(self):
+        for val in (math.inf, -math.inf, math.nan):
+            with self.subTest(val=val), self.assertRaisesRegex(bt.InputError, "출력할 수치가 유한하지 않음"):
+                bt.fmt(val)
+        self.assertEqual(bt.fmt(None), "")
+        self.assertEqual(bt.fmt(-0.0), "0.0")
+        self.assertEqual(bt.fmt(0.1), "0.1")
 
 
 class TestNoLookahead(unittest.TestCase):
@@ -359,15 +490,73 @@ class TestScenarioValidation(unittest.TestCase):
         self.assertEqual(sc["data_run_id"], "20261128T050030Z")
 
     def test_unsupported_conditions_rejected(self):
-        for key, val in (("borrow_rate", 0.05), ("cash_rate", 0.01), ("transaction_cost", 0.001),
-                         ("tax", 0.1), ("initial_assets", 100), ("asset", "NASDAQ"),
-                         ("monthly_income", 0), ("start_month", "1997-13")):
-            with self.assertRaises(bt.InputError, msg=key):
+        bad_rates = [(key, val) for key in ("borrow_rate", "cash_rate")
+                     for val in (-0.01, -1e-9, float("nan"), float("inf"), float("-inf"), True, False,
+                                 "0.05", None)]
+        for key, val in bad_rates + [("transaction_cost", 0.001), ("tax", 0.1), ("initial_assets", 100),
+                                     ("asset", "NASDAQ"), ("monthly_income", 0), ("start_month", "1997-13")]:
+            with self.subTest(key=key, val=val), self.assertRaises(bt.InputError):
                 bt.validate_scenario(scenario(**{key: val}))
         sc = scenario()
         sc["participants"][1]["short"] = "성실"
         with self.assertRaises(bt.InputError):
             bt.validate_scenario(sc)
+
+    def test_zero_and_positive_rates_accepted(self):
+        for key in ("borrow_rate", "cash_rate"):
+            for val in (0, 0.0, 0.01, 0.05, 0.1, 1, 2.5):
+                with self.subTest(key=key, val=val):
+                    bt.validate_scenario(scenario(**{key: val}))
+
+    def test_finite_number_rejects_types_and_overflowing_int(self):
+        # 리뷰(2026-12-04) 지적: 실수 범위를 넘는 정수 금리가 OverflowError 를 냈다
+        for val in (10 ** 400, -10 ** 400, True, None, "1", [0.1], {"r": 0.1}, float("nan"), float("inf")):
+            with self.subTest(val=val), self.assertRaises(bt.InputError):
+                bt._finite_number(val, "x")
+        self.assertEqual(bt._finite_number(3, "x"), 3.0)
+        self.assertIsInstance(bt._finite_number(3, "x"), float)
+        for key in ("borrow_rate", "cash_rate", "monthly_income"):
+            with self.subTest(key=key), self.assertRaises(bt.InputError):
+                bt.validate_scenario(scenario(**{key: 10 ** 400}))
+
+    def test_malformed_structure_raises_input_error(self):
+        # 리뷰 지적: 잘못된 JSON 구조가 TypeError·AttributeError 를 냈다 → 모두 InputError
+        bad = [("start_month", None), ("start_month", 199701), ("start_month", ["1997-01"]),
+               ("start_month", "1997-1"), ("end_month", 202610), ("end_month", "2026-13"),
+               ("end_month", "1996-12"), ("participants", {}), ("participants", [])]
+        for key, val in bad:
+            with self.subTest(key=key, val=val), self.assertRaises(bt.InputError):
+                bt.validate_scenario(scenario(**{key: val}))
+        base = scenario()["participants"]
+        for broken in ("성실", 3, None, ["short"]):
+            with self.subTest(participant=broken), self.assertRaises(bt.InputError):
+                bt.validate_scenario(scenario(participants=[broken] + base[1:]))
+        for field, val in (("signal", ["fixed", 0]), ("signal", None), ("signal", "fixed"),
+                           ("short", ["성실"]), ("short", 7), ("style", ["patient"])):
+            p = dict(base[0], **{field: val})
+            with self.subTest(field=field, val=val), self.assertRaises(bt.InputError):
+                bt.validate_scenario(scenario(participants=[p] + base[1:]))
+        p = {k: v for k, v in base[0].items() if k != "signal"}
+        with self.assertRaises(bt.InputError):
+            bt.validate_scenario(scenario(participants=[p] + base[1:]))
+        # end_month 를 null 로 두거나 생략하면 정상
+        bt.validate_scenario(scenario(end_month=None))
+        bt.validate_scenario(scenario(end_month="2026-10"))
+
+    def test_string_fields_must_be_strings(self):
+        # 2차 리뷰 지적: name 에 비어 있지 않은 배열을 넣어도 검증을 통과했다
+        base = scenario()["participants"]
+        for val in (["bad"], {"n": 1}, 7, True, "", None):
+            p = dict(base[0], name=val)
+            with self.subTest(name=val), self.assertRaises(bt.InputError):
+                bt.validate_scenario(scenario(participants=[p] + base[1:]))
+        p = {k: v for k, v in base[0].items() if k != "name"}
+        with self.assertRaises(bt.InputError):
+            bt.validate_scenario(scenario(participants=[p] + base[1:]))
+        for key in ("scenario_id", "participant_rules_version", "data_run_id", "asset"):
+            for val in (["v1.0"], ["20261128T050030Z"], 1.0, None, {"a": 1}):
+                with self.subTest(key=key, val=val), self.assertRaises(bt.InputError):
+                    bt.validate_scenario(scenario(**{key: val}))
 
 
 class CliEnv:
@@ -375,7 +564,7 @@ class CliEnv:
 
     RUN = "20000101T000000Z"
 
-    def __init__(self, prices=PRICES, spreads=SPREADS, dates=DATES):
+    def __init__(self, prices=PRICES, spreads=SPREADS, dates=DATES, base=None):
         self.dir = Path(tempfile.mkdtemp(prefix="rr_bt_test_"))
         (self.dir / "scripts").mkdir()
         shutil.copy2(SCRIPT, self.dir / "scripts" / "backtest.py")
@@ -389,7 +578,7 @@ class CliEnv:
         man = {"run_id": self.RUN, "outputs": {rel: {"sha256": hashlib.sha256(body.encode()).hexdigest()}}}
         (self.dir / "data" / "manifests").mkdir(parents=True)
         (self.dir / "data" / "manifests" / f"{self.RUN}.json").write_text(json.dumps(man))
-        sc = scenario(data_run_id=self.RUN, start_month=dates[0][:7], scenario_id="test")
+        sc = dict(base or scenario(), data_run_id=self.RUN, start_month=dates[0][:7], scenario_id="test")
         self.scenario = self.dir / "scenario_test.json"
         self.scenario.write_text(json.dumps(sc, ensure_ascii=False))
 
@@ -461,13 +650,38 @@ class TestCli(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("재현 실패", r.stdout)
 
+    def test_reproduce_checks_recorded_input_hash(self):
+        # 리뷰 지적: 출력이 같으면 원래 입력 해시가 달라도 재현 성공이었다 → run.json 의 입력 해시도 대조
+        self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261129T000001Z")
+        d = self.env.dir / "results" / "backtest_test_20261129T000001Z"
+        r = self.env.run("--reproduce", str(d))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("monthly.csv: 기록과 일치", r.stdout)
+        original = (d / "run.json").read_text(encoding="utf-8")
+        info = json.loads(original)
+        for change in ("0" * 64, None, "drop"):
+            with self.subTest(change=change):
+                bad = copy.deepcopy(info)
+                if change == "drop":
+                    del bad["input"]
+                else:
+                    bad["input"]["data_sha256"] = change
+                (d / "run.json").write_text(json.dumps(bad, ensure_ascii=False))
+                r = self.env.run("--reproduce", str(d))
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("monthly.csv: 기록과 불일치", r.stdout)
+                self.assertIn("재현 실패", r.stdout)
+        (d / "run.json").write_text(original, encoding="utf-8")
+
     def test_unsupported_scenario_stops(self):
-        sc = json.loads(self.env.scenario.read_text())
-        sc["borrow_rate"] = 0.03
-        self.env.scenario.write_text(json.dumps(sc))
-        r = self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261129T000001Z")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("borrow_rate", r.stderr)
+        original = json.loads(self.env.scenario.read_text())
+        for key, val in (("transaction_cost", 0.001), ("borrow_rate", -0.01), ("cash_rate", -0.01)):
+            with self.subTest(key=key):
+                self.env.scenario.write_text(json.dumps(dict(original, **{key: val})))
+                r = self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261129T000001Z")
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(key, r.stderr)
+                self.assertEqual(list((self.env.dir / "results").iterdir()), [])
 
 
 @unittest.skipUnless((REPO / "data" / "manifests" / "20261128T050030Z.json").is_file()
@@ -488,6 +702,641 @@ class TestFixedRealData(InvariantMixin, unittest.TestCase):
         part, _ = bt.run(sc, ms[:200])
         self.assertEqual(part, [r for r in recs if r["date"] <= ms[199]["date"]])
         self.assertEqual(len(summ), 7)
+
+
+# ================================================================ v1.2: 참가자 9명, 이자. 모두 가상 자료
+
+NINE = ["성실", "용기", "신중", "절제B", "절제S", "인내B", "인내S", "유연B", "유연S"]
+# (차입 연이율, 저축 연이율). 문자열은 분수 계산에 그대로, 엔진에는 float 로 넣는다.
+RATE_CASES = [("0", "0"), ("0.01", "0.01"), ("0.05", "0.05"), ("0.10", "0.10"), ("0.10", "0.01"), ("0.01", "0.10")]
+
+
+def random_prices(rng, n, crash=False):
+    prices = [rng.uniform(50, 150)]
+    for _ in range(n - 1):
+        shock = rng.uniform(-0.2, 0.15)
+        if crash and rng.random() < 0.1:
+            shock = rng.uniform(-0.85, -0.5)
+        prices.append(prices[-1] * (1 + shock))
+    return prices
+
+
+def reference_run(sc, prices, spreads, borrow, cash_rate, income=200):
+    """엔진 함수를 쓰지 않는 분수(Fraction) 독립 계산. 반환: {참가자: [월별 dict]}"""
+    prices = [Fraction(str(p)) for p in prices]
+    spreads = [Fraction(str(s)) for s in spreads]
+    cash_factor = 1 + Fraction(cash_rate) / 12
+    debt_factor = 1 + Fraction(borrow) / 12
+    drawdowns = [p / max(prices[:i + 1]) - 1 for i, p in enumerate(prices)]
+    out = {}
+    for p in sc["participants"]:
+        sig = p["signal"]
+        stock = cash = debt = cum = Fraction(0)
+        rows = out[p["short"]] = []
+        for i, price in enumerate(prices):
+            if sig["type"] == "fixed":
+                target = Fraction(str(sig["rr"]))
+            else:
+                x = spreads[i] if sig["type"] == "junk_spread" else drawdowns[i]
+                x0, y0, x1, y1 = (Fraction(str(sig[k])) for k in ("x_low", "rr_at_low", "x_high", "rr_at_high"))
+                target = y0 + (y1 - y0) * (min(max(x, x0), x1) - x0) / (x1 - x0)
+            if i > 0:
+                stock *= price / prices[i - 1]
+                cash *= cash_factor
+                debt *= debt_factor
+            before = stock + cash - debt
+            if i > 0 and before <= 0:
+                rows.append({"status": "bankrupt", "net_worth_before_income": before, "stock": stock,
+                             "cash": cash, "debt": debt, "net_worth": before, "cum_income": cum,
+                             "target_rr": None, "actual_rr": None, "buy": 0, "sell": 0})
+                break
+            nw = before + income
+            cum += income
+            new = nw * (1 - target)
+            if p["style"] == "patient":
+                new = max(stock, new)
+            buy, sell = max(new - stock, 0), max(stock - new, 0)
+            stock, cash, debt = new, max(nw - new, 0), max(new - nw, 0)
+            rows.append({"status": "alive", "net_worth_before_income": before, "stock": stock,
+                         "cash": cash, "debt": debt, "net_worth": nw, "cum_income": cum,
+                         "target_rr": target, "actual_rr": (cash - debt) / nw, "buy": buy, "sell": sell})
+    return out
+
+
+class TestV12ParticipantRules(unittest.TestCase):
+    def setUp(self):
+        self.p = {p["short"]: p for p in v12()["participants"]}
+
+    def test_styles(self):
+        self.assertEqual(list(self.p), NINE)
+        for who in ("성실", "용기", "인내B", "인내S"):
+            self.assertEqual(self.p[who]["style"], "patient", who)
+        for who in ("신중", "절제B", "절제S", "유연B", "유연S"):
+            self.assertEqual(self.p[who]["style"], "restrained", who)
+        self.assertEqual(self.p["성실"]["signal"], {"type": "fixed", "rr": 0.0})
+        self.assertEqual(self.p["용기"]["signal"], {"type": "fixed", "rr": -0.3})
+
+    def test_trend_followers_are_exact_opposite_of_restrained(self):
+        cases = [{"spread": k / 8, "drawdown": 0.0} for k in range(0, 161)]
+        cases += [{"spread": 5.0, "drawdown": -k / 200} for k in range(0, 121)]
+        for a, b, kind in (("유연B", "절제B", "junk_spread"), ("유연S", "절제S", "drawdown")):
+            self.assertEqual((self.p[a]["signal"]["type"], self.p[b]["signal"]["type"]), (kind, kind))
+            for m in cases:
+                self.assertEqual(bt.target_rr(self.p[a]["signal"], m), -bt.target_rr(self.p[b]["signal"], m),
+                                 msg=f"{a} {m}")
+        self.assertEqual(bt.target_rr(self.p["유연B"]["signal"], {"spread": 3.0}), -0.3)
+        self.assertEqual(bt.target_rr(self.p["유연B"]["signal"], {"spread": 9.0}), 0.3)
+        self.assertEqual(bt.target_rr(self.p["유연S"]["signal"], {"drawdown": 0.0}), -0.3)
+        self.assertEqual(bt.target_rr(self.p["유연S"]["signal"], {"drawdown": -0.3}), 0.3)
+
+    def test_trend_followers_may_sell(self):
+        for b, c in ((0.0, 0.0), (0.05, 0.05)):
+            # 유연B: 스프레드 2 → 9 이면 목표 −30% → +30%, 유연S: 하락률 0 → −40% 이면 목표 −30% → +30%
+            recs, _ = bt.run(v12(b, c), months([100, 100, 100, 60], [2, 2, 2, 9]))
+            for who in ("유연B", "유연S"):
+                last = by(recs, who)[-1]
+                self.assertGreater(last["sell"], 0.0, who)
+                self.assertAlmostEqual(last["target_rr"], 0.3, places=12)
+                self.assertAlmostEqual(last["actual_rr"], 0.3, places=12)
+
+    def test_leverage_participant_never_sells_in_crash(self):
+        data = months([100] * 24 + [60], [5] * 25)
+        for b in (0.0, 0.01, 0.05, 0.10):
+            with self.subTest(borrow=b):
+                new = by(bt.run(v12(b, b), data)[0], "용기")
+                old = by(bt.run(scenario(borrow_rate=b, cash_rate=b), data)[0], "용기")
+                self.assertTrue(all(r["sell"] == 0.0 for r in new))
+                self.assertLess(new[-1]["actual_rr"], -0.3)
+                self.assertEqual(new[-1]["target_rr"], -0.3)
+                # v1.0(절제형)은 같은 달에 팔아 −30%를 지킨다
+                self.assertGreater(old[-1]["sell"], 0.0)
+                self.assertAlmostEqual(old[-1]["actual_rr"], -0.3, places=12)
+
+    def test_steady_participant_never_sells_and_equals_v10(self):
+        rng = random.Random(23)
+        for trial in range(10):
+            n = rng.randint(2, 80)
+            data = months(random_prices(rng, n), [rng.uniform(1, 12) for _ in range(n)])
+            base = by(bt.run(scenario(), data)[0], "성실")
+            for b, c in RATE_CASES:
+                new = by(bt.run(v12(float(b), float(c)), data)[0], "성실")
+                old = by(bt.run(scenario(borrow_rate=float(b), cash_rate=float(c)), data)[0], "성실")
+                self.assertTrue(all(r["sell"] == 0.0 and r["cash"] == 0.0 and r["debt"] == 0.0 for r in new))
+                self.assertEqual(new, old, (trial, b, c))
+                self.assertEqual(new, base, (trial, b, c))  # 현금·부채가 없어 이율과 무관
+
+    def test_zero_rate_identical_to_v10_for_unchanged_participants(self):
+        rng = random.Random(31)
+        data = months(random_prices(rng, 120), [rng.uniform(1, 12) for _ in range(120)])
+        old, _ = bt.run(scenario(), data)
+        new, _ = bt.run(v12(0, 0), data)
+        for who in ("성실", "신중", "절제B", "절제S", "인내B", "인내S"):
+            self.assertEqual(by(new, who), by(old, who), who)
+        st = {"stock": 1234.5, "cash": 0.0, "debt": 321.7, "cum_income": 400.0}
+        for style in ("restrained", "patient"):
+            self.assertEqual(bt.month_step(st, 0.93, 200.0, -0.2, style, False),
+                             bt.month_step(st, 0.93, 200.0, -0.2, style, False, borrow_rate=0.0, cash_rate=0.0))
+
+
+# 보고서 reports/2026-12-04_backtest_engine_v1.2_and_us_rates.md 5-3장(R3, 연 10%, 넷째 자리 반올림).
+# 월별 (현금 이자, 부채 이자, 소득 투입 전 순자산, 매수, 매도, 주식, 현금, 부채, 순자산)
+R3_M1_70 = (0, 0, 0, 140, 0, 140, 60, 0, 200)
+R3_M1_130 = (0, 0, 0, 260, 0, 260, 0, 60, 200)
+R3_S_HEAD = [R3_M1_70,
+             (0.5, 0, 214.5, 136.15, 0, 290.15, 124.35, 0, 414.5),
+             (1.0362, 0, 357.5063, 381.1369, 0, 613.2569, 0, 55.7506, 557.5063),
+             (0, 0.4646, 403.7274, 324.903, 0, 784.8457, 0, 181.1182, 603.7274)]
+R3_B_HEAD = [R3_M1_70,
+             (0.5, 0, 214.5, 260.5, 0, 414.5, 0, 0, 414.5),
+             (0, 0, 331.6, 359.48, 0, 691.08, 0, 159.48, 531.6),
+             (0, 1.329, 357.501, 122.8161, 0, 641.1262, 0, 83.6252, 557.501)]
+R3_TABLE = {
+    "성실": [(0, 0, 0, 200, 0, 200, 0, 0, 200), (0, 0, 220, 200, 0, 420, 0, 0, 420),
+           (0, 0, 336, 200, 0, 536, 0, 0, 536), (0, 0, 402, 200, 0, 602, 0, 0, 602),
+           (0, 0, 903, 200, 0, 1103, 0, 0, 1103), (0, 0, 992.7, 200, 0, 1192.7, 0, 0, 1192.7)],
+    "용기": [R3_M1_130, (0, 0.5, 225.5, 267.15, 0, 553.15, 0, 127.65, 425.5),
+           (0, 1.0637, 313.8062, 225.4281, 0, 667.9481, 0, 154.1419, 513.8062),
+           (0, 1.2845, 345.5347, 208.234, 0, 709.1951, 0, 163.6604, 545.5347),
+           (0, 1.3638, 898.7684, 364.6063, 0, 1428.399, 0, 329.6305, 1098.7684),
+           (0, 2.7469, 953.1816, 213.577, 0, 1499.1361, 0, 345.9545, 1153.1816)],
+    "신중": [R3_M1_70, (0.5, 0, 214.5, 136.15, 0, 290.15, 124.35, 0, 414.5),
+           (1.0362, 0, 357.5063, 158.1344, 0, 390.2544, 167.2519, 0, 557.5063),
+           (1.3938, 0, 461.3364, 170.2447, 0, 462.9355, 198.4009, 0, 661.3364),
+           (1.6533, 0, 894.4575, 71.717, 0, 766.1203, 328.3373, 0, 1094.4575),
+           (2.7361, 0, 1020.5816, 164.8989, 0, 854.4071, 366.1745, 0, 1220.5816)],
+    "절제B": R3_B_HEAD + [(0, 0.6969, 877.3672, 0, 207.5322, 754.157, 323.2102, 0, 1077.3672),
+                        (2.6934, 0, 1004.6449, 164.5101, 0, 843.2514, 361.3935, 0, 1204.6449)],
+    "절제S": R3_S_HEAD + [(0, 1.5093, 994.641, 0, 102.0916, 1075.1769, 119.4641, 0, 1194.641),
+                        (0.9955, 0, 1088.1188, 423.5091, 0, 1391.1683, 0, 103.0495, 1288.1188)],
+    "인내B": R3_B_HEAD + [(0, 0.6969, 877.3672, 0, 0, 961.6892, 115.678, 0, 1077.3672),
+                        (0.964, 0, 982.1623, 0, 0, 865.5203, 316.642, 0, 1182.1623)],
+    "인내S": R3_S_HEAD + [(0, 1.5093, 994.641, 0, 0, 1177.2685, 17.3724, 0, 1194.641),
+                        (0.1448, 0, 1077.0589, 319.6819, 0, 1379.2236, 0, 102.1647, 1277.0589)],
+    "유연B": [R3_M1_130, (0, 0.5, 225.5, 139.5, 0, 425.5, 0, 0, 425.5),
+            (0, 0, 340.4, 37.88, 0, 378.28, 162.12, 0, 540.4),
+            (1.351, 0, 447.181, 266.3938, 0, 550.1038, 97.0772, 0, 647.181),
+            (0.809, 0, 923.0419, 634.7987, 0, 1459.9545, 0, 336.9126, 1123.0419),
+            (0, 2.8076, 974.2388, 212.5515, 0, 1526.5105, 0, 352.2717, 1174.2388)],
+    "유연S": [R3_M1_130, (0, 0.5, 225.5, 267.15, 0, 553.15, 0, 127.65, 425.5),
+            (0, 1.0637, 313.8062, 19.9056, 0, 462.4256, 51.3806, 0, 513.8062),
+            (0.4282, 0, 398.628, 72.2204, 0, 419.0396, 179.5884, 0, 598.628),
+            (1.4966, 0, 809.6444, 482.0494, 0, 1110.6088, 0, 100.9644, 1009.6444),
+            (0, 0.8414, 897.7421, 10.3748, 0, 1009.9228, 87.8194, 0, 1097.7421)],
+}
+# 5-4장 최종 순자산: (R1 1%, R2 5%, R3 10%)
+FINAL_BY_RATE = {
+    "성실": (1192.7, 1192.7, 1192.7), "용기": (1159.6294, 1156.7589, 1153.1816),
+    "신중": (1213.7913, 1216.8042, 1220.5816), "절제B": (1204.2007, 1204.3994, 1204.6449),
+    "절제S": (1287.6505, 1287.8591, 1288.1188), "인내B": (1183.259, 1182.7725, 1182.1623),
+    "인내S": (1277.5048, 1277.3098, 1277.0589), "유연B": (1174.9936, 1174.6593, 1174.2388),
+    "유연S": (1098.0394, 1097.9077, 1097.7421),
+}
+# 5-5장 R3 최종 평가: (참가자, 연환산 IRR %, 최대낙폭 %, 최대 차입금) 순위순
+R3_SUMMARY = [("절제S", 39.7508, 37.54, 181.1182), ("인내S", 34.2491, 37.54, 181.1182),
+              ("신중", 8.4704, 28.63, 0), ("절제B", 1.87, 46.2, 159.48), ("성실", -2.8905, 40, 0),
+              ("인내B", -6.9599, 46.2, 159.48), ("유연B", -9.9405, 33.8, 352.2717),
+              ("용기", -17.538, 50.4, 345.9545), ("유연S", -35.3891, 42.78, 127.65)]
+ROUND4 = 5.1e-5  # 넷째 자리 반올림 표의 허용 오차
+
+
+class TestV12HandCalculation(unittest.TestCase):
+    """가상 6개월, 9명, 연 1%·5%·10%."""
+
+    def test_r3_monthly_table(self):
+        recs, _ = bt.run(v12(0.10, 0.10), months(dates=DATES))
+        for who, rows in R3_TABLE.items():
+            got = by(recs, who)
+            self.assertEqual(len(got), 6)
+            prev = {"cash": 0.0, "debt": 0.0}
+            for m, (rec, exp) in enumerate(zip(got, rows), start=1):
+                values = (prev["cash"] * 0.10 / 12, prev["debt"] * 0.10 / 12, rec["net_worth_before_income"],
+                          rec["buy"], rec["sell"], rec["stock"], rec["cash"], rec["debt"], rec["net_worth"])
+                names = ("현금이자", "부채이자", "투입전", "매수", "매도", "주식", "현금", "부채", "순자산")
+                for g, e, col in zip(values, exp, names):
+                    self.assertAlmostEqual(g, e, delta=ROUND4, msg=f"{who} M{m} {col}")
+                prev = rec
+        self.assertAlmostEqual(by(recs, "인내B")[4]["actual_rr"], 0.107371, delta=6e-7)
+        self.assertAlmostEqual(by(recs, "인내B")[5]["actual_rr"], 0.26785, delta=6e-6)
+        self.assertAlmostEqual(by(recs, "인내S")[4]["actual_rr"], 0.014542, delta=6e-7)
+
+    def test_r3_summary_table(self):
+        _, summ = bt.run(v12(0.10, 0.10), months(dates=DATES))
+        self.assertEqual([s["participant"] for s in summ], [x[0] for x in R3_SUMMARY])
+        self.assertEqual([s["rank"] for s in summ], list(range(1, 10)))
+        for s, (who, irr, mdd, max_debt) in zip(summ, R3_SUMMARY):
+            self.assertAlmostEqual(s["irr_annual"] * 100, irr, delta=6e-5, msg=who)
+            self.assertAlmostEqual(s["mdd"] * 100, mdd, delta=5.1e-3, msg=who)
+            self.assertAlmostEqual(s["max_debt"], max_debt, delta=ROUND4, msg=who)
+            self.assertEqual((s["status"], s["cum_income"]), ("alive", 1200.0))
+
+    def test_final_net_worth_at_r1_r2_r3(self):
+        for k, rate in enumerate((0.01, 0.05, 0.10)):
+            _, summ = bt.run(v12(rate, rate), months(dates=DATES))
+            got = {s["participant"]: s["final_net_worth"] for s in summ}
+            for who, values in FINAL_BY_RATE.items():
+                self.assertAlmostEqual(got[who], values[k], delta=ROUND4, msg=f"{who} {rate}")
+
+    def check_against_reference(self, prices, spreads, borrow, cash_rate):
+        sc = v12(float(borrow), float(cash_rate))
+        ref = reference_run(sc, prices, spreads, borrow, cash_rate)
+        recs, _ = bt.run(sc, months(prices, spreads))
+        for who in NINE:
+            got = by(recs, who)
+            self.assertEqual(len(got), len(ref[who]), who)
+            for m, (g, e) in enumerate(zip(got, ref[who]), start=1):
+                for col, exp in e.items():
+                    msg = f"{borrow}/{cash_rate} {who} M{m} {col}"
+                    if exp is None or col == "status":
+                        self.assertEqual(g[col], exp, msg)
+                    else:
+                        self.assertAlmostEqual(g[col], float(exp), delta=1e-9 * max(1.0, abs(float(exp))), msg=msg)
+        return ref
+
+    def test_matches_exact_fraction_calculation(self):
+        rng = random.Random(41)
+        prices = [100]
+        for i in range(1, 36):
+            # 20번째 달에 82% 폭락(파산 사례 포함)
+            factor = 0.18 if i == 20 else rng.uniform(0.85, 1.14)
+            prices.append(round(prices[-1] * factor, 2))
+        spreads = [round(rng.uniform(1, 12), 2) for _ in prices]
+        for borrow, cash_rate in RATE_CASES:
+            with self.subTest(borrow=borrow, cash=cash_rate):
+                self.check_against_reference(PRICES, SPREADS, borrow, cash_rate)
+                ref = self.check_against_reference(prices, spreads, borrow, cash_rate)
+                self.assertTrue(any(rows[-1]["status"] == "bankrupt" for rows in ref.values()))
+
+
+class TestInterest(unittest.TestCase):
+    def test_cash_compounds_monthly(self):
+        # 현금만 보유(목표 RR 100%), 소득 0 → 원금 × (1 + 연이율/12)^n
+        for rate in (0.01, 0.05, 0.10):
+            st = {"stock": 0.0, "cash": 1000.0, "debt": 0.0, "cum_income": 0.0}
+            for n in range(1, 121):
+                st, rec = bt.month_step(st, 1.0, 0.0, 1.0, "restrained", False, borrow_rate=0.5, cash_rate=rate)
+                self.assertAlmostEqual(rec["cash"], 1000.0 * (1 + rate / 12) ** n, delta=1e-8)
+                self.assertEqual((rec["stock"], rec["debt"]), (0.0, 0.0))
+
+    def test_cash_interest_in_engine_with_flat_prices(self):
+        for rate in (0.01, 0.05, 0.10):
+            recs, _ = bt.run(v12(0.5, rate), months([100] * 36, [5] * 36))
+            rs = by(recs, "신중")
+            for prev, rec in zip(rs, rs[1:]):
+                self.assertAlmostEqual(rec["net_worth_before_income"] - prev["stock"],
+                                       prev["cash"] * (1 + rate / 12), delta=1e-8)
+                self.assertEqual(rec["debt"], 0.0)
+
+    def test_extreme_finite_rate_stops_instead_of_inf_records(self):
+        # 리뷰 지적: cash_rate=1e308 이 검증을 통과해 inf 가 든 생존 기록을 만들었다 → 계산 중 멈춤
+        for kw in ({"cash": 1e308}, {"borrow": 1e308}, {"borrow": 1e308, "cash": 1e308}):
+            with self.subTest(**kw):
+                sc = v12(**kw)
+                bt.validate_scenario(sc)                 # 유한한 값이라 검증은 통과
+                with self.assertRaises(bt.InputError) as cm:
+                    bt.run(sc, months(dates=DATES))
+                self.assertIn("유한하지 않은 값", str(cm.exception))
+        st = {"stock": 0.0, "cash": 1e300, "debt": 0.0, "cum_income": 0.0}
+        with self.assertRaises(bt.InputError):
+            bt.month_step(st, 1.0, 200.0, 0.3, "restrained", False, cash_rate=1e10)
+        st = {"stock": 1e308, "cash": 0.0, "debt": 0.0, "cum_income": 0.0}
+        with self.assertRaises(bt.InputError):                     # 수익률 반영 후 주식이 inf
+            bt.month_step(st, 10.0, 200.0, 0.0, "patient", False)
+
+    def test_large_but_finite_rate_still_runs(self):
+        recs, summ = bt.run(v12(5.0, 5.0), months(dates=DATES))   # 연 500%: 유한하면 그대로 계산
+        self.assertEqual(len(recs), 54)
+        for r in recs:
+            for k in ("stock", "cash", "debt", "net_worth", "net_worth_before_income", "buy", "sell"):
+                self.assertTrue(math.isfinite(r[k]), (r["participant"], k))
+
+    def test_debt_compounds_monthly(self):
+        # 인내형이 팔지 않고 소득도 0 → 부채 × (1 + 연이율/12)^n, 주식은 그대로
+        for rate in (0.01, 0.05, 0.10):
+            st = {"stock": 10000.0, "cash": 0.0, "debt": 1000.0, "cum_income": 0.0}
+            for n in range(1, 121):
+                st, rec = bt.month_step(st, 1.0, 0.0, 0.0, "patient", False, borrow_rate=rate, cash_rate=0.5)
+                self.assertAlmostEqual(rec["debt"], 1000.0 * (1 + rate / 12) ** n, delta=1e-8)
+                self.assertEqual((rec["stock"], rec["cash"], rec["buy"], rec["sell"]), (10000.0, 0.0, 0.0, 0.0))
+
+    def test_patient_repays_debt_with_interest_from_income_first(self):
+        b, c = 0.10, 0.01
+        crash_flat = [100] * 24 + [60] * 13       # 용기·인내B 가 팔지 않는 구간
+        crash_recover = [100] * 24 + [60] + [100] * 12   # 인내S 가 팔지 않는 구간
+        for who, prices, spreads in (("용기", crash_flat, [5] * 37),
+                                     ("인내B", crash_flat, [9] * 24 + [2] * 13),
+                                     ("인내S", crash_recover, [5] * 37)):
+            with self.subTest(who=who):
+                rs = by(bt.run(v12(b, c), months(prices, spreads))[0], who)
+                partial = paid_off = 0
+                for i in range(1, len(rs)):
+                    prev, rec = rs[i - 1], rs[i]
+                    self.assertEqual(rec["sell"], 0.0)
+                    if prev["debt"] > 0 and rec["buy"] == 0.0:
+                        rest = prev["debt"] * (1 + b / 12) - 200.0
+                        self.assertAlmostEqual(rec["stock"], prev["stock"] * prices[i] / prices[i - 1], delta=1e-8)
+                        self.assertAlmostEqual(rec["debt"], max(rest, 0.0), delta=1e-8)
+                        self.assertAlmostEqual(rec["cash"], max(-rest, 0.0), delta=1e-8)
+                        partial += rest > 0
+                        paid_off += rest <= 0
+                self.assertGreater(partial, 0, "일부 상환 달이 없음")
+                if who != "용기":  # 용기는 목표가 −30%라 빚을 다 갚기 전에 다시 매수한다
+                    self.assertGreater(paid_off, 0, "완납 달이 없음")
+
+    def test_no_interest_in_first_month(self):
+        st = {"stock": 0.0, "cash": 100.0, "debt": 0.0, "cum_income": 0.0}
+        _, rec = bt.month_step(st, None, 200.0, 1.0, "restrained", True, borrow_rate=0.5, cash_rate=0.5)
+        self.assertEqual((rec["net_worth_before_income"], rec["cash"]), (100.0, 300.0))
+        st = {"stock": 500.0, "cash": 0.0, "debt": 100.0, "cum_income": 0.0}
+        _, rec = bt.month_step(st, None, 0.0, 0.0, "patient", True, borrow_rate=0.5, cash_rate=0.5)
+        self.assertEqual((rec["net_worth_before_income"], rec["debt"]), (400.0, 100.0))
+
+        zero = bt.run(v12(0, 0), months(dates=DATES))[0]
+        high = bt.run(v12(0.10, 0.10), months(dates=DATES))[0]
+        self.assertEqual(zero[:9], high[:9])
+        z = {r["participant"]: r["net_worth_before_income"] for r in zero[9:18]}
+        h = {r["participant"]: r["net_worth_before_income"] for r in high[9:18]}
+        for first in zero[:9]:  # 둘째 달부터: 첫 달 말 현금·부채의 한 달 치 이자
+            who = first["participant"]
+            self.assertAlmostEqual(h[who] - z[who], (first["cash"] - first["debt"]) * 0.10 / 12, delta=1e-9)
+
+    def test_asymmetric_rates_apply_separately(self):
+        data = months(dates=DATES)
+        base = bt.run(v12(0.05, 0.05), data)[0]
+        other_cash = bt.run(v12(0.05, 0.50), data)[0]
+        other_borrow = bt.run(v12(0.50, 0.05), data)[0]
+        # 늘 빚만 있는 용기는 저축금리와 무관, 늘 현금만 있는 신중은 차입금리와 무관
+        self.assertEqual(by(base, "용기"), by(other_cash, "용기"))
+        self.assertNotEqual(by(base, "용기"), by(other_borrow, "용기"))
+        self.assertEqual(by(base, "신중"), by(other_borrow, "신중"))
+        self.assertNotEqual(by(base, "신중"), by(other_cash, "신중"))
+        recs = bt.run(v12(0.12, 0.03), data)[0]
+        self.assertAlmostEqual(by(recs, "용기")[1]["net_worth_before_income"], 286 - 60 * 1.01, places=9)
+        self.assertAlmostEqual(by(recs, "신중")[1]["net_worth_before_income"], 154 + 60 * 1.0025, places=9)
+
+    def test_interest_induced_bankruptcy_boundary(self):
+        # 연 75% → 월 6.25%(이진수로 정확): 부채 160 → 170
+        def step(stock, rate):
+            st = {"stock": stock, "cash": 0.0, "debt": 160.0, "cum_income": 400.0}
+            return bt.month_step(st, 1.0, 200.0, 0.0, "restrained", False, borrow_rate=rate)
+
+        new, rec = step(170.0, 0.75)  # 정확히 0 → 파산
+        self.assertIsNone(new)
+        self.assertEqual((rec["status"], rec["net_worth_before_income"], rec["net_worth"]), ("bankrupt", 0.0, 0.0))
+        self.assertEqual((rec["stock"], rec["cash"], rec["debt"]), (170.0, 0.0, 170.0))  # 이자 반영 후 부채
+        self.assertEqual(rec["cum_income"], 400.0)  # 그 달 소득 미포함
+        self.assertEqual((rec["target_rr"], rec["actual_rr"], rec["buy"], rec["sell"]), (None, None, 0.0, 0.0))
+        new, rec = step(170.5, 0.75)
+        self.assertEqual((rec["status"], rec["net_worth_before_income"]), ("alive", 0.5))
+        new, rec = step(170.0, 0.0)  # 이자가 없으면 생존
+        self.assertEqual((rec["status"], rec["net_worth_before_income"]), ("alive", 10.0))
+        # 보고서 3장 예: 주식 100.5, 부채 100, 연 12%
+        st = {"stock": 100.5, "cash": 0.0, "debt": 100.0, "cum_income": 200.0}
+        new, rec = bt.month_step(st, 1.0, 200.0, 0.0, "patient", False, borrow_rate=0.12)
+        self.assertIsNone(new)
+        self.assertAlmostEqual(rec["net_worth_before_income"], -0.5, places=9)
+        self.assertAlmostEqual(rec["debt"], 101.0, places=9)
+
+    def test_interest_induced_bankruptcy_in_engine(self):
+        # M1 말 용기·유연S: 주식 260, 부채 60. M2 주식 60.3 → 이자 없으면 +0.3, 연 12%면 −0.3
+        data = months([100, 100 * 60.3 / 260, 30, 40], [5] * 4)
+        free = bt.run(v12(0, 0), data)[0]
+        recs, summ = bt.run(v12(0.12, 0.12), data)
+        s = {x["participant"]: x for x in summ}
+        for who in ("용기", "유연S"):
+            self.assertEqual(by(free, who)[1]["status"], "alive")
+            rs = by(recs, who)
+            self.assertEqual(len(rs), 2)
+            self.assertEqual(rs[1]["status"], "bankrupt")
+            self.assertAlmostEqual(rs[1]["net_worth_before_income"], -0.3, places=9)
+            self.assertAlmostEqual(rs[1]["debt"], 60.6, places=9)
+            self.assertEqual(rs[1]["cum_income"], 200.0)
+            x = s[who]
+            self.assertEqual((x["status"], x["bankrupt_date"], x["cum_income"], x["irr_annual"], x["rank"]),
+                             ("bankrupt", rs[1]["date"], 200.0, None, 8))
+            self.assertAlmostEqual(x["max_debt"], 60.6, places=9)
+            self.assertAlmostEqual(x["mdd"], 1 + 0.3 / 200, places=9)
+        for who in NINE:
+            if who not in ("용기", "유연S"):
+                self.assertEqual(s[who]["status"], "alive", who)
+                self.assertEqual(len(by(recs, who)), 4, who)
+
+    def test_mdd_includes_interest(self):
+        n = 24
+        flat = months([100] * n, [5] * n)
+        zero = {x["participant"]: x for x in bt.run(v12(0, 0), flat)[1]}
+        rated = {x["participant"]: x for x in bt.run(v12(0.12, 0.06), flat)[1]}
+        self.assertEqual(zero["용기"]["mdd"], 0.0)
+        # 주가가 그대로여도 차입 이자만큼 월 수익률 −0.3 × 0.12/12
+        self.assertAlmostEqual(rated["용기"]["mdd"], 1 - (1 - 0.3 * 0.01) ** (n - 1), places=12)
+        self.assertEqual(rated["신중"]["mdd"], 0.0)
+
+        falling = months([100 * 0.98 ** k for k in range(n)], [5] * n)
+        for b, c in ((0.0, 0.0), (0.12, 0.06)):
+            # 절제형 비교를 위해 v1.0 구성(용기 = 절제형)을 쓴다
+            s = {x["participant"]: x for x in bt.run(scenario(borrow_rate=b, cash_rate=c), falling)[1]}
+            self.assertAlmostEqual(s["신중"]["mdd"], 1 - (0.7 * 0.98 + 0.3 * (1 + c / 12)) ** (n - 1), places=12)
+            self.assertAlmostEqual(s["용기"]["mdd"], 1 - (1.3 * 0.98 - 0.3 * (1 + b / 12)) ** (n - 1), places=12)
+
+    def test_irr_includes_interest(self):
+        n = 36
+        for b, c in ((0.01, 0.01), (0.05, 0.05), (0.10, 0.10), (0.10, 0.01), (0.01, 0.10)):
+            for g in (0.01, 0.0):
+                data = months([100 * (1 + g) ** k for k in range(n)], [5] * n)
+                # 절제형 용기(v1.0 구성)와 v1.2 구성을 함께 확인
+                old = {x["participant"]: x for x in bt.run(scenario(borrow_rate=b, cash_rate=c), data)[1]}
+                new = {x["participant"]: x for x in bt.run(v12(b, c), data)[1]}
+                expected = {"성실": g, "신중": 0.7 * g + 0.3 * c / 12, "용기": 1.3 * g - 0.3 * b / 12}
+                for who, monthly in expected.items():
+                    annual = (1 + monthly) ** 12 - 1
+                    self.assertAlmostEqual(old[who]["irr_annual"], annual, places=9, msg=(who, b, c, g))
+                    if who != "용기" or g > b / 12:  # 인내형 용기는 팔 일이 없을 때만 같다
+                        self.assertAlmostEqual(new[who]["irr_annual"], annual, places=9, msg=(who, b, c, g))
+
+
+class TestV12InvariantsAndNoLookahead(InvariantMixin, unittest.TestCase):
+    def check_interest(self, records, data, sc):
+        """이율이 있어도: 투입 전 순자산 = 전월 주식×수익률 + 현금×(1+저축/12) − 부채×(1+차입/12)."""
+        styles = {p["short"]: p["style"] for p in sc["participants"]}
+        index = {m["date"]: i for i, m in enumerate(data)}
+        b, c = sc["borrow_rate"], sc["cash_rate"]
+        prev = {}
+        for r in records:
+            who, i = r["participant"], index[r["date"]]
+            if styles[who] == "patient":
+                self.assertEqual(r["sell"], 0.0)
+            if r["status"] == "alive":
+                if styles[who] == "restrained":
+                    self.assertAlmostEqual(r["actual_rr"], r["target_rr"], delta=1e-9)
+            else:
+                self.assertLessEqual(r["net_worth_before_income"], 0)
+            if who in prev:
+                p = prev[who]
+                after = p["stock"] * data[i]["price"] / data[i - 1]["price"]
+                expected = after + p["cash"] * (1 + c / 12) - p["debt"] * (1 + b / 12)
+                tol = 1e-9 * max(1.0, p["stock"] + p["cash"] + p["debt"])
+                self.assertAlmostEqual(r["net_worth_before_income"], expected, delta=tol)
+                if r["status"] == "alive":
+                    target_stock = r["net_worth"] * (1 - r["target_rr"])
+                    new = max(after, target_stock) if styles[who] == "patient" else target_stock
+                    self.assertAlmostEqual(r["stock"], new, delta=tol)
+                    self.assertAlmostEqual(r["buy"] - r["sell"], r["stock"] - after, delta=tol)
+            prev[who] = r
+
+    def test_random_paths_with_rates(self):
+        for b, c in RATE_CASES:
+            rng = random.Random(13)
+            sc = v12(float(b), float(c))
+            bankrupt = 0
+            for trial in range(20):
+                with self.subTest(borrow=b, cash=c, trial=trial):
+                    n = rng.randint(2, 120)
+                    data = months(random_prices(rng, n, crash=True), [rng.uniform(1, 15) for _ in range(n)])
+                    recs, summ = bt.run(sc, data)
+                    self.check(recs)
+                    self.check_interest(recs, data, sc)
+                    self.assertEqual(len(summ), 9)
+                    bankrupt += sum(s["status"] == "bankrupt" for s in summ)
+                    alive = [s["rank"] for s in summ if s["status"] == "alive"]
+                    dead = [s["rank"] for s in summ if s["status"] == "bankrupt"]
+                    if alive and dead:
+                        self.assertLess(max(alive), min(dead))
+            self.assertGreater(bankrupt, 0, "무작위 시험에서 파산 사례가 생기지 않음")
+
+    def test_future_data_does_not_change_past(self):
+        rng = random.Random(17)
+        n = 60
+        prices = random_prices(rng, n)
+        spreads = [rng.uniform(2, 11) for _ in range(n)]
+        data = months(prices, spreads)
+        for b, c in RATE_CASES:
+            sc = v12(float(b), float(c))
+            full, _ = bt.run(sc, data)
+            for k in (1, 2, 17, 40):
+                with self.subTest(borrow=b, cash=c, k=k):
+                    part, _ = bt.run(sc, data[:k])
+                    self.assertEqual(part, [r for r in full if r["date"] <= data[k - 1]["date"]])
+                    changed, _ = bt.run(sc, months(prices[:k] + [x * 3 for x in prices[k:]],
+                                                   spreads[:k] + [20.0] * (n - k)))
+                    self.assertEqual(changed[:len(part)], part)
+
+
+class TestV12ScenarioFiles(unittest.TestCase):
+    """저장소의 시나리오 파일은 읽고 점검만 한다. 여기서 실행하지 않는다."""
+
+    RATES = {"v1.2": 0, "us_r1": 0.01, "us_r2": 0.05, "us_r3": 0.10}
+
+    def setUp(self):
+        self.sc = {name: bt.load_scenario(REPO / "scenarios" / f"{name}.json") for name in self.RATES}
+
+    def test_ids_rates_and_fixed_conditions(self):
+        for name, rate in self.RATES.items():
+            sc = self.sc[name]
+            with self.subTest(name=name):
+                self.assertEqual(sc["scenario_id"], name)
+                self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
+                self.assertEqual(sc["data_run_id"], "20261128T050030Z")
+                self.assertEqual(sc["participant_rules_version"], "v1.2")
+                self.assertEqual((sc["asset"], sc["start_month"], sc["end_month"]), ("SP500TR", "1997-01", None))
+                self.assertEqual((sc["initial_assets"], sc["monthly_income"], sc["transaction_cost"], sc["tax"]),
+                                 (0, 200, 0, 0))
+
+    def test_participants_identical_and_other_keys_equal(self):
+        base = self.sc["v1.2"]
+        self.assertEqual([p["short"] for p in base["participants"]], NINE)
+        differing = {"scenario_id", "description", "borrow_rate", "cash_rate"}
+        for name, sc in self.sc.items():
+            with self.subTest(name=name):
+                self.assertEqual(sc["participants"], base["participants"])
+                self.assertEqual(set(sc), set(base))
+                for key in set(base) - differing:
+                    self.assertEqual(sc[key], base[key], key)
+
+    def test_signals_and_names_follow_v10(self):
+        old = {p["short"]: p for p in scenario()["participants"]}
+        new = {p["short"]: p for p in self.sc["v1.2"]["participants"]}
+        for who, p in old.items():
+            self.assertEqual((new[who]["name"], new[who]["signal"]), (p["name"], p["signal"]), who)
+        self.assertEqual((new["유연B"]["name"], new["유연S"]["name"]), ("채권추세맨(유연B)", "주식추세맨(유연S)"))
+        for p in new.values():
+            self.assertTrue(all(math.isfinite(v) for k, v in p["signal"].items() if k != "type"))
+
+
+class TestCliV12(unittest.TestCase):
+    """가상 자료 + 금리 5% v1.2 시나리오."""
+
+    def setUp(self):
+        self.env = CliEnv(base=v12(0.05, 0.05))
+
+    def tearDown(self):
+        self.env.close()
+
+    def test_run_twice_same_outputs_and_reproduce(self):
+        dirs = []
+        for run_id in ("20261204T000001Z", "20261204T000002Z"):
+            r = self.env.run("--scenario", str(self.env.scenario), "--run-id", run_id)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            dirs.append(self.env.dir / "results" / f"backtest_test_{run_id}")
+        da, db = dirs
+        for name in ("monthly_records.csv", "summary.csv", "scenario.json"):
+            self.assertEqual((da / name).read_bytes(), (db / name).read_bytes(), name)
+        ra, rb = (json.loads((d / "run.json").read_text(encoding="utf-8")) for d in dirs)
+        self.assertEqual(ra["outputs"], rb["outputs"])
+        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.2", "v1.2"))
+        self.assertEqual(ra["assumptions"], bt.ASSUMPTIONS)
+        self.assertTrue(any("이자" in a for a in ra["assumptions"]))
+        rows = list(csv.DictReader(io.StringIO((da / "monthly_records.csv").read_text(encoding="utf-8"))))
+        self.assertEqual(len(rows), 54)
+        final = {x["participant"]: float(x["net_worth"]) for x in rows[-9:]}
+        for who, values in FINAL_BY_RATE.items():
+            self.assertAlmostEqual(final[who], values[1], delta=ROUND4, msg=who)
+        for d in dirs:
+            r = self.env.run("--reproduce", str(d))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("재현 성공", r.stdout)
+
+    def test_reproduce_detects_changed_rate(self):
+        r = self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261204T000001Z")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        d = self.env.dir / "results" / "backtest_test_20261204T000001Z"
+        sc = json.loads((d / "scenario.json").read_text(encoding="utf-8"))
+        sc["borrow_rate"] = 0.10
+        (d / "scenario.json").write_text(json.dumps(sc, ensure_ascii=False))
+        r = self.env.run("--reproduce", str(d))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("재현 실패", r.stdout)
+
+    def test_extreme_rate_stops_without_result_folder(self):
+        env = CliEnv(base=v12(0, 1e308))
+        try:
+            r = env.run("--scenario", str(env.scenario), "--run-id", "20261204T000003Z")
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("유한하지 않은 값", r.stderr)
+            self.assertEqual(list((env.dir / "results").iterdir()), [])
+        finally:
+            env.close()
+
+
+@unittest.skipUnless(all((V1_RESULT / n).is_file()
+                         for n in ("run.json", "scenario.json", "summary.csv", "monthly_records.csv"))
+                     and (REPO / "data" / "manifests" / "20261128T050030Z.json").is_file()
+                     and (REPO / "data" / "processed" / "versions" / "20261128T050030Z" / "monthly.csv").is_file(),
+                     "v1.0 공식 결과 또는 확정 데이터가 이 컴퓨터에 없음")
+class TestOfficialV10Reproduce(unittest.TestCase):
+    """v1.2 엔진이 v1.0 공식 결과를 바이트 단위로 재현하는지(읽기 전용)."""
+
+    def test_reproduce_official_result(self):
+        def snapshot():
+            return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in V1_RESULT.iterdir()}
+
+        before = snapshot()
+        listing = sorted(p.name for p in (REPO / "results").iterdir())
+        r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--reproduce", str(V1_RESULT)],
+                           cwd=REPO, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("재현 성공", r.stdout)
+        self.assertIn("data/processed/versions/20261128T050030Z/monthly.csv: 기록과 일치", r.stdout)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(sorted(p.name for p in (REPO / "results").iterdir()), listing)
 
 
 if __name__ == "__main__":

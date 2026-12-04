@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.0.
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.2.
 
 시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
 참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
 
 사용법
-  python3 scripts/backtest.py --scenario scenarios/v1.0.json   # 실행 → results/backtest_<시나리오>_<RUN_ID>/
-  python3 scripts/backtest.py --reproduce results/backtest_v1.0_<RUN_ID>   # 저장된 시나리오로 다시 계산해 SHA-256 비교
+  python3 scripts/backtest.py --scenario scenarios/<시나리오>.json   # 실행 → results/backtest_<시나리오>_<RUN_ID>/
+  python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>   # 저장된 시나리오로 다시 계산해 SHA-256 비교
 
 종료 코드: 0 = 성공(재현 확인 일치), 1 = 입력·시나리오 오류 또는 재현 불일치.
 
 정의 (CLAUDE.md / AGENTS.md 1장)
   순자산 = 주식평가액 + 현금 − 부채,  RR = (현금 − 부채) / 순자산
-  월별 순서: ① 기존 주식에 그 달 수익률 반영 ② 순자산 확인(파산 판정, 첫 달 제외) ③ 노동소득 투입
+  월별 순서: ① 기존 주식에 그 달 수익률 반영
+            ①-b 전월 말 현금·부채에 이자 정산(월복리, 연이율 ÷ 12)
+                현금 × (1 + cash_rate / 12), 부채 × (1 + borrow_rate / 12)
+            ② 순자산 확인(파산 판정, 첫 달 제외) ③ 노동소득 투입
             ④ 그 달 말 신호로 목표 RR 계산 ⑤ 리밸런싱 ⑥ 기록
+  첫 달(초기 자산 0)은 수익률 반영·이자 정산·파산 판정을 하지 않는다.
   목표 주식액 = 순자산 × (1 − 목표 RR)
   절제형(고정 RR 포함): 주식 = 목표 주식액 / 인내형: 주식 = max(현재 주식평가액, 목표 주식액)
   순자산 − 주식 > 0 이면 현금, < 0 이면 부채(현금과 부채를 동시에 갖지 않는다).
+
+v1.2 변경(v1.0 대비): 시나리오의 borrow_rate(차입 연이율)·cash_rate(저축 연이율)를 0 이상의 유한한 숫자로 받아
+위 ①-b 이자 정산을 한다. 두 값이 0이면 v1.0과 비트 단위로 같은 결과를 낸다(v1.0 결과의 --reproduce 일치).
+초기 자산·거래비용·세금은 여전히 0만, 자산은 SP500TR만 받는다.
 """
 
 import argparse
@@ -31,7 +39,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-ENGINE_VERSION = "1.0"
+ENGINE_VERSION = "1.2"
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
 
@@ -49,11 +57,13 @@ SUMMARY_COLUMNS = [
 
 ASSUMPTIONS = [
     "정크 스프레드 신호는 리밸런싱일보다 앞선 날짜의 최신 관측값이며, 리밸런싱일 장 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
-    "주식순환맨은 리밸런싱일 종가로 하락률을 계산하고 같은 종가에 거래한다고 가정한다(실제로는 그대로 체결할 수 없음).",
+    "주식순환맨·주식추세맨(하락률 신호)은 리밸런싱일 종가로 하락률을 계산하고 같은 종가에 거래한다고 가정한다(실제로는 그대로 체결할 수 없음).",
     "역사적 고점은 시작 월(1997-01) 말 값부터 추적한다.",
     "새 비중은 리밸런싱 다음 달 수익률부터 적용한다.",
     "IRR은 매월 같은 간격의 현금흐름(매월 말 노동소득 투입, 마지막 달 말 최종 순자산 회수)으로 계산해 연환산한다.",
     "최대낙폭은 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 / 전월 최종 순자산 − 1)의 누적 지수로 계산한다.",
+    "현금·부채 이자는 매월 말 수익률 반영 직전 잔고(전월 말 현금·부채)에 월복리(연이율 ÷ 12)로 정산한 뒤 파산 판정·소득 투입·리밸런싱을 한다. "
+    "첫 달은 정산하지 않는다. 최대낙폭의 월 수익률(소득 투입 전 순자산)에도 이자가 포함된다.",
 ]
 
 
@@ -72,9 +82,27 @@ def sha256_file(p):
 
 
 def _finite_number(x, what):
-    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+    """JSON 숫자(int·float, bool 제외)를 유한한 float 로 바꾼다. 실수 범위를 넘는 정수도 거부한다."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
         raise InputError(f"{what}: 유한한 숫자가 아님")
-    return float(x)
+    try:
+        val = float(x)
+    except OverflowError:
+        raise InputError(f"{what}: 유한한 숫자가 아님(실수 범위 초과)")
+    if not math.isfinite(val):
+        raise InputError(f"{what}: 유한한 숫자가 아님")
+    return val
+
+
+MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+NONFINITE_MSG = "계산 중 유한하지 않은 값 발생(이율 또는 입력 범위 초과)"
+
+
+def _require_finite(*values):
+    """계산 중간값이 모두 유한한지 확인한다(극단적 이율 등으로 inf·nan 이 생기면 결과를 만들지 않는다)."""
+    for v in values:
+        if not math.isfinite(v):
+            raise InputError(NONFINITE_MSG)
 
 
 def fmt(x):
@@ -82,6 +110,8 @@ def fmt(x):
     if x is None:
         return ""
     x = float(x) + 0.0
+    if not math.isfinite(x):            # 최종 방어선: inf·nan 을 결과 파일에 적지 않는다
+        raise InputError("출력할 수치가 유한하지 않음")
     return repr(x)
 
 
@@ -95,22 +125,31 @@ def validate_scenario(sc):
                 "transaction_cost", "tax", "participants"):
         if key not in sc:
             raise InputError(f"시나리오: '{key}' 항목 없음")
-    if not re.fullmatch(r"[0-9A-Za-z._-]+", str(sc["scenario_id"])):
+    for key in ("scenario_id", "participant_rules_version", "data_run_id", "asset"):
+        if not isinstance(sc[key], str):
+            raise InputError(f"시나리오: {key} 는 문자열이어야 함")
+    if not re.fullmatch(r"[0-9A-Za-z._-]+", sc["scenario_id"]):
         raise InputError("시나리오: scenario_id 형식 오류")
-    if not RUN_ID_RE.match(str(sc["data_run_id"])):
+    if not RUN_ID_RE.match(sc["data_run_id"]):
         raise InputError("시나리오: data_run_id 형식 오류")
-    # v1.0 엔진이 지원하는 조건만 받는다(아직 필요 없는 기능은 만들지 않음).
+    # v1.2 엔진이 지원하는 조건만 받는다(아직 필요 없는 기능은 만들지 않음).
     if sc["asset"] != "SP500TR":
-        raise InputError("시나리오: v1.0 엔진은 asset=SP500TR 만 지원")
-    for key in ("initial_assets", "borrow_rate", "cash_rate", "transaction_cost", "tax"):
+        raise InputError("시나리오: v1.2 엔진은 asset=SP500TR 만 지원")
+    for key in ("borrow_rate", "cash_rate"):
+        if _finite_number(sc[key], key) < 0:
+            raise InputError(f"시나리오: {key} 는 0 이상이어야 함")
+    for key in ("initial_assets", "transaction_cost", "tax"):
         if _finite_number(sc[key], key) != 0:
-            raise InputError(f"시나리오: v1.0 엔진은 {key}=0 만 지원")
+            raise InputError(f"시나리오: v1.2 엔진은 {key}=0 만 지원")
     if _finite_number(sc["monthly_income"], "monthly_income") <= 0:
         raise InputError("시나리오: monthly_income 은 0보다 커야 함")
-    for key in ("start_month", "end_month"):
+    # start_month 는 필수(null 불가), end_month 는 없거나 null 이면 자료 끝까지. 둘 다 문자열 YYYY-MM.
+    for key, required in (("start_month", True), ("end_month", False)):
         v = sc.get(key)
-        if v is not None and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(v)):
-            raise InputError(f"시나리오: {key} 형식 오류(YYYY-MM)")
+        if v is None and not required:
+            continue
+        if not isinstance(v, str) or not MONTH_RE.fullmatch(v):
+            raise InputError(f"시나리오: {key} 형식 오류(문자열 YYYY-MM)")
     if sc.get("end_month") is not None and sc["end_month"] < sc["start_month"]:
         raise InputError("시나리오: end_month 가 start_month 보다 앞섬")
     ps = sc["participants"]
@@ -118,15 +157,19 @@ def validate_scenario(sc):
         raise InputError("시나리오: participants 가 비어 있음")
     seen = set()
     for p in ps:
+        if not isinstance(p, dict):
+            raise InputError("시나리오: participants 의 각 항목은 JSON 객체여야 함")
         short = p.get("short")
-        if not short or short in seen:
-            raise InputError("시나리오: 참가자 short 이름이 없거나 중복")
+        if not isinstance(short, str) or not short or short in seen:
+            raise InputError("시나리오: 참가자 short 이름이 없거나(문자열 아님 포함) 중복")
         seen.add(short)
-        if not p.get("name"):
-            raise InputError(f"시나리오: {short} 의 name 없음")
-        if p.get("style") not in STYLES:
+        if not isinstance(p.get("name"), str) or not p["name"]:
+            raise InputError(f"시나리오: {short} 의 name 이 없거나 문자열이 아님")
+        if not isinstance(p.get("style"), str) or p["style"] not in STYLES:
             raise InputError(f"시나리오: {short} 의 style 은 restrained/patient 중 하나")
-        sig = p.get("signal") or {}
+        sig = p.get("signal")
+        if not isinstance(sig, dict):
+            raise InputError(f"시나리오: {short} 의 signal 은 JSON 객체여야 함")
         t = sig.get("type")
         if t not in SIGNALS:
             raise InputError(f"시나리오: {short} 의 signal.type 오류")
@@ -218,7 +261,10 @@ def clamped_linear(x, x_low, rr_at_low, x_high, rr_at_high):
     if x >= x_high:
         return float(rr_at_high)
     t = (x - x_low) / (x_high - x_low)
-    return rr_at_low * (1 - t) + rr_at_high * t
+    rr = rr_at_low * (1 - t) + rr_at_high * t
+    if not math.isfinite(rr):           # 극단적인 유한 신호에서 차이가 실수 범위를 넘으면 inf·nan 이 된다
+        raise InputError("목표 RR 계산 중 유한하지 않은 값 발생")
+    return rr
 
 
 def add_drawdowns(months):
@@ -259,15 +305,23 @@ def rebalance_stock(stock_now, net_worth, target, style):
     return target_stock
 
 
-def month_step(state, growth, income, target, style, first):
+def month_step(state, growth, income, target, style, first, borrow_rate=0.0, cash_rate=0.0):
     """참가자 한 명의 한 달 계산.
 
     state: {stock, cash, debt, cum_income} (전월 최종 상태), growth: 이번 달 주가 배수(첫 달은 사용 안 함)
+    borrow_rate·cash_rate: 차입·저축 연이율. 전월 말 잔고에 월복리(연이율 ÷ 12)로 정산한다(첫 달 제외).
+    이율이 0이면 곱셈 자체를 하지 않아 v1.0과 비트 단위로 같다.
+    계산 중 inf·nan 이 생기면(극단적 이율 등) 기록을 만들지 않고 InputError 로 멈춘다(값은 바꾸지 않음).
     반환: (새 state 또는 None(파산), 기록 dict)
     """
-    stock = state["stock"] if first else state["stock"] * growth          # ① 수익률 반영
-    cash, debt = state["cash"], state["debt"]
+    if first:                                                              # 첫 달: 수익률·이자·파산 판정 없음
+        stock, cash, debt = state["stock"], state["cash"], state["debt"]
+    else:
+        stock = state["stock"] * growth                                    # ① 수익률 반영
+        cash = state["cash"] * (1.0 + cash_rate / 12.0) if cash_rate else state["cash"]      # ①-b 이자 정산
+        debt = state["debt"] * (1.0 + borrow_rate / 12.0) if borrow_rate else state["debt"]
     nw_before = stock + cash - debt                                        # ② 순자산 확인
+    _require_finite(stock, cash, debt, nw_before)
     if not first and nw_before <= 0:                                       #    파산(첫 달 제외)
         rec = {"status": "bankrupt", "cum_income": state["cum_income"],
                "net_worth_before_income": nw_before, "stock": stock, "cash": cash, "debt": debt,
@@ -279,26 +333,49 @@ def month_step(state, growth, income, target, style, first):
     buy = max(new_stock - stock, 0.0)
     sell = max(stock - new_stock, 0.0)
     new_cash, new_debt = split_cash_debt(nw, new_stock)
+    actual_rr = (new_cash - new_debt) / nw
+    _require_finite(nw, cum_income, new_stock, new_cash, new_debt, buy, sell, actual_rr)
     rec = {"status": "alive", "cum_income": cum_income, "net_worth_before_income": nw_before,
            "stock": new_stock, "cash": new_cash, "debt": new_debt, "net_worth": nw,
-           "target_rr": target, "actual_rr": (new_cash - new_debt) / nw, "buy": buy, "sell": sell}
+           "target_rr": target, "actual_rr": actual_rr, "buy": buy, "sell": sell}
     return {"stock": new_stock, "cash": new_cash, "debt": new_debt, "cum_income": cum_income}, rec
 
 
 # ---------------------------------------------------------------- 평가 지표
 
+IRR_MAX_MONTHLY = 1e6   # 월 IRR 상한 탐색의 끝(월 1억 %). 이보다 크면 표시하지 않는다.
+
+
 def annual_irr(n_months, income, final_net_worth):
-    """매월 말 −income(0..n−1번째 달), 마지막 달 말 +최종 순자산. 월 IRR을 이분법으로 구해 연환산."""
+    """매월 말 −income(0..n−1번째 달), 마지막 달 말 +최종 순자산. 월 IRR을 이분법으로 구해 연환산.
+
+    탐색 구간은 [−0.999999, 1.0]에서 시작한다(v1.0과 같음. fv(1.0) ≤ 0 이면 결과가 비트 단위로 같다).
+    월 IRR이 100%를 넘으면(fv(1.0) > 0) 상한을 2배씩(최대 IRR_MAX_MONTHLY까지) 넓혀 fv(상한) ≤ 0 인 곳을 찾는다.
+    납입액의 미래가치 합이 실수 범위를 넘으면 fv = −inf 로 본다(r > 0, income > 0 이면 실제 값도 음의 방향으로
+    매우 크므로 이분법의 부호 판단이 맞다). 합이 유한한 경우의 계산은 바뀌지 않는다.
+    빈칸(None): 기간 2개월 미만, 최종 순자산 ≤ 0, 월 IRR ≤ −99.9999%, 월 IRR > IRR_MAX_MONTHLY,
+    연환산 값이 유한하지 않음.
+    """
     if n_months < 2 or final_net_worth <= 0:
         return None
 
     def fv(r):  # 마지막 달 기준 미래가치 합. r 이 커질수록 작아진다(단조 감소).
         g = 1.0 + r
-        return final_net_worth - income * sum(g ** k for k in range(n_months))
+        try:
+            s = sum(g ** k for k in range(n_months))
+        except OverflowError:
+            return -math.inf
+        if not math.isfinite(s):
+            return -math.inf
+        return final_net_worth - income * s
 
     lo, hi = -0.999999, 1.0
-    if fv(lo) < 0 or fv(hi) > 0:
+    if fv(lo) < 0:
         return None
+    while fv(hi) > 0:                   # 월 IRR > 100%: 상한 확장(일반 사례에서는 한 번도 돌지 않음)
+        if hi >= IRR_MAX_MONTHLY:
+            return None
+        hi = min(hi * 2.0, IRR_MAX_MONTHLY)
     for _ in range(200):
         mid = (lo + hi) / 2
         if fv(mid) > 0:
@@ -306,7 +383,11 @@ def annual_irr(n_months, income, final_net_worth):
         else:
             hi = mid
     r = (lo + hi) / 2
-    return (1.0 + r) ** 12 - 1.0
+    try:
+        annual = (1.0 + r) ** 12 - 1.0
+    except OverflowError:
+        return None
+    return annual if math.isfinite(annual) else None
 
 
 def max_drawdown(records):
@@ -314,6 +395,7 @@ def max_drawdown(records):
 
     최종 순자산이 0인 달(초기 자산 0의 투입 전 등)은 시작점으로 쓰지 않는다. 파산 달의 수익률도 포함한다
     (그 경우 지수가 0 이하가 돼 최대낙폭이 100% 이상이 될 수 있다).
+    계산 중 inf·nan 이 생기면(파산 달의 전월 순자산이 극히 작은 경우 등) 결과를 만들지 않고 InputError 로 멈춘다.
     """
     index = peak = None
     prev_final = None
@@ -326,6 +408,8 @@ def max_drawdown(records):
             index *= 1.0 + r
             peak = max(peak, index)
             mdd = max(mdd, 1.0 - index / peak)
+            if not all(math.isfinite(v) for v in (r, index, peak, mdd)):
+                raise InputError("최대낙폭 계산 중 유한하지 않은 값 발생")
         prev_final = rec["net_worth"] if rec["status"] == "alive" else None
     return mdd
 
@@ -352,6 +436,8 @@ def run(scenario, months):
     """months: 시나리오 기간의 월말 자료 [{date, price, spread}] (시간순). 반환: (records, summary)"""
     months = add_drawdowns(months)
     income = float(scenario["monthly_income"])
+    borrow_rate = float(scenario["borrow_rate"])
+    cash_rate = float(scenario["cash_rate"])
     participants = scenario["participants"]
     states = {p["short"]: {"stock": 0.0, "cash": 0.0, "debt": 0.0, "cum_income": 0.0} for p in participants}
     per = {p["short"]: [] for p in participants}
@@ -364,7 +450,8 @@ def run(scenario, months):
             if s in bankrupt:
                 continue                                   # 파산자는 이후 계산·부활 없음
             target = target_rr(p["signal"], m)             # ④ 그 달 말 신호(그 달까지의 자료만 사용)
-            new_state, rec = month_step(states[s], growth, income, target, p["style"], first=(i == 0))
+            new_state, rec = month_step(states[s], growth, income, target, p["style"], first=(i == 0),
+                                        borrow_rate=borrow_rate, cash_rate=cash_rate)
             rec = dict(rec, date=m["date"], participant=s)
             records.append(rec)
             per[s].append(rec)
@@ -464,10 +551,21 @@ def reproduce(root, result_dir):
         scenario_bytes = (result_dir / "scenario.json").read_bytes()
     except (OSError, ValueError):
         raise InputError(f"결과 폴더의 run.json/scenario.json 을 읽을 수 없음: {result_dir}")
+    if not isinstance(run_info, dict):
+        raise InputError(f"결과 폴더의 run.json 이 JSON 객체가 아님: {result_dir}")
     ok = sha256_bytes(scenario_bytes) == run_info.get("scenario_sha256")
     print(f"  scenario.json: 기록과 {'일치' if ok else '불일치'}")
-    scenario = validate_scenario(json.loads(scenario_bytes.decode("utf-8")))
-    outputs, _, _ = compute(root, scenario)
+    try:
+        scenario = validate_scenario(json.loads(scenario_bytes.decode("utf-8")))
+    except ValueError:
+        raise InputError(f"결과 폴더의 scenario.json 을 읽을 수 없음: {result_dir}")
+    outputs, info, _ = compute(root, scenario)
+    # 원래 실행에 기록된 입력 해시와도 대조한다(출력이 같아도 입력이 다르면 재현이 아님).
+    recorded_input = run_info.get("input")
+    recorded_data_sha = recorded_input.get("data_sha256") if isinstance(recorded_input, dict) else None
+    same_input = info["data_sha256"] == recorded_data_sha
+    ok = ok and same_input
+    print(f"  입력 {info['data_file']}: 기록과 {'일치' if same_input else '불일치'}")
     for name, data in outputs.items():
         recorded = run_info.get("outputs", {}).get(name)
         stored = result_dir / name
@@ -490,7 +588,7 @@ def print_summary(summary):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="여분비율(RR) 백테스트 엔진 v1.0")
+    ap = argparse.ArgumentParser(description="여분비율(RR) 백테스트 엔진 v1.2(차입·저축 이자 지원)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--scenario", help="시나리오 JSON 경로")
     g.add_argument("--reproduce", help="재현 확인할 결과 폴더")
