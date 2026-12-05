@@ -4,45 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redundancy Ratio: 아홉 용사</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- 외부 파일·CDN·웹 글꼴을 쓰지 않는다. 이 한 파일만으로 오프라인·file://·로컬 서버에서 열린다. -->
+<script>
+/* 오류 안전장치: 어떤 오류가 나도 '불러오는 중' 표시에 멈춰 있지 않고 원인을 화면에 보인다. */
+window.__rrReady = false;
+window.__rrFail = function (msg) {
+  try {
+    if (window.__rrFailMsg) return;          // 처음 난 오류(가장 구체적인 원인)를 남긴다
+    var el = document.getElementById("status");
+    if (!el) { window.__rrPending = window.__rrPending || msg; return; }
+    window.__rrFailMsg = msg;
+    el.className = "status error";
+    el.hidden = false;
+    el.textContent = "대시보드를 표시하지 못했다: " + msg + " (scripts/build_dashboard.py 로 다시 만든 뒤 새로고침한다)";
+  } catch (e) {}
+};
+window.addEventListener("error", function (ev) {
+  var m = ev && ev.message ? ev.message : "알 수 없는 스크립트 오류";
+  if (ev && ev.lineno) m += " (줄 " + ev.lineno + ")";
+  window.__rrFail(m);
+});
+</script>
 <style>
   :root {
     --bg: #f6f7f9; --card: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #e3e6ea;
     --accent: #2f6feb; --accent-ink: #ffffff; --chip: #eef1f5; --bad: #c9372c; --good: #1f8a4c;
-    --grid: rgba(0,0,0,0.07);
+    --grid: rgba(0,0,0,0.07); --axis: rgba(0,0,0,0.28); --tip: rgba(255,255,255,0.97);
   }
   [data-theme="dark"] {
     --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #2a3038;
     --accent: #5b8def; --accent-ink: #0f1216; --chip: #222830; --bad: #ef6b62; --good: #4cc483;
-    --grid: rgba(255,255,255,0.08);
+    --grid: rgba(255,255,255,0.08); --axis: rgba(255,255,255,0.3); --tip: rgba(23,27,33,0.97);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
-    line-height: 1.5; }
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", sans-serif;
+    line-height: 1.5; -webkit-text-size-adjust: 100%; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
   h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.95rem; }
-  button { font: inherit; cursor: pointer; }
+  button { font: inherit; cursor: pointer; touch-action: manipulation; }
   .ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
     white-space: nowrap; flex: none; }
+  .status { background: var(--chip); color: var(--muted); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; font-size: 0.92rem; }
+  .status.error { background: #fdecea; color: #8a1c13; border: 1px solid #f3b9b3; }
   .ranklist { list-style: none; padding-left: 0 !important; }
   .ranklist .no { display: inline-block; min-width: 1.6em; color: var(--muted); }
   .filters { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
   .frow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .frow + .frow { margin-top: 10px; }
   .flabel { width: 64px; color: var(--muted); font-size: 0.85rem; flex: none; }
-  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; -webkit-overflow-scrolling: touch; }
   .tab { background: var(--chip); color: var(--ink); border: 1px solid transparent; border-radius: 999px;
-    padding: 6px 14px; white-space: nowrap; font-size: 0.92rem; }
+    padding: 7px 14px; white-space: nowrap; font-size: 0.92rem; }
   .tab small { color: var(--muted); margin-left: 4px; }
   .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
   .tab[aria-selected="true"] small { color: inherit; opacity: 0.85; }
   .meta { color: var(--muted); font-size: 0.85rem; margin: 10px 2px 0; }
   .notice { background: var(--chip); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; color: var(--muted); margin-top: 10px; }
-  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
-  @media (min-width: 900px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .grid > * { min-width: 0; }
+  @media (min-width: 900px) { .grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
   .card h2 { font-size: 1.05rem; margin: 0 0 4px; }
   .card .desc { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
@@ -50,11 +74,11 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
   .seg button { background: var(--card); color: var(--muted); border: 0; padding: 6px 12px; font-size: 0.85rem; }
   .seg button[aria-pressed="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
-  .tablewrap { overflow-x: auto; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
   th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
   th:nth-child(2), td:nth-child(2) { text-align: left; }
-  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; cursor: pointer; user-select: none; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; cursor: pointer; user-select: none; -webkit-user-select: none; }
   th[aria-sort="ascending"]::after { content: " ▲"; }
   th[aria-sort="descending"]::after { content: " ▼"; }
   tr:last-child td { border-bottom: 0; }
@@ -64,17 +88,35 @@
   .full { color: var(--muted); font-size: 0.8rem; }
   .badge { display: inline-block; border-radius: 6px; padding: 1px 6px; font-size: 0.75rem; margin-left: 6px; }
   .badge.dead { background: var(--bad); color: #fff; }
-  .chartbox { position: relative; height: 340px; }
-  @media (max-width: 600px) { .chartbox { height: 280px; } h1 { font-size: 1.25rem; } .flabel { width: 100%; } }
+  /* 차트 */
+  .chartbox { display: flex; flex-direction: column; height: 380px; }
+  @media (max-width: 600px) { .chartbox { height: 330px; } h1 { font-size: 1.25rem; } .flabel { width: 100%; } }
+  .plot { position: relative; flex: 1 1 auto; min-height: 0; }
+  .plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: pan-y; -webkit-tap-highlight-color: transparent; outline: none; }
+  .plot canvas:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 4px; padding-top: 8px; flex: none; }
+  .legend button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; color: var(--ink);
+    padding: 3px 6px; border-radius: 6px; font-size: 0.78rem; }
+  .legend button[aria-pressed="false"] { color: var(--muted); opacity: 0.45; text-decoration: line-through; }
+  .legend .swatch { width: 16px; border-top-width: 2px; }
+  .tip { position: absolute; top: 4px; pointer-events: none; background: var(--tip); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 0.75rem; line-height: 1.35;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.12); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+  .tip .tdate { color: var(--muted); margin-bottom: 2px; }
+  .tip .trow { display: flex; align-items: center; gap: 6px; }
+  .tip .trow b { min-width: 64px; text-align: right; }
+  .tip .trow span:last-child { color: var(--muted); }
   .empty { display: flex; align-items: center; justify-content: center; text-align: center; height: 100%;
     color: var(--muted); font-size: 0.9rem; padding: 0 16px; background: var(--chip); border-radius: 10px; }
-  .preds { display: grid; gap: 12px; grid-template-columns: 1fr; }
-  @media (min-width: 700px) { .preds { grid-template-columns: 1fr 1fr; } }
-  .pbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .preds { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 700px) { .preds { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .pbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
   .pbox h3 { font-size: 0.9rem; margin: 0 0 8px; color: var(--muted); }
   .pbox ul, .pbox ol { margin: 0; padding-left: 20px; }
   .pbox li { margin: 3px 0; }
   .pbox .note { color: var(--muted); font-size: 0.85rem; }
+  .secerr { color: var(--bad); font-size: 0.88rem; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 22px; }
   footer p { margin: 4px 0; }
 </style>
@@ -89,9 +131,12 @@
     <button class="ghost" id="themeBtn" type="button" aria-label="화면 밝기 전환">다크</button>
   </header>
 
+  <div class="status" id="status" role="status">대시보드를 준비하는 중…</div>
+  <noscript><div class="status error">이 대시보드는 브라우저의 자바스크립트가 켜져 있어야 표시된다.</div></noscript>
+
   <section class="filters" aria-label="필터">
-    <div class="frow"><span class="flabel">전장</span><div class="tabs" id="fieldTabs" role="tablist"></div></div>
-    <div class="frow"><span class="flabel">금리환경</span><div class="tabs" id="rateTabs" role="tablist"></div></div>
+    <div class="frow"><span class="flabel">전장</span><div class="tabs" id="fieldTabs" role="tablist" aria-label="전장"></div></div>
+    <div class="frow"><span class="flabel">금리환경</span><div class="tabs" id="rateTabs" role="tablist" aria-label="금리환경"></div></div>
     <p class="meta" id="meta"></p>
     <div id="notices"></div>
   </section>
@@ -112,12 +157,12 @@
             <button type="button" id="logBtn" aria-pressed="false">로그</button>
           </div>
         </div>
-        <div class="chartbox" id="nwBox"><canvas id="nwChart"></canvas></div>
+        <div class="chartbox" id="nwBox"></div>
       </section>
       <section class="card">
         <h2>낙폭 추이</h2>
         <p class="desc">노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률</p>
-        <div class="chartbox" id="ddBox"><canvas id="ddChart"></canvas></div>
+        <div class="chartbox" id="ddBox"></div>
       </section>
     </div>
 
@@ -131,63 +176,117 @@
   <footer id="footer"></footer>
 </div>
 
+<script type="application/json" id="rr-data">__RR_DATA_JSON__</script>
+
 <script>
-const DATA = /*__DATA__*/null;
+(function () {
+"use strict";
+
+/* ================================================================ 자료 */
+const DATA = (function () {
+  const el = document.getElementById("rr-data");
+  if (!el) throw new Error("내장 자료(rr-data)가 없다");
+  let d;
+  try { d = JSON.parse(el.textContent); }
+  catch (e) { throw new Error("내장 자료를 읽지 못했다(" + e.message + ")"); }
+  if (!d || !Array.isArray(d.runs) || !d.runs.length || !Array.isArray(d.battlefields) || !d.battlefields.length)
+    throw new Error("내장 자료에 결과가 없다");
+  d.runs.forEach(r => {
+    if (!Array.isArray(r.ranking)) throw new Error("순위표가 빠진 결과: " + r.folder);
+    if (!Array.isArray(r.predictions)) r.predictions = [];
+    if (r.monthly && (!Array.isArray(r.monthly.dates) || !r.monthly.series)) r.monthly = null;
+  });
+  return d;
+})();
 
 const VIRTUE_COLORS = {
   "성실": "#4C78A8", "용기": "#E45756", "신중": "#54A24B",
   "절제": "#F58518", "인내": "#1F9E9E", "유연": "#8E6CC4"
 };
-function virtueOf(s) { return Object.keys(VIRTUE_COLORS).find(v => s.startsWith(v)) || s; }
+function virtueOf(s) { return Object.keys(VIRTUE_COLORS).find(v => String(s).startsWith(v)) || s; }
 function colorOf(s) { return VIRTUE_COLORS[virtueOf(s)] || "#888888"; }
 function dashedOf(s) { return /MDD$/.test(s); }
 
 const fmtInt = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
-const pct = (v, d = 2) => v === null || v === undefined ? "—" : (v * 100).toFixed(d).replace(/^-/, "−") + "%";
+const isNum = v => typeof v === "number" && isFinite(v);
+const pct = (v, d = 2) => !isNum(v) ? "—" : (v * 100).toFixed(d).replace(/^-/, "−") + "%";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fmtNum(v) {
+  if (!isNum(v)) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e4) return (v / 1e4).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, "").replace(/^-/, "−") + "만";
+  if (a > 0 && a < 1) return Number(v.toPrecision(1)).toString().replace(/^-/, "−");
+  return fmtInt.format(v).replace(/^-/, "−");
+}
 
-const state = { field: null, rate: null, log: false, sortKey: "rank", sortDir: 1 };
-let nwChart = null, ddChart = null;
+const state = { field: null, rate: null, log: false, sortKey: "rank", sortDir: 1, hidden: {} };
+const charts = { nw: null, dd: null };
 
-/* ---------- 테마 ---------- */
+/* 한 구역에서 오류가 나도 나머지 구역은 계속 그린다. */
+function safe(name, boxId, fn) {
+  try { fn(); }
+  catch (e) {
+    if (window.console) console.error(name, e);
+    const box = boxId && document.getElementById(boxId);
+    if (box) box.innerHTML = `<p class="secerr">${esc(name)}을(를) 그리지 못했다: ${esc(e && e.message || e)}</p>`;
+    window.__rrSectionErrors = (window.__rrSectionErrors || 0) + 1;
+  }
+}
+
+/* ================================================================ 테마 */
 function getStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function setStored(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   document.getElementById("themeBtn").textContent = t === "dark" ? "라이트" : "다크";
 }
-const preferred = getStored("rr-theme") ||
-  (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-applyTheme(preferred);
+function prefersDark() {
+  try { return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) { return false; }
+}
+applyTheme(getStored("rr-theme") || (prefersDark() ? "dark" : "light"));
 document.getElementById("themeBtn").addEventListener("click", () => {
   const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  applyTheme(t); setStored("rr-theme", t); renderCharts();
+  applyTheme(t); setStored("rr-theme", t); redrawCharts();
 });
 
-/* ---------- 필터 ---------- */
+/* ================================================================ 필터 */
 function runsOf(field) { return DATA.runs.filter(r => r.asset === field); }
-function current() { return DATA.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate); }
+function current() { return DATA.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate) || DATA.runs[0]; }
+
+function select(field, rate) {
+  if (field !== undefined && field !== null) {
+    if (!runsOf(field).length) return false;
+    state.field = field;
+  }
+  const rs = runsOf(state.field);
+  if (rate !== undefined && rate !== null && rs.some(r => r.borrow_rate === Number(rate))) state.rate = Number(rate);
+  else if (!rs.some(r => r.borrow_rate === state.rate)) state.rate = rs[0].borrow_rate;
+  renderAll();
+  return true;
+}
 
 function renderTabs() {
   const ft = document.getElementById("fieldTabs");
   ft.innerHTML = DATA.battlefields.map(b =>
-    `<button class="tab" role="tab" aria-selected="${b.code === state.field}" data-field="${esc(b.code)}">` +
+    `<button class="tab" type="button" role="tab" aria-selected="${b.code === state.field}" data-field="${esc(b.code)}">` +
     `${esc(b.title)}${b.era ? `<small>${esc(b.era)}</small>` : ""}</button>`).join("");
   const rt = document.getElementById("rateTabs");
   rt.innerHTML = runsOf(state.field).map(r =>
-    `<button class="tab" role="tab" aria-selected="${r.borrow_rate === state.rate}" data-rate="${r.borrow_rate}">` +
+    `<button class="tab" type="button" role="tab" aria-selected="${r.borrow_rate === state.rate}" data-rate="${r.borrow_rate}">` +
     `${esc(r.rate_label)}</button>`).join("");
-  ft.querySelectorAll("[data-field]").forEach(b => b.onclick = () => {
-    state.field = b.dataset.field;
-    const rs = runsOf(state.field);
-    if (!rs.some(r => r.borrow_rate === state.rate)) state.rate = rs[0].borrow_rate;
-    renderAll();
-  });
-  rt.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => { state.rate = Number(b.dataset.rate); renderAll(); });
 }
+/* 단추를 다시 만들어도 처리기는 한 번만 붙인다(위임). */
+document.getElementById("fieldTabs").addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-field]") : null;
+  if (b) select(b.getAttribute("data-field"), null);
+});
+document.getElementById("rateTabs").addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-rate]") : null;
+  if (b) select(null, Number(b.getAttribute("data-rate")));
+});
 
 function renderMeta(run) {
-  const field = DATA.battlefields.find(b => b.code === run.asset);
+  const field = DATA.battlefields.find(b => b.code === run.asset) || { title: run.asset, era: null };
   document.getElementById("meta").textContent =
     `${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
     `참가자 규칙 ${run.rules} · 엔진 ${run.engine} · 실행 ${run.run_id}`;
@@ -198,23 +297,24 @@ function renderMeta(run) {
   document.getElementById("notices").innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
 }
 
-/* ---------- 순위표 ---------- */
+/* ================================================================ 순위표 */
 const COLS = [
   { key: "rank", label: "순위", fmt: r => r.rank },
   { key: "short", label: "용사", fmt: null },
   { key: "final_nw", label: "최종 순자산", fmt: r => r.status === "alive" ? fmtInt.format(r.final_nw) : "—" },
   { key: "cagr", label: "CAGR", fmt: r => pct(r.cagr) },
   { key: "irr", label: "IRR", fmt: r => r.status === "alive" ? pct(r.irr) : "—" },
-  { key: "mdd", label: "MDD", fmt: r => r.mdd === null ? "—" : "−" + pct(r.mdd, 1) },
+  { key: "mdd", label: "MDD", fmt: r => !isNum(r.mdd) ? "—" : "−" + pct(r.mdd, 1) },
   { key: "avg_rr", label: "평균 실제 RR", fmt: r => pct(r.avg_rr, 1) },
 ];
 function sortVal(r, key) {
   if (key === "rank") return r.rank;
   if (key === "short") return r.short;
+  if ((key === "final_nw" || key === "irr") && r.status !== "alive") return null;   // 화면에 '—'로 보이는 값은 맨 아래
   const v = r[key];
   return v === null || v === undefined ? null : v;
 }
-function renderTable(run) {
+function sortedRows(run) {
   const rows = run.ranking.slice();
   const { sortKey: k, sortDir: d } = state;
   rows.sort((a, b) => {
@@ -222,103 +322,347 @@ function renderTable(run) {
     if (x === null && y === null) return a.rank - b.rank;
     if (x === null) return 1;
     if (y === null) return -1;
-    if (typeof x === "string") return d * x.localeCompare(y, "ko");
+    if (typeof x === "string") return d * x.localeCompare(y, "ko") || a.rank - b.rank;
     return d * (x - y) || a.rank - b.rank;
   });
+  return rows;
+}
+function sortBy(key) {
+  if (!COLS.some(c => c.key === key)) return;
+  if (state.sortKey === key) state.sortDir = -state.sortDir;
+  else { state.sortKey = key; state.sortDir = (key === "rank" || key === "short" || key === "mdd") ? 1 : -1; }
+  safe("순위표", "rankTable", () => renderTable(current()));
+}
+function renderTable(run) {
+  const rows = sortedRows(run);
+  const { sortKey: k, sortDir: d } = state;
   const head = "<thead><tr>" + COLS.map(c =>
-    `<th data-key="${c.key}" aria-sort="${c.key === k ? (d > 0 ? "ascending" : "descending") : "none"}">${c.label}</th>`).join("") + "</tr></thead>";
+    `<th data-key="${c.key}" tabindex="0" aria-sort="${c.key === k ? (d > 0 ? "ascending" : "descending") : "none"}">${c.label}</th>`).join("") + "</tr></thead>";
   const body = "<tbody>" + rows.map(r => "<tr>" + COLS.map(c => {
     if (c.key === "short") {
       const dead = r.status !== "alive" ? `<span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "";
       return `<td><span class="who"><span class="swatch${dashedOf(r.short) ? " dash" : ""}" style="border-top-color:${colorOf(r.short)}"></span>` +
         `<span><strong>${esc(r.short)}</strong>${dead}<br><span class="full">${esc(r.name)}</span></span></span></td>`;
     }
-    return `<td>${c.fmt(r)}</td>`;
+    return `<td>${esc(c.fmt(r))}</td>`;
   }).join("") + "</tr>").join("") + "</tbody>";
+  document.getElementById("rankTable").innerHTML = head + body;
+}
+(function () {
   const t = document.getElementById("rankTable");
-  t.innerHTML = head + body;
-  t.querySelectorAll("th").forEach(th => th.onclick = () => {
-    const key = th.dataset.key;
-    if (state.sortKey === key) state.sortDir = -state.sortDir;
-    else { state.sortKey = key; state.sortDir = (key === "rank" || key === "short" || key === "mdd") ? 1 : -1; }
-    renderTable(run);
-  });
+  const hit = e => { const th = e.target && e.target.closest ? e.target.closest("th[data-key]") : null; if (th) sortBy(th.getAttribute("data-key")); };
+  t.addEventListener("click", hit);
+  t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hit(e); } });
+})();
+
+/* ================================================================ 자체 차트 엔진(Canvas, 외부 라이브러리 없음) */
+function css(v) {
+  try { return getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#888"; } catch (e) { return "#888"; }
 }
 
-/* ---------- 차트 ---------- */
-function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
-function showEmpty(boxId, canvasId, msg) {
-  const box = document.getElementById(boxId);
-  box.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+function niceStep(range, count) {
+  const raw = range / Math.max(1, count);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
 }
-function ensureCanvas(boxId, canvasId) {
-  const box = document.getElementById(boxId);
-  if (!box.querySelector("canvas")) box.innerHTML = `<canvas id="${canvasId}"></canvas>`;
-  return document.getElementById(canvasId);
+function linearTicks(lo, hi, count) {
+  if (lo === hi) { const pad = Math.abs(lo) * 0.1 || 1; lo -= pad; hi += pad; }
+  const step = niceStep(hi - lo, count);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let v = a, i = 0; v <= b + step * 1e-9 && i < 50; v += step, i++) ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return { min: a, max: b, ticks };
 }
-function datasets(run, kind) {
+function logTicks(lo, hi) {
+  let a = Math.floor(Math.log10(lo)), b = Math.ceil(Math.log10(hi));
+  if (a === b) b = a + 1;
+  const decades = b - a, mults = decades <= 2 ? [1, 2, 5] : decades <= 4 ? [1, 3] : [1];
+  const ticks = [];
+  for (let e = a; e <= b; e++) mults.forEach(m => { const v = m * Math.pow(10, e); if (v <= Math.pow(10, b) * 1.0001) ticks.push(v); });
+  return { min: Math.pow(10, a), max: Math.pow(10, b), ticks };
+}
+
+/* box 안에 선 차트를 만든다. spec: { labels, series:[{name,color,dash,values}], log, yTitle, tickFmt, tipFmt, emptyMsg } */
+function LineChart(box, spec, kind) {
+  this.box = box; this.spec = spec; this.kind = kind; this.hover = null; this.layout = null;
+  box.innerHTML = "";
+  const plot = document.createElement("div"); plot.className = "plot";
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("tabindex", "0");
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", spec.yTitle + " 차트. 좌우 화살표로 날짜를 옮기면 값이 표시된다. 같은 값은 순위표에도 있다.");
+  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true;
+  plot.appendChild(canvas); plot.appendChild(tip);
+  const legend = document.createElement("div"); legend.className = "legend";
+  box.appendChild(plot); box.appendChild(legend);
+  this.plot = plot; this.canvas = canvas; this.tip = tip; this.legend = legend;
+  this.buildLegend();
+  const self = this;
+  const pos = e => { const r = canvas.getBoundingClientRect(); return e.clientX - r.left; };
+  this.onMove = e => self.setHoverX(pos(e));
+  this.onDown = e => self.setHoverX(pos(e));
+  this.onLeave = e => { if (!e || e.pointerType === "mouse") self.clearHover(); };
+  this.onKey = e => {
+    const n = self.spec.labels.length;
+    if (!n) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const i = self.hover === null ? n - 1 : Math.max(0, Math.min(n - 1, self.hover + (e.key === "ArrowRight" ? 1 : -1)));
+      self.setHoverIndex(i);
+    } else if (e.key === "Escape") self.clearHover();
+  };
+  canvas.addEventListener("pointermove", this.onMove);
+  canvas.addEventListener("pointerdown", this.onDown);
+  canvas.addEventListener("pointerleave", this.onLeave);
+  canvas.addEventListener("blur", () => self.clearHover());
+  canvas.addEventListener("keydown", this.onKey);
+  if (typeof ResizeObserver === "function") {
+    let raf = 0;
+    this.ro = new ResizeObserver(() => {
+      if (raf) return;
+      raf = (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => { raf = 0; self.draw(); });
+    });
+    this.ro.observe(plot);
+  }
+  this.draw();
+}
+LineChart.prototype.destroy = function () {
+  if (this.ro) this.ro.disconnect();
+  this.box.innerHTML = "";
+};
+LineChart.prototype.visible = function () {
+  return this.spec.series.filter(s => !state.hidden[s.name]);
+};
+LineChart.prototype.buildLegend = function () {
+  const self = this;
+  this.legend.innerHTML = "";
+  this.spec.series.forEach(s => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(!state.hidden[s.name]));
+    const sw = document.createElement("span");
+    sw.className = "swatch" + (s.dash ? " dash" : "");
+    sw.style.borderTopColor = s.color;
+    const t = document.createElement("span"); t.textContent = s.label;
+    b.appendChild(sw); b.appendChild(t);
+    b.addEventListener("click", () => {
+      if (state.hidden[s.name]) delete state.hidden[s.name]; else state.hidden[s.name] = true;
+      redrawCharts();          // 두 차트에서 같은 용사를 함께 숨기고 보인다
+    });
+    self.legend.appendChild(b);
+  });
+};
+LineChart.prototype.syncLegend = function () {
+  const btns = this.legend.querySelectorAll("button");
+  this.spec.series.forEach((s, i) => { if (btns[i]) btns[i].setAttribute("aria-pressed", String(!state.hidden[s.name])); });
+};
+LineChart.prototype.draw = function () {
+  const canvas = this.canvas, spec = this.spec;
+  const W = Math.max(0, Math.floor(this.plot.clientWidth)), H = Math.max(0, Math.floor(this.plot.clientHeight));
+  const ctx = canvas.getContext && canvas.getContext("2d");
+  if (!ctx || W < 40 || H < 60) { this.layout = null; return; }     // 숨겨진 상태: 크기가 생기면 다시 그린다
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const ink = css("--muted"), grid = css("--grid"), axis = css("--axis");
+  const font = "11px " + (getComputedStyle(document.body).fontFamily || "sans-serif");
+  ctx.font = font;
+
+  const n = spec.labels.length, vis = this.visible();
+  let lo = Infinity, hi = -Infinity;
+  vis.forEach(s => s.values.forEach(v => {
+    if (!isNum(v) || (spec.log && v <= 0)) return;
+    if (v < lo) lo = v; if (v > hi) hi = v;
+  }));
+  if (!n || lo === Infinity) {
+    this.layout = null;
+    ctx.fillStyle = ink; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(vis.length ? (spec.emptyMsg || "표시할 값이 없다") : "범례에서 용사를 하나 이상 켠다", W / 2, H / 2);
+    this.tip.hidden = true;
+    return;
+  }
+  if (spec.includeZero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const sc = spec.log ? logTicks(lo, hi) : linearTicks(lo, hi, H < 260 ? 4 : 6);
+  const f = spec.log ? (v => Math.log10(v)) : (v => v);
+  const fmin = f(sc.min), fmax = f(sc.max);
+
+  let left = 0;
+  sc.ticks.forEach(t => { left = Math.max(left, ctx.measureText(spec.tickFmt(t)).width); });
+  const pad = { l: Math.ceil(left) + 10, r: 10, t: 20, b: 22 };
+  const pw = Math.max(10, W - pad.l - pad.r), ph = Math.max(10, H - pad.t - pad.b);
+  const xOf = i => pad.l + (n === 1 ? pw / 2 : (i / (n - 1)) * pw);
+  const yOf = v => pad.t + ph - ((f(v) - fmin) / (fmax - fmin || 1)) * ph;
+  this.layout = { pad, pw, ph, xOf, yOf, W, H };
+
+  // 세로축 제목·눈금·격자
+  ctx.fillStyle = ink; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText(spec.yTitle, 0, 0);
+  ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.lineWidth = 1;
+  sc.ticks.forEach(t => {
+    const y = Math.round(yOf(t)) + 0.5;
+    if (y < pad.t - 1 || y > pad.t + ph + 1) return;
+    ctx.strokeStyle = (!spec.log && t === 0) ? axis : grid;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+    ctx.fillText(spec.tickFmt(t), pad.l - 6, y);
+  });
+  // 가로축: 1월 위치에 연도 표시, 폭에 맞게 간격 조절
+  const janIdx = [];
+  spec.labels.forEach((l, i) => { if (/-01$/.test(l)) janIdx.push(i); });
+  if (!janIdx.length) janIdx.push(0);
+  const maxTicks = Math.max(2, Math.floor(pw / 46));
+  const yearsSpan = janIdx.length;
+  const step = [1, 2, 3, 5, 10, 20].find(s => Math.ceil(yearsSpan / s) <= maxTicks) || 50;
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  janIdx.forEach((i, k) => {
+    const yr = Number(String(spec.labels[i]).slice(0, 4));
+    if (isNum(yr) ? yr % step !== 0 : k % step !== 0) return;
+    const x = Math.round(xOf(i)) + 0.5;
+    ctx.strokeStyle = grid;
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+    ctx.fillText(String(spec.labels[i]).slice(0, 4), Math.min(Math.max(x, pad.l + 14), pad.l + pw - 14), pad.t + ph + 6);
+  });
+  ctx.strokeStyle = axis;
+  ctx.beginPath(); ctx.moveTo(pad.l, pad.t + ph + 0.5); ctx.lineTo(pad.l + pw, pad.t + ph + 0.5); ctx.stroke();
+
+  // 선
+  ctx.save();
+  ctx.beginPath(); ctx.rect(pad.l, pad.t - 2, pw, ph + 4); ctx.clip();
+  ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = 1.75;
+  vis.forEach(s => {
+    ctx.strokeStyle = s.color;
+    if (ctx.setLineDash) ctx.setLineDash(s.dash ? [6, 4] : []);
+    ctx.beginPath();
+    let pen = false;
+    for (let i = 0; i < n; i++) {
+      const v = s.values[i];
+      if (!isNum(v) || (spec.log && v <= 0)) { pen = false; continue; }
+      const x = xOf(i), y = yOf(v);
+      if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+    }
+    ctx.stroke();
+  });
+  if (ctx.setLineDash) ctx.setLineDash([]);
+  ctx.restore();
+
+  // 십자선
+  if (this.hover !== null && this.hover < n) {
+    const x = Math.round(xOf(this.hover)) + 0.5;
+    ctx.strokeStyle = axis; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+    vis.forEach(s => {
+      const v = s.values[this.hover];
+      if (!isNum(v) || (spec.log && v <= 0)) return;
+      ctx.fillStyle = s.color; ctx.strokeStyle = css("--card"); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, yOf(v), 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    this.renderTip(x);
+  } else this.tip.hidden = true;
+};
+LineChart.prototype.setHoverX = function (px) {
+  const L = this.layout, n = this.spec.labels.length;
+  if (!L || !n) return;
+  const i = n === 1 ? 0 : Math.round(((px - L.pad.l) / L.pw) * (n - 1));
+  this.setHoverIndex(Math.max(0, Math.min(n - 1, i)));
+};
+LineChart.prototype.setHoverIndex = function (i) {
+  if (this.hover === i) return;
+  this.hover = i; this.draw();
+};
+LineChart.prototype.clearHover = function () {
+  if (this.hover === null) return;
+  this.hover = null; this.draw();
+};
+LineChart.prototype.renderTip = function (x) {
+  const i = this.hover, spec = this.spec, tip = this.tip;
+  const rows = this.visible().map(s => ({ s, v: s.values[i] }))
+    .sort((a, b) => (isNum(b.v) ? b.v : -Infinity) - (isNum(a.v) ? a.v : -Infinity));
+  tip.textContent = "";
+  const d = document.createElement("div"); d.className = "tdate"; d.textContent = spec.labels[i];
+  tip.appendChild(d);
+  rows.forEach(({ s, v }) => {
+    const row = document.createElement("div"); row.className = "trow";
+    const sw = document.createElement("span"); sw.className = "swatch" + (s.dash ? " dash" : ""); sw.style.borderTopColor = s.color;
+    const val = document.createElement("b"); val.textContent = isNum(v) ? spec.tipFmt(v) : "—";
+    const name = document.createElement("span"); name.textContent = s.label;
+    row.appendChild(sw); row.appendChild(val); row.appendChild(name);
+    tip.appendChild(row);
+  });
+  tip.hidden = false;
+  const L = this.layout, tw = tip.offsetWidth || 160;
+  let leftPos = x + 12;
+  if (leftPos + tw > L.W) leftPos = Math.max(0, x - 12 - tw);
+  tip.style.left = leftPos + "px";
+};
+
+function seriesOf(run, kind) {
   return run.ranking.slice().sort((a, b) => a.rank - b.rank).map(r => {
     const s = run.monthly.series[r.short];
-    let vals = s ? s[kind] : [];
-    if (kind === "nw" && state.log) vals = vals.map(v => v !== null && v > 0 ? v : null);
-    if (kind === "dd") vals = vals.map(v => v === null ? null : v * 100);
-    return {
-      label: r.short + (r.status !== "alive" ? " (전사)" : ""), data: vals,
-      borderColor: colorOf(r.short), backgroundColor: colorOf(r.short),
-      borderDash: dashedOf(r.short) ? [6, 4] : [], borderWidth: 1.6, pointRadius: 0, pointHitRadius: 6,
-      tension: 0, spanGaps: false,
-    };
+    let vals = s && Array.isArray(s[kind]) ? s[kind] : [];
+    if (kind === "dd") vals = vals.map(v => isNum(v) ? v * 100 : null);
+    return { name: r.short, label: r.short + (r.status !== "alive" ? " (전사)" : ""),
+             color: colorOf(r.short), dash: dashedOf(r.short), values: vals };
   });
 }
-function baseOptions(yTitle, yType, tickFmt) {
-  const ink = css("--muted"), grid = css("--grid");
-  return {
-    responsive: true, maintainAspectRatio: false, animation: false,
-    interaction: { mode: "index", intersect: false },
-    plugins: {
-      legend: { position: "bottom", labels: { color: ink, boxWidth: 18, boxHeight: 2, font: { size: 11 } } },
-      tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
-        callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y === null ? "—" : tickFmt(c.parsed.y)}` } },
-    },
-    scales: {
-      x: { ticks: { color: ink, maxTicksLimit: 8, autoSkip: true, maxRotation: 0 }, grid: { color: grid } },
-      y: { type: yType, title: { display: true, text: yTitle, color: ink }, ticks: { color: ink, callback: v => tickFmt(v) }, grid: { color: grid } },
-    },
-  };
+function showEmpty(boxId, msg) {
+  document.getElementById(boxId).innerHTML = `<div class="empty">${esc(msg)}</div>`;
 }
 function renderCharts() {
   const run = current();
-  if (nwChart) { nwChart.destroy(); nwChart = null; }
-  if (ddChart) { ddChart.destroy(); ddChart = null; }
-  if (typeof Chart === "undefined") {
-    showEmpty("nwBox", "nwChart", "차트 라이브러리(Chart.js)를 불러오지 못했다. 인터넷 연결을 확인한 뒤 새로고침한다.");
-    showEmpty("ddBox", "ddChart", "차트 라이브러리(Chart.js)를 불러오지 못했다.");
-    return;
-  }
+  if (charts.nw) { charts.nw.destroy(); charts.nw = null; }
+  if (charts.dd) { charts.dd.destroy(); charts.dd = null; }
   if (!run.monthly) {
     const msg = "이 결과의 월별 기록이 빌드에 포함되지 않았다. 월별 기록이 있는 컴퓨터에서 scripts/build_dashboard.py를 다시 실행하면 채워진다.";
-    showEmpty("nwBox", "nwChart", msg); showEmpty("ddBox", "ddChart", msg);
+    showEmpty("nwBox", msg); showEmpty("ddBox", msg);
     return;
   }
   const labels = run.monthly.dates;
-  nwChart = new Chart(ensureCanvas("nwBox", "nwChart"), {
-    type: "line", data: { labels, datasets: datasets(run, "nw") },
-    options: baseOptions(state.log ? "순자산 (로그)" : "순자산", state.log ? "logarithmic" : "linear",
-      v => fmtInt.format(v)),
+  safe("순자산 추이 차트", "nwBox", () => {
+    charts.nw = new LineChart(document.getElementById("nwBox"), {
+      labels, series: seriesOf(run, "nw"), log: state.log,
+      yTitle: state.log ? "순자산 (로그)" : "순자산", tickFmt: fmtNum, tipFmt: v => fmtInt.format(v).replace(/^-/, "−"),
+      includeZero: !state.log,
+      emptyMsg: state.log ? "로그 눈금에 그릴 양수 값이 없다" : "표시할 값이 없다",
+    }, "nw");
   });
-  ddChart = new Chart(ensureCanvas("ddBox", "ddChart"), {
-    type: "line", data: { labels, datasets: datasets(run, "dd") },
-    options: baseOptions("고점 대비 하락률 (%)", "linear", v => Number(v).toFixed(0) + "%"),
+  safe("낙폭 추이 차트", "ddBox", () => {
+    charts.dd = new LineChart(document.getElementById("ddBox"), {
+      labels, series: seriesOf(run, "dd"), log: false,
+      yTitle: "고점 대비 하락률 (%)", tickFmt: v => Number(v).toFixed(0).replace(/^-/, "−") + "%",
+      tipFmt: v => v.toFixed(1).replace(/^-/, "−") + "%", includeZero: true,
+    }, "dd");
   });
 }
-document.getElementById("linBtn").onclick = () => { state.log = false; syncSeg(); renderCharts(); };
-document.getElementById("logBtn").onclick = () => { state.log = true; syncSeg(); renderCharts(); };
-function syncSeg() {
+function redrawCharts() {
+  ["nw", "dd"].forEach(k => {
+    const c = charts[k];
+    if (!c) return;
+    safe(k === "nw" ? "순자산 추이 차트" : "낙폭 추이 차트", k === "nw" ? "nwBox" : "ddBox", () => { c.syncLegend(); c.draw(); });
+  });
+}
+function setLog(on) {
+  state.log = !!on;
   document.getElementById("linBtn").setAttribute("aria-pressed", String(!state.log));
   document.getElementById("logBtn").setAttribute("aria-pressed", String(state.log));
+  renderCharts();
 }
+document.getElementById("linBtn").addEventListener("click", () => setLog(false));
+document.getElementById("logBtn").addEventListener("click", () => setLog(true));
+// ResizeObserver가 없는 옛 브라우저(일부 구형 태블릿)용
+if (typeof ResizeObserver !== "function") {
+  let t = 0;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(redrawCharts, 120); });
+  window.addEventListener("orientationchange", () => setTimeout(redrawCharts, 300));
+}
+// 터치 기기: 차트 밖을 누르면 값 상자를 닫는다
+document.addEventListener("pointerdown", e => {
+  ["nw", "dd"].forEach(k => { const c = charts[k]; if (c && e.target !== c.canvas) c.clearHover(); });
+});
 
-/* ---------- 예측 vs 실제 ---------- */
+/* ================================================================ 예측 vs 실제 */
 function renderPreds(run) {
   const groups = {};
   run.predictions.forEach(p => { (groups[p.who] = groups[p.who] || []).push(p); });
@@ -334,32 +678,49 @@ function renderPreds(run) {
   if (!whoBoxes.length) whoBoxes.push(`<div class="pbox"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
   const actual = run.ranking.slice().sort((a, b) => a.rank - b.rank);
   const actualBox = `<div class="pbox"><h3>실제 결과 (최종 순자산 순)</h3><ul class="ranklist">` +
-    actual.map(r => `<li><span class="no">${r.rank}.</span><strong>${esc(r.short)}</strong>` +
+    actual.map(r => `<li><span class="no">${esc(r.rank)}.</span><strong>${esc(r.short)}</strong>` +
       (r.status !== "alive" ? ` <span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
-      ` <span class="note">${r.status === "alive" ? fmtInt.format(r.final_nw) : ""}</span></li>`).join("") + `</ul></div>`;
+      ` <span class="note">${r.status === "alive" ? esc(fmtInt.format(r.final_nw)) : ""}</span></li>`).join("") + `</ul></div>`;
   document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox;
 }
 
-/* ---------- 전체 ---------- */
+/* ================================================================ 전체 */
 function renderAll() {
   const run = current();
-  renderTabs(); renderMeta(run); renderTable(run); renderCharts(); renderPreds(run);
+  safe("필터", "fieldTabs", renderTabs);
+  safe("설명", "meta", () => renderMeta(run));
+  safe("순위표", "rankTable", () => renderTable(run));
+  safe("차트", "nwBox", renderCharts);
+  safe("사전 예측", "preds", () => renderPreds(run));
 }
 function renderFooter() {
   document.getElementById("footer").innerHTML = [
     "CAGR: 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 ÷ 전월 최종 순자산 − 1)을 누적해 연환산한 시간가중 수익률. 월별 기록이 있어야 계산된다.",
     "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
     "MDD: 노동소득 효과를 뺀 수익률 지수의 최대 낙폭(엔진 공식 값). 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균.",
-    "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. " + esc(DATA.rename_note) + ".",
-    `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록`,
+    "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. 범례를 누르면 그 용사의 선을 숨기거나 다시 보인다. " + esc(DATA.rename_note || "") + ".",
+    `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록 · 외부 파일 없이 이 한 파일로 동작`,
   ].map(t => `<p>${t}</p>`).join("");
 }
 
-(function init() {
-  const first = DATA.runs.find(r => r.rules !== "v1.0") || DATA.runs[0];   // 옛 v1.0 기록이 아닌 첫 결과로 연다
-  state.field = first.asset; state.rate = first.borrow_rate;
-  renderFooter(); renderAll();
+// 시험·점검용 조작 창구(화면 단추와 같은 함수를 부른다)
+window.RR = { data: DATA, state, select, setLog, sortBy, charts, sortedRows: () => sortedRows(current()) };
+
+const first = DATA.runs.find(r => r.rules !== "v1.0") || DATA.runs[0];   // 옛 v1.0 기록이 아닌 첫 결과로 연다
+state.field = first.asset; state.rate = first.borrow_rate;
+safe("바닥글", "footer", renderFooter);
+renderAll();
+const status = document.getElementById("status");
+if (window.__rrSectionErrors) {
+  status.className = "status error";
+  status.textContent = "일부 구역을 그리지 못했다. 해당 구역의 안내를 확인한다.";
+} else status.hidden = true;
+window.__rrReady = true;
 })();
+</script>
+<script>
+/* 위 스크립트가 구문 오류 등으로 아예 실행되지 못한 경우에도 '준비 중' 표시에 멈추지 않게 한다. */
+if (!window.__rrReady) window.__rrFail(window.__rrPending || "본문 스크립트를 실행하지 못했다");
 </script>
 </body>
 </html>

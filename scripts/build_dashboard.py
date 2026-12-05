@@ -3,6 +3,8 @@
 
 results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 읽어,
 데이터를 JSON으로 내장한 단일 파일 docs/index.html 을 만든다(GitHub Pages용).
+차트는 파일 안의 자체 Canvas 엔진으로 그리며 외부 CDN·웹 글꼴을 쓰지 않는다
+(오프라인·file://·로컬 서버에서도 바로 열린다. 외부 자원 참조가 들어가면 빌드를 멈춘다).
 
 - 공식 결과: results/backtest_*/ 에 run.json, scenario.json, summary.csv 가 모두 있는 폴더.
 - 월별 기록(monthly_records.csv)은 GitHub에 올리지 않으므로 이 파일이 있는 컴퓨터에서만
@@ -17,6 +19,7 @@ Python 표준 라이브러리만 쓴다.
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import math
 import re
@@ -56,6 +59,14 @@ def rate_label(rate):
     pct_txt = f"{pct:g}%"
     name = RATE_NAMES.get(round(rate, 6))
     return f"{pct_txt} {name}" if name else f"{pct_txt} 금리"
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def fnum(x):
@@ -137,11 +148,20 @@ def load_runs(results_dir):
         asset = scen.get("asset") or run.get("asset") or DEFAULT_ASSET
         borrow = float(scen.get("borrow_rate", 0) or 0)
         cash = float(scen.get("cash_rate", 0) or 0)
+        # 검산: 결과 파일이 run.json 에 적힌 SHA-256 과 같은지(엔진이 기록한 경우에만)
+        recorded = run.get("outputs") or {}
+        for name in ("summary.csv", "monthly_records.csv"):
+            p = d / name
+            if name in recorded and p.exists() and sha256_file(p) != recorded[name]:
+                raise BuildError(f"{d.name}: {name} 의 SHA-256 이 run.json 기록과 다름")
         ranking = read_summary(d / "summary.csv")
         monthly = None
         mpath = d / "monthly_records.csv"
         if mpath.exists():
             dates, series, stats = read_monthly(mpath)
+            months = run.get("input", {}).get("months")
+            if months is not None and len(dates) != int(months):
+                raise BuildError(f"{d.name}: 월별 기록 {len(dates)}개월 ≠ run.json {months}개월")
             for row in ranking:                      # 검산: 월별 기록과 순위표가 같은 결과인지 확인
                 s = stats.get(row["raw"])
                 if s is None:
@@ -274,16 +294,37 @@ def build_data(runs, preds):
     }
 
 
+PLACEHOLDER = "__RR_DATA_JSON__"
+# 외부 자원(CDN 스크립트·웹 글꼴·외부 이미지·스타일)을 부르는 표현. 하나라도 있으면 빌드를 멈춘다.
+EXTERNAL_REF = re.compile(
+    r"""(?:\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?//)"""
+    r"""|(?:@import)|(?:url\(\s*["']?\s*(?:https?:)?//)|(?:\bimport\s*\(\s*["'](?:https?:)?//)""",
+    re.IGNORECASE)
+
+
+def embed_json(data):
+    """<script type="application/json"> 안에 넣을 JSON. '<', '>', '&' 를 \\u 형식으로 바꿔
+    HTML 해석기가 자료 속 '</script>'·'<!--' 를 태그로 오인하지 않게 한다(JSON.parse 결과는 같다)."""
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return (payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+
+
 def render(data):
     template = (Path(__file__).resolve().parent / "dashboard_template.html").read_text(encoding="utf-8")
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    html = template.replace("/*__DATA__*/null", payload)
-    if "/*__DATA__*/" in html:
-        raise BuildError("템플릿 자리표시자 치환 실패")
-    visible = re.sub(r"<script[\s\S]*?</script>", "", html)
-    for w in FORBIDDEN_WORDS[:2]:
-        if w in visible or w in payload:
-            raise BuildError(f"화면에 금지 표현 '{w}' 이 들어감")
+    if template.count(PLACEHOLDER) != 1:
+        raise BuildError("템플릿 자리표시자가 정확히 한 번 있어야 함")
+    try:
+        payload = embed_json(data)
+    except ValueError as e:                 # NaN·무한대가 섞이면 JSON이 깨지므로 멈춘다
+        raise BuildError(f"내장 자료에 유한하지 않은 수치: {e}")
+    html = template.replace(PLACEHOLDER, payload)
+    m = EXTERNAL_REF.search(html)
+    if m:
+        raise BuildError(f"외부 자원 참조가 들어감(오프라인에서 멈출 수 있음): {m.group(0)!r}")
+    for w in FORBIDDEN_WORDS[:2]:           # 화면·스크립트·내장 자료 전체에서 금지
+        if w in html:
+            raise BuildError(f"금지 표현 '{w}' 이 들어감")
     return html
 
 
