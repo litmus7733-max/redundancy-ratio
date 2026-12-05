@@ -109,13 +109,32 @@ window.addEventListener("error", function (ev) {
   .tip .trow span:last-child { color: var(--muted); }
   .empty { display: flex; align-items: center; justify-content: center; text-align: center; height: 100%;
     color: var(--muted); font-size: 0.9rem; padding: 0 16px; background: var(--chip); border-radius: 10px; }
+  /* 사전 예측 vs 실제 결과: 넓은 화면은 두 칸(예측 | 예측, 실제 결과 | 전장 소감), 좁은 화면은 한 줄씩 쌓는다 */
   .preds { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-  @media (min-width: 700px) { .preds { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  @media (min-width: 900px) {
+    .preds { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .pbox.wide { grid-column: 1 / -1; }      /* 예측 카드가 홀수면 마지막 카드를 넓혀 '실제 결과 | 소감'을 한 줄에 둔다 */
+  }
   .pbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
   .pbox h3 { font-size: 0.9rem; margin: 0 0 8px; color: var(--muted); }
   .pbox ul, .pbox ol { margin: 0; padding-left: 20px; }
   .pbox li { margin: 3px 0; }
   .pbox .note { color: var(--muted); font-size: 0.85rem; }
+  .pbox .note code { font-size: 0.8rem; background: var(--chip); border-radius: 4px; padding: 0 4px; }
+  /* 전장 소감 카드 */
+  .pbox.reflect { display: flex; flex-direction: column; gap: 8px; }
+  .pbox.reflect h3 { margin: 0; }
+  .pbox.reflect .note { margin: 0; }
+  .rhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .ractions { display: inline-flex; align-items: center; gap: 8px; }
+  .copybtn { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; }
+  .rmsg { font-size: 0.8rem; color: var(--good); }
+  .rmsg.bad { color: var(--bad); }
+  .reflect textarea { flex: 1 1 auto; width: 100%; min-height: 180px; resize: vertical; margin: 0;
+    font: inherit; font-size: 1rem; line-height: 1.55; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .reflect textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .secerr { color: var(--bad); font-size: 0.88rem; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 22px; }
   footer p { margin: 4px 0; }
@@ -142,13 +161,15 @@ window.addEventListener("error", function (ev) {
   </section>
 
   <div class="grid">
-    <section class="card">
-      <h2>최종 순위표</h2>
-      <p class="desc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
-      <div class="tablewrap"><table id="rankTable"></table></div>
+    <!-- ① 사전 예측 vs 실제 결과 + 전장 소감 -->
+    <section class="card" id="predSection">
+      <h2>사전 예측 vs 실제 결과</h2>
+      <p class="desc">실험 전에 봉인한 예측 원문과 실제 순위를 나란히 둔다. 맞음·틀림은 자동으로 판정하지 않는다. 전장을 마친 소감은 옆 카드에 적는다.</p>
+      <div class="preds" id="preds"></div>
     </section>
 
-    <div class="grid two">
+    <!-- ② 순자산 추이(선형/로그)·낙폭 차트 -->
+    <div class="grid two" id="chartSection">
       <section class="card">
         <div class="chead">
           <div><h2>순자산 추이</h2><p class="desc">용사별 월말 순자산(노동소득 포함)</p></div>
@@ -166,10 +187,11 @@ window.addEventListener("error", function (ev) {
       </section>
     </div>
 
-    <section class="card">
-      <h2>사전 예측 vs 실제 결과</h2>
-      <p class="desc">실험 전에 봉인한 예측 원문과 실제 순위를 나란히 둔다. 맞음·틀림은 자동으로 판정하지 않는다.</p>
-      <div class="preds" id="preds"></div>
+    <!-- ③ 최종 순위표 -->
+    <section class="card" id="rankSection">
+      <h2>최종 순위표</h2>
+      <p class="desc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
+      <div class="tablewrap"><table id="rankTable"></table></div>
     </section>
   </div>
 
@@ -196,6 +218,7 @@ const DATA = (function () {
     if (!Array.isArray(r.predictions)) r.predictions = [];
     if (r.monthly && (!Array.isArray(r.monthly.dates) || !r.monthly.series)) r.monthly = null;
   });
+  if (!d.reflections || typeof d.reflections !== "object" || Array.isArray(d.reflections)) d.reflections = {};
   return d;
 })();
 
@@ -234,8 +257,10 @@ function safe(name, boxId, fn) {
 }
 
 /* ================================================================ 테마 */
+/* localStorage 가 막힌 환경(사생활 보호 모드·일부 file://)에서도 오류 없이 동작하게 모두 try/catch 로 감싼다. */
 function getStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function setStored(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function setStored(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function removeStored(k) { try { localStorage.removeItem(k); return true; } catch (e) { return false; } }
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   document.getElementById("themeBtn").textContent = t === "dark" ? "라이트" : "다크";
@@ -285,13 +310,13 @@ document.getElementById("rateTabs").addEventListener("click", e => {
   if (b) select(null, Number(b.getAttribute("data-rate")));
 });
 
+function fieldOf(run) { return DATA.battlefields.find(b => b.code === run.asset) || { title: run.asset, era: null }; }
 function renderMeta(run) {
-  const field = DATA.battlefields.find(b => b.code === run.asset) || { title: run.asset, era: null };
+  const field = fieldOf(run);
   document.getElementById("meta").textContent =
     `${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
     `참가자 규칙 ${run.rules} · 엔진 ${run.engine} · 실행 ${run.run_id}`;
   const notes = [];
-  if (run.rules === "v1.0") notes.push("v1.0 기록이다. 참가자가 7명이고, 성실·용기가 매도하던 옛 규칙으로 계산했다(금리 0%에서 성실의 결과는 지금 규칙과 같다).");
   if (run.superseded) notes.push(`같은 전장·금리환경의 이전 공식 결과 ${run.superseded}건은 가장 최근 실행으로 대신 표시한다.`);
   if (!run.monthly) notes.push("이 결과의 월별 기록이 빌드에 포함되지 않아 추이 차트와 평균 실제 RR·CAGR이 비어 있다.");
   document.getElementById("notices").innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
@@ -662,26 +687,157 @@ document.addEventListener("pointerdown", e => {
   ["nw", "dd"].forEach(k => { const c = charts[k]; if (c && e.target !== c.canvas) c.clearHover(); });
 });
 
+/* ================================================================ 전장 소감(자동 저장)
+   키: 전장 코드 + ":" + 차입 연이율(%) — 예 "SP500TR:1%", "NIKKEI225:10%" (빌드가 run.reflection_key 로 넣어 준다).
+   - 브라우저 저장: localStorage["rr-reflection:" + 키]. 입력할 때마다 바로 저장한다.
+   - 영구 보관용 기본값: docs/reflections.json {"SP500TR:1%": "소감", ...} → 빌드 때 DATA.reflections 로 내장.
+     브라우저 저장값이 없거나 비어 있으면 이 기본값을 보여 준다.
+   - localStorage 가 막혀 있으면 이 창이 열려 있는 동안만 메모리에 둔다(오류는 내지 않는다). */
+const NOTE_PREFIX = "rr-reflection:";
+const memNotes = {};
+function noteKey(run) { return run.reflection_key || (run.asset + ":" + Math.round(run.borrow_rate * 1e6) / 1e4 + "%"); }
+function noteDefault(run) {
+  const v = DATA.reflections && Object.prototype.hasOwnProperty.call(DATA.reflections, noteKey(run)) ? DATA.reflections[noteKey(run)] : "";
+  return typeof v === "string" ? v : "";
+}
+function loadNote(run) {
+  const k = noteKey(run), s = getStored(NOTE_PREFIX + k);
+  if (s) return { text: s, src: "stored" };
+  if (memNotes[k]) return { text: memNotes[k], src: "memory" };
+  const d = noteDefault(run);
+  return d ? { text: d, src: "default" } : { text: "", src: "empty" };
+}
+function saveNote(run, text) {
+  const k = noteKey(run);
+  text = text === null || text === undefined ? "" : String(text);
+  memNotes[k] = text;
+  if (!text) { removeStored(NOTE_PREFIX + k); return "empty"; }
+  return setStored(NOTE_PREFIX + k, text) ? "stored" : "memory";
+}
+const NOTE_STATE = {
+  stored: "이 브라우저에 자동 저장됨(전장·금리환경별).",
+  memory: "브라우저 저장소를 쓸 수 없어 이 창을 닫으면 사라진다. '내용 복사'로 옮겨 둔다.",
+  default: "docs/reflections.json 의 기본값을 보여 주는 중. 고치면 이 브라우저에 자동 저장된다.",
+  empty: "입력하면 이 브라우저에 자동 저장된다(전장·금리환경별).",
+};
+function showNoteState(run, src) {
+  let msg = NOTE_STATE[src] || "";
+  if (src === "empty" && noteDefault(run)) msg += " 비워 두면 다음에 열 때 기본값이 다시 보인다.";
+  document.getElementById("reflectState").textContent = msg;
+}
+function noteMarkdown(run, text) {
+  const field = fieldOf(run);
+  const ranks = run.ranking.slice().sort((a, b) => a.rank - b.rank)
+    .map(r => `${r.rank}위 ${r.short}${r.status !== "alive" ? "(전사)" : ""}`).join(" · ");
+  return [
+    `### ${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} — 전장을 마치고 느낀 소감`,
+    "",
+    `- 기간: ${run.first_month} ~ ${run.last_month} · 참가자 규칙 ${run.rules} · 실행 \`${run.run_id}\``,
+    `- 실제 순위: ${ranks}`,
+    `- 결과 폴더: \`results/${run.folder}/\` · 소감 키: \`${noteKey(run)}\``,
+    "",
+    String(text).replace(/\s+$/, ""),
+    "",
+  ].join("\n");
+}
+/* 클립보드 복사: navigator.clipboard(보안 문맥) → 안 되면 숨긴 textarea + execCommand("copy")(file://·옛 브라우저) */
+function legacyCopy(text) {
+  if (typeof document.execCommand !== "function") return false;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "-9999px"; ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  let ok = false;
+  try {
+    try { ta.focus({ preventScroll: true }); } catch (e) {}
+    ta.select();
+    if (ta.setSelectionRange) ta.setSelectionRange(0, text.length);
+    ok = !!document.execCommand("copy");
+  } catch (e) { ok = false; }
+  finally { if (ta.parentNode) ta.parentNode.removeChild(ta); }
+  return ok;
+}
+function copyText(text) {
+  const legacy = () => { try { return legacyCopy(text); } catch (e) { return false; } };
+  try {
+    const nav = window.navigator, cb = nav && nav.clipboard;
+    if (cb && typeof cb.writeText === "function" && window.isSecureContext !== false)
+      return Promise.resolve(cb.writeText(text)).then(() => true, () => legacy());
+  } catch (e) {}
+  return Promise.resolve(legacy());
+}
+let noteMsgTimer = 0;
+function flashNote(msg, ok) {
+  const el = document.getElementById("reflectMsg");
+  if (!el) return;
+  el.className = "rmsg" + (ok ? "" : " bad");
+  el.textContent = msg;
+  clearTimeout(noteMsgTimer);
+  noteMsgTimer = setTimeout(() => { el.textContent = ""; }, 2500);
+}
+function copyNote() {
+  const run = current();
+  const box = document.getElementById("reflectText");
+  const text = box && typeof box.value === "string" ? box.value : loadNote(run).text;
+  if (!String(text).trim()) { flashNote("소감이 비어 있다", false); return Promise.resolve(false); }
+  return copyText(noteMarkdown(run, text)).then(ok => {
+    flashNote(ok ? "복사됨" : "복사하지 못했다. 글을 직접 선택해 복사한다", ok);
+    if (!ok && box && box.select) { try { box.focus(); box.select(); } catch (e) {} }
+    return ok;
+  }, () => { flashNote("복사하지 못했다. 글을 직접 선택해 복사한다", false); return false; });
+}
+function reflectBox(run) {
+  const note = loadNote(run), key = noteKey(run);
+  return `<div class="pbox reflect">` +
+    `<div class="rhead"><h3>전장을 마치고 느낀 소감</h3><span class="ractions">` +
+    `<span class="rmsg" id="reflectMsg" role="status" aria-live="polite"></span>` +
+    `<button class="ghost copybtn" type="button" data-copy-reflection="1">내용 복사</button></span></div>` +
+    `<label class="sr" for="reflectText">전장을 마치고 느낀 소감</label>` +
+    `<textarea id="reflectText" rows="8" spellcheck="false" placeholder="이 전장·금리환경을 지켜보고 느낀 점을 적는다. 예측과 달랐던 점, 의외였던 용사 등.">${esc(note.text)}</textarea>` +
+    `<p class="note" id="reflectState"></p>` +
+    `<p class="note">영구 보관: docs/reflections.json 에 <code>{"${esc(key)}": "소감"}</code> 형식으로 적고 scripts/build_dashboard.py 를 다시 실행하면 기본값으로 들어간다.</p>` +
+    `</div>`;
+}
+/* 다시 그려도 처리기는 한 번만 붙인다(위임). */
+(function () {
+  const box = document.getElementById("preds");
+  box.addEventListener("input", e => {
+    const t = e.target;
+    if (!t || t.id !== "reflectText") return;
+    const run = current();
+    showNoteState(run, saveNote(run, t.value));
+  });
+  box.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-copy-reflection]") : null;
+    if (b) copyNote();
+  });
+})();
+
 /* ================================================================ 예측 vs 실제 */
 function renderPreds(run) {
   const groups = {};
   run.predictions.forEach(p => { (groups[p.who] = groups[p.who] || []).push(p); });
-  const whoBoxes = Object.keys(groups).map(who => {
+  const whos = Object.keys(groups);
+  const whoBoxes = whos.map((who, i) => {
     const items = groups[who];
     const main = items.filter(p => p.rate !== null), extra = items.filter(p => p.rate === null);
     const files = [...new Set(items.map(p => p.file))];
-    return `<div class="pbox"><h3>${esc(who)} 사전 예측</h3><ul>` +
+    const wide = whos.length % 2 === 1 && i === whos.length - 1;   // 홀수 개면 마지막 카드를 넓힌다
+    return `<div class="pbox${wide ? " wide" : ""}"><h3>${esc(who)} 사전 예측</h3><ul>` +
       main.map(p => `<li>${esc(p.text)}</li>`).join("") +
       extra.map(p => `<li class="note">${esc(p.text)}</li>`).join("") +
       `</ul><p class="note">출처: ${files.map(esc).join(", ")}</p></div>`;
   });
-  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
+  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox wide"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
   const actual = run.ranking.slice().sort((a, b) => a.rank - b.rank);
   const actualBox = `<div class="pbox"><h3>실제 결과 (최종 순자산 순)</h3><ul class="ranklist">` +
     actual.map(r => `<li><span class="no">${esc(r.rank)}.</span><strong>${esc(r.short)}</strong>` +
       (r.status !== "alive" ? ` <span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
       ` <span class="note">${r.status === "alive" ? esc(fmtInt.format(r.final_nw)) : ""}</span></li>`).join("") + `</ul></div>`;
-  document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox;
+  // 예측 카드 뒤에 '실제 결과 | 전장 소감'이 넓은 화면에서 한 줄로 나란히 온다
+  document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox + reflectBox(run);
+  showNoteState(run, loadNote(run).src);
 }
 
 /* ================================================================ 전체 */
@@ -689,9 +845,9 @@ function renderAll() {
   const run = current();
   safe("필터", "fieldTabs", renderTabs);
   safe("설명", "meta", () => renderMeta(run));
-  safe("순위표", "rankTable", () => renderTable(run));
-  safe("차트", "nwBox", renderCharts);
   safe("사전 예측", "preds", () => renderPreds(run));
+  safe("차트", "nwBox", renderCharts);
+  safe("순위표", "rankTable", () => renderTable(run));
 }
 function renderFooter() {
   document.getElementById("footer").innerHTML = [
@@ -699,14 +855,18 @@ function renderFooter() {
     "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
     "MDD: 노동소득 효과를 뺀 수익률 지수의 최대 낙폭(엔진 공식 값). 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균.",
     "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. 범례를 누르면 그 용사의 선을 숨기거나 다시 보인다. " + esc(DATA.rename_note || "") + ".",
+    esc("전장 소감: 전장·금리환경별로 이 브라우저(localStorage)에 자동 저장된다. 영구 보관은 docs/reflections.json 에 " +
+        '{"SP500TR:1%": "소감", "NIKKEI225:10%": "소감"} 처럼 "전장 코드:차입 연이율%" 키로 적고 scripts/build_dashboard.py 를 다시 실행한다.'),
+    "금리환경: 공식 9명 기준 1%·5%·10% 결과를 싣는다.",
     `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록 · 외부 파일 없이 이 한 파일로 동작`,
   ].map(t => `<p>${t}</p>`).join("");
 }
 
 // 시험·점검용 조작 창구(화면 단추와 같은 함수를 부른다)
-window.RR = { data: DATA, state, select, setLog, sortBy, charts, sortedRows: () => sortedRows(current()) };
+window.RR = { data: DATA, state, select, setLog, sortBy, charts, sortedRows: () => sortedRows(current()),
+               note: { key: () => noteKey(current()), load: () => loadNote(current()), markdown: () => noteMarkdown(current(), loadNote(current()).text), copy: copyNote } };
 
-const first = DATA.runs.find(r => r.rules !== "v1.0") || DATA.runs[0];   // 옛 v1.0 기록이 아닌 첫 결과로 연다
+const first = DATA.runs[0];   // 첫 전장의 가장 낮은 금리환경으로 연다
 state.field = first.asset; state.rate = first.borrow_rate;
 safe("바닥글", "footer", renderFooter);
 renderAll();

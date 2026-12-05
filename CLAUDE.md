@@ -275,16 +275,17 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - v1.3 엔진은 차입·저축 연이율(0 이상의 유한한 수)과 다중 전장(`SP500TR`·`NIKKEI225`)을 지원하며, 핵심 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
-  - `results/backtest_*/` 공식 결과와 `reports/*pre_simulation_predictions*.md` 사전 예측을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
+  - `results/backtest_*/` 공식 결과(9명 기준 **1%·5%·10% 금리환경만** 포함, 0% 무이자·v1.0 자동 제외)와 `reports/*pre_simulation_predictions*.md` 사전 예측, 선택적 영구 소감 기본값 `docs/reflections.json`을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
   - **월별 기록(monthly_records.csv)이 있는 이 컴퓨터에서 실행해야** 순자산·낙폭 추이 차트와 평균 실제 RR·CAGR이 채워진다(없으면 그 부분만 비움).
   - 외부 CDN 없이 내장 Canvas 차트 엔진으로 동작해 오프라인·로컬(`file://`, `python3 -m http.server`)에서도 즉시 열린다. 외부 자원 참조나 `'라운드'`·`'Round'` 표현이 들어가면 빌드가 멈춘다.
+  - 화면 배치: ① 사전 예측 vs 실제 결과 + 전장 소감 카드(`localStorage` 자동 저장·내용 복사) → ② 순자산(선형/로그)·낙폭 차트 → ③ 최종 순위표.
   - 월별 기록이 있으면 최종 순자산·MDD·개월 수·SHA-256을 `summary.csv`·`run.json`과 대조하고 다르면 멈춘다(종료 코드 1).
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
-  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (12건, Node DOM·Canvas 렌더링 및 실제 `docs/index.html` 검증 포함)
+  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (22건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 검증 포함)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·대시보드 12건 포함 154건, 약 2분 30초)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·대시보드 22건 포함 164건, 약 2분 30초)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

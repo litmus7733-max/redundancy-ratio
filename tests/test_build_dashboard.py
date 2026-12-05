@@ -32,9 +32,10 @@ def data_block(html):
     return m.group(1)
 
 
-def run_dom_check(path, broken=False):
-    """tests/dashboard_dom_check.js 로 대시보드 스크립트를 실제로 실행해 점검 결과(JSON)를 받는다."""
-    cmd = [NODE, str(DOM_CHECK), str(path)] + (["broken"] if broken else [])
+def run_dom_check(path, broken=False, mode=None):
+    """tests/dashboard_dom_check.js 로 대시보드 스크립트를 실제로 실행해 점검 결과(JSON)를 받는다.
+    mode: None(정상) / "nostorage"(localStorage 접근이 처음부터 막힌 브라우저)."""
+    cmd = [NODE, str(DOM_CHECK), str(path)] + (["broken"] if broken else []) + ([mode] if mode else [])
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if not p.stdout.strip():
         raise AssertionError(f"점검 스크립트 출력 없음(종료 {p.returncode}): {p.stderr[-2000:]}")
@@ -52,30 +53,16 @@ def fake_months(n=48):
     return out
 
 
+def load_scenario(name):
+    return json.loads((ROOT / "scenarios" / name).read_text(encoding="utf-8"))
+
+
 class BuildDashboardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         (self.tmp / "results").mkdir()
         (self.tmp / "reports").mkdir()
-        scen = json.loads((ROOT / "scenarios" / "nk225_r2.json").read_text(encoding="utf-8"))
-        records, summary = backtest.run(scen, fake_months())
-        self.summary = summary
-        d = self.tmp / "results" / "backtest_test_20990101T000000Z"
-        d.mkdir()
-        (d / "scenario.json").write_text(json.dumps(scen, ensure_ascii=False), encoding="utf-8")
-        (d / "run.json").write_text(json.dumps({
-            "run_id": "20990101T000000Z", "engine_version": "test", "scenario_id": "test",
-            "participant_rules_version": "v1.4", "asset": scen["asset"], "created_utc": "2099-01-01T00:00:00Z",
-            "input": {"first_month": "2000-01-28", "last_month": "2003-12-28", "months": 48}}), encoding="utf-8")
-        summary_bytes, records_bytes = backtest.summary_csv(summary), backtest.records_csv(records)
-        (d / "summary.csv").write_bytes(summary_bytes)
-        (d / "monthly_records.csv").write_bytes(records_bytes)
-        run_path = d / "run.json"
-        run_info = json.loads(run_path.read_text(encoding="utf-8"))
-        run_info["outputs"] = {"monthly_records.csv": hashlib.sha256(records_bytes).hexdigest(),
-                               "summary.csv": hashlib.sha256(summary_bytes).hexdigest()}
-        run_path.write_text(json.dumps(run_info), encoding="utf-8")
-        self.result_dir = d
+        self.result_dir = self.add_result(load_scenario("nk225_r2.json"), "test", "20990101T000000Z")
         (self.tmp / "reports" / "2099-01-01_nikkei225_pre_simulation_predictions.md").write_text(
             "# 「무력감의 시대(니케이225)」 사전 예측\n\n## 3. PM 사전 예측\n- **R2 (5%):** 용기 1위 라운드\n"
             "- **관전 포인트:** 용기 파산 주시\n\n## 4. Planner(네온) 사전 예측\n- **R1 (1%):** 다른 금리\n",
@@ -87,10 +74,36 @@ class BuildDashboardTest(unittest.TestCase):
         build_dashboard.ROOT = self._root
         shutil.rmtree(self.tmp)
 
+    def add_result(self, scen, scenario_id, run_id):
+        """엔진으로 가상 결과 폴더(run.json·scenario.json·summary.csv·monthly_records.csv)를 만든다."""
+        records, summary = backtest.run(scen, fake_months())
+        d = self.tmp / "results" / f"backtest_{scenario_id}_{run_id}"
+        d.mkdir()
+        (d / "scenario.json").write_text(json.dumps(scen, ensure_ascii=False), encoding="utf-8")
+        summary_bytes, records_bytes = backtest.summary_csv(summary), backtest.records_csv(records)
+        (d / "summary.csv").write_bytes(summary_bytes)
+        (d / "monthly_records.csv").write_bytes(records_bytes)
+        (d / "run.json").write_text(json.dumps({
+            "run_id": run_id, "engine_version": "test", "scenario_id": scenario_id,
+            "participant_rules_version": scen.get("participant_rules_version", "v1.4"),
+            "asset": scen.get("asset", "SP500TR"), "created_utc": "2099-01-01T00:00:00Z",
+            "input": {"first_month": "2000-01-28", "last_month": "2003-12-28", "months": 48},
+            "outputs": {"monthly_records.csv": hashlib.sha256(records_bytes).hexdigest(),
+                        "summary.csv": hashlib.sha256(summary_bytes).hexdigest()}}), encoding="utf-8")
+        return d
+
+    def write_reflections(self, obj_or_text):
+        p = self.tmp / "docs" / "reflections.json"
+        p.parent.mkdir(exist_ok=True)
+        p.write_text(obj_or_text if isinstance(obj_or_text, str) else json.dumps(obj_or_text, ensure_ascii=False),
+                     encoding="utf-8")
+        return p
+
     def build(self):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = build_dashboard.main(["--out", "docs/index.html"])
+        self.stdout = out.getvalue()
         return code, err.getvalue()
 
     def embedded(self):
@@ -225,6 +238,7 @@ class BuildDashboardTest(unittest.TestCase):
         self.assertEqual(len(res["runs"]), 1)
         self.assertEqual(res["runs"][0]["months"], 48)
         self.assertEqual(res["runs"][0]["legend"], 9)
+        self.assertTrue(res["runs"][0]["reflect"], "전장 소감 카드가 그려져야 한다")
 
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")
     def test_dom_broken_data_shows_error_not_loading(self):
@@ -235,6 +249,96 @@ class BuildDashboardTest(unittest.TestCase):
         self.assertFalse(res["statusHidden"])
         self.assertIn("표시하지 못했다", res["statusText"])
         self.assertNotIn("준비하는 중", res["statusText"])
+
+    @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")
+    def test_dom_without_local_storage(self):
+        # localStorage 접근이 처음부터 막힌 브라우저에서도 오류 없이 그리고, 소감은 이 창에서 유지된다
+        self.write_reflections({"NIKKEI225:5%": "기본 소감"})
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        res = run_dom_check(self.tmp / "docs" / "index.html", mode="nostorage")
+        self.assertEqual(res["errors"], [])
+        self.assertTrue(res["statusHidden"], res["statusText"])
+        self.assertEqual(res["store"], 0)
+
+    # ------------------------------------------------ 금리 0%·v1.0 제외
+
+    def test_zero_rate_and_v1_0_results_excluded(self):
+        self.add_result(load_scenario("v1.0.json"), "v1.0", "20990102T000000Z")          # 옛 v1.0 기록
+        zero = load_scenario("nk225_r2.json")
+        zero["scenario_id"], zero["borrow_rate"], zero["cash_rate"] = "nk225_r0", 0, 0   # 이름과 상관없이 금리 0%
+        self.add_result(zero, "nk225_r0", "20990103T000000Z")
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        html, data = self.embedded()
+        self.assertEqual([r["folder"] for r in data["runs"]], ["backtest_test_20990101T000000Z"])
+        self.assertTrue(all(r["borrow_rate"] > 0 for r in data["runs"]))
+        self.assertEqual([b["code"] for b in data["battlefields"]], ["NIKKEI225"])   # v1.0 만 있던 미국 전장 탭도 없다
+        self.assertNotIn("무이자", html)
+        self.assertNotIn("v1.0 기록", html)
+        self.assertIn("제외: backtest_v1.0_20990102T000000Z", self.stdout)
+        self.assertIn("제외: backtest_nk225_r0_20990103T000000Z", self.stdout)
+        if NODE:
+            self.assertEqual(run_dom_check(self.tmp / "docs" / "index.html")["errors"], [])
+
+    def test_only_zero_rate_results_fails(self):
+        shutil.rmtree(self.result_dir)
+        self.add_result(load_scenario("v1.0.json"), "v1.0", "20990102T000000Z")
+        code, err = self.build()
+        self.assertEqual(code, 1)
+        self.assertIn("공식 결과", err)
+
+    def test_build_data_rejects_zero_rate(self):
+        runs = build_dashboard.load_runs(self.tmp / "results")
+        runs[0]["borrow_rate"] = runs[0]["cash_rate"] = 0.0
+        with self.assertRaises(build_dashboard.BuildError):
+            build_dashboard.build_data(runs, [])
+
+    # ------------------------------------------------ 구역 순서·전장 소감
+
+    def test_section_order(self):
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        html, _ = self.embedded()
+        idx = [html.index(f'id="{i}"') for i in ("predSection", "preds", "chartSection", "nwBox", "ddBox",
+                                                 "rankSection", "rankTable")]
+        self.assertEqual(idx, sorted(idx), "예측 vs 실제 → 순자산·낙폭 차트 → 최종 순위표 순서여야 한다")
+
+    def test_reflection_key_format(self):
+        k = build_dashboard.reflection_key
+        self.assertEqual(k("SP500TR", 0.01, 0.01), "SP500TR:1%")
+        self.assertEqual(k("NIKKEI225", 0.05, 0.05), "NIKKEI225:5%")
+        self.assertEqual(k("SP500TR", 0.10, 0.10), "SP500TR:10%")
+        self.assertEqual(k("SP500TR", 0.05, 0.01), "SP500TR:5%/1%")
+
+    def test_reflections_missing_is_empty(self):
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        _, data = self.embedded()
+        self.assertEqual(data["reflections"], {})
+        self.assertEqual(data["runs"][0]["reflection_key"], "NIKKEI225:5%")
+
+    def test_reflections_default_embedded(self):
+        text = "기본 소감 <b>\n주소 https://example.com/x 도 안전하게"
+        self.write_reflections({"NIKKEI225:5%": text, "SP500TR:0%": "맞는 결과 없음"})
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        self.assertIn("SP500TR:0%", err)                    # 맞는 전장·금리환경이 없는 키는 경고만
+        html, data = self.embedded()
+        self.assertEqual(data["reflections"], {"NIKKEI225:5%": text})
+        self.assertNotRegex(html, r"(?i)https?://")          # 소감 속 주소도 파일에 주소 문자열로 남지 않는다
+        if NODE:
+            self.assertEqual(run_dom_check(self.tmp / "docs" / "index.html")["errors"], [])
+
+    def test_reflections_invalid_fails(self):
+        for bad, why in [("{not json", "JSON"), ('["a"]', "객체"), ('{"NIKKEI225:5%": 3}', "문자열"),
+                         ('{"NIKKEI225:5%": "라운드 소감"}', "금지 표현")]:
+            with self.subTest(why=why):
+                self.write_reflections(bad)
+                code, err = self.build()
+                self.assertEqual(code, 1)
+                self.assertIn("reflections.json", err)
+                self.assertIn(why, err)
 
 
 class PublishedDashboardTest(unittest.TestCase):
@@ -251,7 +355,23 @@ class PublishedDashboardTest(unittest.TestCase):
         self.assertNotRegex(self.html, r"<script[^>]*\bsrc\s*=")
         for w in ("라운드", "Round"):
             self.assertNotIn(w, self.html)
+        self.assertNotRegex(self.html, r"(?i)https?://")
+        # '무이자'는 화면 틀에 없어야 한다(봉인된 사전 예측 원문 속 낱말은 원문 그대로 둔다)
+        self.assertNotIn("무이자", self.html.replace(data_block(self.html), ""))
         json.loads(data_block(self.html))
+
+    def test_only_rate_environments_1_5_10(self):
+        # 금리 0%·v1.0 결과는 없고, 1전장 미국·2전장 니케이225는 각각 1%·5%·10% 세 금리환경이 모두 있다
+        data = json.loads(data_block(self.html))
+        for r in data["runs"]:
+            self.assertGreater(r["borrow_rate"], 0, r["folder"])
+            self.assertNotEqual(r["rules"], "v1.0", r["folder"])
+            self.assertNotIn("v1.0", r["folder"])
+            self.assertNotIn("무이자", r["rate_label"])
+        for asset in ("SP500TR", "NIKKEI225"):
+            rates = sorted(r["borrow_rate"] for r in data["runs"] if r["asset"] == asset)
+            self.assertEqual(rates, [0.01, 0.05, 0.10], asset)
+        self.assertIsInstance(data["reflections"], dict)
 
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")
     def test_script_runs_every_battlefield_and_rate(self):
@@ -259,6 +379,8 @@ class PublishedDashboardTest(unittest.TestCase):
         self.assertEqual(res["errors"], [])
         data = json.loads(data_block(self.html))
         self.assertEqual(len(res["runs"]), len(data["runs"]))
+        self.assertTrue(all(r["reflect"] for r in res["runs"]))
+        self.assertEqual(run_dom_check(self.PATH, mode="nostorage")["errors"], [])
 
 
 if __name__ == "__main__":
