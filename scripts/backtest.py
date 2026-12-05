@@ -38,6 +38,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from unicodedata import east_asian_width
 
 ENGINE_VERSION = "1.2"
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,9 +57,11 @@ SUMMARY_COLUMNS = [
 ]
 
 ASSUMPTIONS = [
-    "정크 스프레드 신호는 리밸런싱일보다 앞선 날짜의 최신 관측값이며, 리밸런싱일 장 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
-    "주식순환맨·주식추세맨(하락률 신호)은 리밸런싱일 종가로 하락률을 계산하고 같은 종가에 거래한다고 가정한다(실제로는 그대로 체결할 수 없음).",
-    "역사적 고점은 시작 월(1997-01) 말 값부터 추적한다.",
+    "JS 계열(채권순환맨·채권추세맨)은 미국 정크 스프레드의 리밸런싱일보다 앞선 날짜 중 최신 관측값을 쓴다. "
+    "리밸런싱일 장 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
+    "MDD 계열(주식순환맨·주식추세맨)은 각 전장 자체 지수의 시작 월(1997-01) 말부터 "
+    "해당 월까지 추적한 월말 역사적 고점 대비 하락률을 쓴다. "
+    "리밸런싱일 종가로 신호를 계산하고 같은 종가에 체결한다고 가정한다(실제로는 그대로 체결할 수 없음).",
     "새 비중은 리밸런싱 다음 달 수익률부터 적용한다.",
     "IRR은 매월 같은 간격의 현금흐름(매월 말 노동소득 투입, 마지막 달 말 최종 순자산 회수)으로 계산해 연환산한다.",
     "최대낙폭은 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 / 전월 최종 순자산 − 1)의 누적 지수로 계산한다.",
@@ -579,12 +582,26 @@ def reproduce(root, result_dir):
 
 
 def print_summary(summary):
-    print("순위  참가자  상태      최종 순자산      누적 소득   연환산 IRR   최대낙폭   최대 차입금")
+    def display_width(value):
+        return sum(2 if east_asian_width(char) in ("F", "W") else 1 for char in value)
+
+    participant_width = max(8, max((display_width(s["participant"]) for s in summary), default=0))
+    widths = (4, participant_width, 15, 12, 10, 10, 8, 11)
+    alignments = (">", "<", "<", ">", ">", ">", ">", ">")
+
+    def print_row(values):
+        fields = []
+        for value, width, align in zip(values, widths, alignments):
+            padding = max(0, width - display_width(value))
+            fields.append(f"{value:{align}{len(value) + padding}}")
+        print("  ".join(fields))
+
+    print_row(("순위", "참가자", "상태", "최종 순자산", "누적 소득", "연환산 IRR", "최대낙폭", "최대 차입금"))
     for s in summary:
         irr = "" if s["irr_annual"] is None else f"{s['irr_annual'] * 100:.2f}%"
         status = "생존" if s["status"] == "alive" else f"파산 {s['bankrupt_date']}"
-        print(f"{s['rank']:>3}  {s['participant']:<5}  {status:<14} {s['final_net_worth']:>12,.0f}"
-              f"  {s['cum_income']:>10,.0f}  {irr:>10}  {s['mdd'] * 100:>7.2f}%  {s['max_debt']:>11,.0f}")
+        print_row((str(s["rank"]), s["participant"], status, f"{s['final_net_worth']:,.0f}",
+                   f"{s['cum_income']:,.0f}", irr, f"{s['mdd'] * 100:.2f}%", f"{s['max_debt']:,.0f}"))
 
 
 def main(argv=None):
