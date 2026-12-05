@@ -140,7 +140,7 @@ data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오�
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의(조건·참가자). v1.0.json(역사적 7명 보존), v1.2.json·v1.4.json(9명 기준선, JS/MDD 표기),
-                   us_r1.json(1%)·us_r2.json(5%)·us_r3.json(10%). 엔진(scripts/backtest.py)과 분리
+                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
 results/           실행 결과. 실행마다 새 폴더/파일로 추가하고 덮어쓰지 않는다.
   backtest_<시나리오>_<RUN_ID>/   백테스트 결과: run.json(입력·엔진·시나리오·결과 SHA-256, 파산자, 가정),
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
@@ -235,9 +235,10 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
    - 절제/인내/유연의 `B/S` 표기를 `JS/MDD`(절제JS·절제MDD·인내JS·인내MDD·유연JS·유연MDD)로 활성 시나리오(`v1.2`, `v1.4`, `us_r1~r3`)와 테스트·문서에 일괄 통일했다. 기존 `results/` 공식 기록 4건과 역사적 `scenarios/v1.0.json`·옛 보고서는 수정하지 않으며, 4건 모두 `--reproduce` 일치를 확인했다.
    - 신호 규칙을 명시했다: JS 계열은 미국 정크 스프레드(전 전장 공통), MDD 계열은 각 전장 자체 지수(1997-01 출발 기준).
    - 확정 8개 전장 순서: 미국 → 니케이225 → 항셍 → 코스닥 → 금 → 석유 → 나스닥100 → 아마존.
-13. **「무력감의 시대(니케이225)」 데이터 준비 완료 — 사전 예측 커밋 전 시뮬레이션 대기**(2026-12-05, `reports/2026-12-05_v1.4_patch_and_nikkei225_data_prep.md`).
-   - 확정 준비 실행 ID: **`20261205T024704Z`** (`data/manifests/nikkei225/20261205T024704Z.json`, 1997-01~2026-10 358개월, 7,309거래일).
-   - 공개 Nikkei 225 TR은 1997-01 전 구간 확보 불가(공식 일별 2023-01~, 월별 2016-01~)로 확인되어 공식 **가격 지수(Price Index, 배당 미포함)**로 폴백했다(주 출처 FRED `NIKKEI225`, 교차검증 Yahoo `^N225`, 358개 월말 100% 일치). 1989년 고점은 제외하고 1997-01 말 출발 기준 MDD를 검증했으며, R1~R3 시뮬레이션은 사전 예측 커밋 전까지 실행하지 않는다.
+13. **「무력감의 시대(니케이225)」 데이터 확정·사전 예측 봉인 및 다중 전장 엔진 v1.3 준비 완료**(2026-12-05, `reports/2026-12-05_v1.4_patch_and_nikkei225_data_prep.md`, `reports/2026-12-05_nikkei225_pre_simulation_predictions.md`).
+   - PM 확정: 공식 니케이225 **가격 지수(Price Index, JPY, 배당 미포함)** 채택 및 실행 ID **`20261205T024704Z`** 고정(`data/manifests/nikkei225/20261205T024704Z.json`, 1997-01~2026-10 358개월, 7,309거래일, FRED `NIKKEI225` 주 출처 + Yahoo `^N225` 358개월 월말 100% 일치, 1989년 고점 제외).
+   - PM·Planner(네온)의 R1~R3 사전 예측을 실행 전 선행 봉인 커밋(`b477176`)했다.
+   - 백테스트 엔진 v1.3(`scripts/backtest.py`)에 다중 전장 `ASSETS` 로더(`SP500TR`·`NIKKEI225`, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일)와 니케이225 시나리오 3종(`scenarios/nk225_r1.json`, `nk225_r2.json`, `nk225_r3.json`) 및 단위 시험을 추가했다. **공식 R1~R3 시뮬레이션은 PM 지시에 따라 아직 실행하지 않고 대기 중이다.**
 
 ## 5. 작업 원칙
 
@@ -264,11 +265,11 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 - **니케이225 데이터 점검·재현** → `python3 scripts/prepare_nikkei225_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261205T024704Z`)
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/<시나리오>.json` → `results/backtest_<시나리오>_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
-  - v1.2 엔진은 차입·저축 연이율(0 이상의 유한한 수)을 지원하며, 거래비용·세금·초기 자산 0, 자산 SP500TR만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
+  - v1.3 엔진은 차입·저축 연이율(0 이상의 유한한 수)과 다중 전장(`SP500TR`·`NIKKEI225`)을 지원하며, 핵심 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터 포함 134건, 약 2분)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터 포함 142건, 약 2분)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

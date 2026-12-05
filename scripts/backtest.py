@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.2.
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.3.
 
 시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
 참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
@@ -24,7 +24,8 @@
 
 v1.2 변경(v1.0 대비): 시나리오의 borrow_rate(차입 연이율)·cash_rate(저축 연이율)를 0 이상의 유한한 숫자로 받아
 위 ①-b 이자 정산을 한다. 두 값이 0이면 v1.0과 비트 단위로 같은 결과를 낸다(v1.0 결과의 --reproduce 일치).
-초기 자산·거래비용·세금은 여전히 0만, 자산은 SP500TR만 받는다.
+v1.3은 SP500TR과 NIKKEI225 전장을 지원한다. v1.0의 핵심 시뮬레이션 수식과
+v1.2에서 추가한 이자 정산 수식은 동일하다. 초기 자산·거래비용·세금은 0만 받는다.
 """
 
 import argparse
@@ -40,9 +41,22 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unicodedata import east_asian_width
 
-ENGINE_VERSION = "1.2"
+ENGINE_VERSION = "1.3"
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
+
+ASSETS = {
+    "SP500TR": {
+        "manifest_rel": "data/manifests/{run_id}.json",
+        "monthly_rel": "data/processed/versions/{run_id}/monthly.csv",
+        "price_col": "sp500tr",
+    },
+    "NIKKEI225": {
+        "manifest_rel": "data/manifests/nikkei225/{run_id}.json",
+        "monthly_rel": "data/processed/nikkei225/versions/{run_id}/monthly.csv",
+        "price_col": "nikkei225",
+    },
+}
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
 SIGNALS = ("fixed", "junk_spread", "drawdown")
@@ -128,22 +142,21 @@ def validate_scenario(sc):
                 "transaction_cost", "tax", "participants"):
         if key not in sc:
             raise InputError(f"시나리오: '{key}' 항목 없음")
-    for key in ("scenario_id", "participant_rules_version", "data_run_id", "asset"):
+    for key in ("scenario_id", "participant_rules_version", "data_run_id"):
         if not isinstance(sc[key], str):
             raise InputError(f"시나리오: {key} 는 문자열이어야 함")
     if not re.fullmatch(r"[0-9A-Za-z._-]+", sc["scenario_id"]):
         raise InputError("시나리오: scenario_id 형식 오류")
     if not RUN_ID_RE.match(sc["data_run_id"]):
         raise InputError("시나리오: data_run_id 형식 오류")
-    # v1.2 엔진이 지원하는 조건만 받는다(아직 필요 없는 기능은 만들지 않음).
-    if sc["asset"] != "SP500TR":
-        raise InputError("시나리오: v1.2 엔진은 asset=SP500TR 만 지원")
+    if not isinstance(sc["asset"], str) or sc["asset"] not in ASSETS:
+        raise InputError(f"시나리오: 지원하지 않는 asset (지원 자산: {', '.join(ASSETS)})")
     for key in ("borrow_rate", "cash_rate"):
         if _finite_number(sc[key], key) < 0:
             raise InputError(f"시나리오: {key} 는 0 이상이어야 함")
     for key in ("initial_assets", "transaction_cost", "tax"):
         if _finite_number(sc[key], key) != 0:
-            raise InputError(f"시나리오: v1.2 엔진은 {key}=0 만 지원")
+            raise InputError(f"시나리오: v{ENGINE_VERSION} 엔진은 {key}=0 만 지원")
     if _finite_number(sc["monthly_income"], "monthly_income") <= 0:
         raise InputError("시나리오: monthly_income 은 0보다 커야 함")
     # start_month 는 필수(null 불가), end_month 는 없거나 null 이면 자료 끝까지. 둘 다 문자열 YYYY-MM.
@@ -199,21 +212,30 @@ def load_scenario(path):
 
 # ---------------------------------------------------------------- 데이터
 
-def load_monthly(root, run_id):
-    """확정 실행의 monthly.csv 를 읽는다. 매니페스트의 SHA-256 과 다르면 멈춘다.
+def load_monthly(root, run_id, asset="SP500TR"):
+    """자산별 확정 실행의 monthly.csv 를 읽고 매니페스트의 SHA-256 과 대조한다.
 
     반환: (행 목록[{date, price, spread}], monthly.csv 의 SHA-256, 상대 경로)
     """
+    if not isinstance(asset, str) or asset not in ASSETS:
+        raise InputError(f"지원하지 않는 asset (지원 자산: {', '.join(ASSETS)})")
+    config = ASSETS[asset]
     root = Path(root)
-    man_path = root / "data" / "manifests" / f"{run_id}.json"
-    rel = f"data/processed/versions/{run_id}/monthly.csv"
+    man_path = root / config["manifest_rel"].format(run_id=run_id)
+    rel = config["monthly_rel"].format(run_id=run_id)
     if not man_path.is_file():
         raise InputError(f"확정 매니페스트 없음: {man_path.relative_to(root)}")
     try:
         man = json.loads(man_path.read_text(encoding="utf-8"))
-        expected = man["outputs"][rel]["sha256"]
+        expected = man["outputs"][rel]
     except (OSError, ValueError, KeyError, TypeError):
         raise InputError(f"매니페스트에서 {rel} 의 SHA-256 을 찾을 수 없음")
+    if "run_id" in man and man["run_id"] != run_id:
+        raise InputError(f"매니페스트의 run_id 가 요청과 다름: {man_path.relative_to(root)}")
+    if isinstance(expected, dict):
+        expected = expected.get("sha256")
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise InputError(f"매니페스트에서 {rel} 의 SHA-256 형식 오류")
     path = root / rel
     if not path.is_file():
         raise InputError(f"입력 파일 없음: {rel}")
@@ -223,12 +245,13 @@ def load_monthly(root, run_id):
         raise InputError(f"입력 파일 SHA-256 이 매니페스트와 다름: {rel}")
     rows = []
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8")))
-    if reader.fieldnames != ["date", "sp500tr", "junk_spread"]:
+    price_col = config["price_col"]
+    if reader.fieldnames != ["date", price_col, "junk_spread"]:
         raise InputError("monthly.csv 열 이름이 기대와 다름")
     for i, r in enumerate(reader, start=2):
         try:
             d = datetime.strptime(r["date"], "%Y-%m-%d").date()
-            price = float(r["sp500tr"])
+            price = float(r[price_col])
             spread = float(r["junk_spread"])
         except (ValueError, TypeError):
             raise InputError(f"monthly.csv {i}행: 날짜 또는 숫자 형식 오류(빈 값 포함)")
@@ -502,7 +525,7 @@ def summary_csv(summary):
 
 def compute(root, scenario):
     """시나리오를 실행해 출력 파일 바이트와 입력 정보를 돌려준다(아무것도 쓰지 않음)."""
-    rows, data_sha, data_rel = load_monthly(root, scenario["data_run_id"])
+    rows, data_sha, data_rel = load_monthly(root, scenario["data_run_id"], asset=scenario["asset"])
     months = select_period(rows, scenario["start_month"], scenario.get("end_month"))
     records, summary = run(scenario, months)
     outputs = {"monthly_records.csv": records_csv(records), "summary.csv": summary_csv(summary)}
@@ -531,6 +554,7 @@ def write_result(root, scenario_bytes, scenario, run_id):
         "participant_rules_version": scenario["participant_rules_version"],
         "scenario_sha256": sha256_bytes(scenario_bytes),
         "data_run_id": scenario["data_run_id"],
+        "asset": scenario["asset"],
         "input": info,
         "outputs": {name: sha256_bytes(data) for name, data in outputs.items()},
         "bankrupt": [{"participant": s["participant"], "date": s["bankrupt_date"]}
@@ -605,7 +629,10 @@ def print_summary(summary):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="여분비율(RR) 백테스트 엔진 v1.2(차입·저축 이자 지원)")
+    ap = argparse.ArgumentParser(
+        description=f"여분비율(RR) 백테스트 엔진 v{ENGINE_VERSION}. "
+                    f"지원 전장 {', '.join(ASSETS)}. v1.0/v1.2 핵심 시뮬레이션 수식 동일."
+    )
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--scenario", help="시나리오 JSON 경로")
     g.add_argument("--reproduce", help="재현 확인할 결과 폴더")

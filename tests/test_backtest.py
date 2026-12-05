@@ -1,11 +1,12 @@
-"""백테스트 엔진 v1.2 시험(v1.0 시험 포함).
+"""백테스트 엔진 v1.3 시험(v1.0·v1.2 시험 포함).
 
 - 손계산 시험은 가상 자료 6개월(주가 100, 110, 88, 66, 99, 89.1 / 정크 스프레드 2, 6, 9, 7.5, 3, 3)로 한다.
   v1.0(7명) 기대값은 보고서 reports/2026-11-29_backtest_engine_v1.0.md 의 표와 같다.
   v1.2 이자(9명) 기대값은 reports/2026-12-04_backtest_engine_v1.2_and_us_rates.md 5장의 표와,
   이 파일의 분수(Fraction) 독립 계산(reference_run, 엔진 함수를 부르지 않음)이다.
 - 실행(CLI) 시험은 임시 폴더에 가상 데이터 버전과 매니페스트를 만들어 한다. 실제 data/ 에는 쓰지 않는다.
-- 실제 확정 데이터는 v1.0 불변식과 공식 결과 4건의 재현을 읽기 전용으로 확인할 때 쓴다.
+- 실제 미국 확정 데이터는 v1.0 불변식과 공식 결과 4건의 재현을 읽기 전용으로 확인할 때 쓴다.
+- 실제 니케이225 확정 데이터는 로딩과 기간만 확인한다.
 """
 
 import copy
@@ -28,6 +29,7 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "backtest.py"
 SCENARIO = REPO / "scenarios" / "v1.0.json"
 SCENARIO_V14 = REPO / "scenarios" / "v1.4.json"
+NIKKEI_RUN_ID = "20261205T024704Z"
 OFFICIAL_RESULTS = (
     "backtest_v1.0_20261129T081320Z",
     "backtest_us_r1_20261204T122542Z",
@@ -498,13 +500,18 @@ class TestScenarioValidation(unittest.TestCase):
                      for val in (-0.01, -1e-9, float("nan"), float("inf"), float("-inf"), True, False,
                                  "0.05", None)]
         for key, val in bad_rates + [("transaction_cost", 0.001), ("tax", 0.1), ("initial_assets", 100),
-                                     ("asset", "NASDAQ"), ("monthly_income", 0), ("start_month", "1997-13")]:
+                                     ("monthly_income", 0), ("start_month", "1997-13")]:
             with self.subTest(key=key, val=val), self.assertRaises(bt.InputError):
                 bt.validate_scenario(scenario(**{key: val}))
         sc = scenario()
         sc["participants"][1]["short"] = "성실"
         with self.assertRaises(bt.InputError):
             bt.validate_scenario(sc)
+
+    def test_unsupported_asset_lists_supported_assets(self):
+        for asset in ("NASDAQ", None, ["NIKKEI225"]):
+            with self.subTest(asset=asset), self.assertRaisesRegex(bt.InputError, r"SP500TR.*NIKKEI225"):
+                bt.validate_scenario(scenario(asset=asset))
 
     def test_zero_and_positive_rates_accepted(self):
         for key in ("borrow_rate", "cash_rate"):
@@ -573,16 +580,19 @@ class CliEnv:
         (self.dir / "scripts").mkdir()
         shutil.copy2(SCRIPT, self.dir / "scripts" / "backtest.py")
         (self.dir / "results").mkdir()
-        vdir = self.dir / "data" / "processed" / "versions" / self.RUN
-        vdir.mkdir(parents=True)
-        body = "date,sp500tr,junk_spread\n" + "".join(
-            f"{d},{p:.2f},{s:.2f}\n" for d, p, s in zip(dates, prices, spreads))
-        (vdir / "monthly.csv").write_text(body)
-        rel = f"data/processed/versions/{self.RUN}/monthly.csv"
-        man = {"run_id": self.RUN, "outputs": {rel: {"sha256": hashlib.sha256(body.encode()).hexdigest()}}}
-        (self.dir / "data" / "manifests").mkdir(parents=True)
-        (self.dir / "data" / "manifests" / f"{self.RUN}.json").write_text(json.dumps(man))
         sc = dict(base or scenario(), data_run_id=self.RUN, start_month=dates[0][:7], scenario_id="test")
+        asset_subdir = "nikkei225/" if sc["asset"] == "NIKKEI225" else ""
+        price_col = "nikkei225" if asset_subdir else "sp500tr"
+        self.monthly_rel = f"data/processed/{asset_subdir}versions/{self.RUN}/monthly.csv"
+        self.monthly = self.dir / self.monthly_rel
+        self.monthly.parent.mkdir(parents=True)
+        body = f"date,{price_col},junk_spread\n" + "".join(
+            f"{d},{p:.2f},{s:.2f}\n" for d, p, s in zip(dates, prices, spreads))
+        self.monthly.write_text(body)
+        man = {"run_id": self.RUN, "outputs": {self.monthly_rel: {"sha256": hashlib.sha256(body.encode()).hexdigest()}}}
+        self.manifest = self.dir / f"data/manifests/{asset_subdir}{self.RUN}.json"
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(json.dumps(man))
         self.scenario = self.dir / "scenario_test.json"
         self.scenario.write_text(json.dumps(sc, ensure_ascii=False))
 
@@ -638,7 +648,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(out.read_bytes(), before)
 
     def test_input_hash_mismatch_stops(self):
-        p = self.env.dir / "data" / "processed" / "versions" / CliEnv.RUN / "monthly.csv"
+        p = self.env.monthly
         p.write_text(p.read_text().replace("110.00", "111.00"))
         r = self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261129T000001Z")
         self.assertEqual(r.returncode, 1)
@@ -1283,6 +1293,116 @@ class TestV14ScenarioFiles(unittest.TestCase):
             self.assertIn(phrase, description)
 
 
+class TestNikkeiScenarioFiles(unittest.TestCase):
+    def test_scenarios_match_v14_and_us_rates(self):
+        base = bt.load_scenario(SCENARIO_V14)
+        for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
+            name = f"nk225_r{number}"
+            with self.subTest(name=name):
+                sc = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
+                us = bt.load_scenario(REPO / "scenarios" / f"us_r{number}.json")
+                self.assertEqual(set(sc), set(us))
+                self.assertEqual(sc["scenario_id"], name)
+                self.assertEqual((sc["asset"], sc["data_run_id"]), ("NIKKEI225", NIKKEI_RUN_ID))
+                self.assertEqual((sc["start_month"], sc["end_month"]), ("1997-01", None))
+                self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
+                self.assertEqual(sc["participant_rules_version"], "v1.4")
+                self.assertEqual((sc["initial_assets"], sc["monthly_income"], sc["transaction_cost"], sc["tax"]),
+                                 (0, 200, 0, 0))
+                self.assertEqual([p["short"] for p in sc["participants"]], NINE)
+                self.assertEqual(sc["participants"], base["participants"])
+                self.assertEqual(sc["participants"], us["participants"])
+                for phrase in ("무력감의 시대(니케이225)", f"R{number}", f"({rate:.0%})", "공식 니케이225 가격 지수",
+                               "JPY, 배당 미포함", "1997-01 ~ 확정 데이터의 마지막 월", "MDD 계열은 1989년 고점을 제외",
+                               "1997-01 월말부터", "월말 고점 대비 하락률", "JS 계열", "TSE) 월말 거래일 이전",
+                               "최신 미국 정크 스프레드 관측값"):
+                    self.assertIn(phrase, sc["description"])
+
+
+@unittest.skipUnless((REPO / f"data/manifests/nikkei225/{NIKKEI_RUN_ID}.json").is_file()
+                     and (REPO / f"data/processed/nikkei225/versions/{NIKKEI_RUN_ID}/monthly.csv").is_file(),
+                     "니케이225 확정 데이터가 이 컴퓨터에 없음")
+class TestFixedNikkeiData(unittest.TestCase):
+    def test_load_and_select_official_input(self):
+        rows, _, _ = bt.load_monthly(REPO, NIKKEI_RUN_ID, asset="NIKKEI225")
+        selected = bt.select_period(rows, "1997-01")
+        self.assertEqual((len(selected), selected[0]["date"], selected[-1]["date"]),
+                         (358, "1997-01-31", "2026-10-30"))
+
+
+class TestNikkeiCli(unittest.TestCase):
+    """니케이225 로더와 CLI를 임시 폴더의 합성 데이터로 검증한다."""
+
+    def setUp(self):
+        self.env = CliEnv(base=v14(0.05, 0.05, asset="NIKKEI225"))
+        self.addCleanup(self.env.close)
+
+    def assert_cli_rejected(self, message):
+        r = self.env.run("--scenario", str(self.env.scenario), "--run-id", "20261205T000001Z")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(message, r.stderr)
+        self.assertEqual(list((self.env.dir / "results").iterdir()), [])
+
+    def test_run_and_reproduce_with_both_manifest_hash_formats(self):
+        man = json.loads(self.env.manifest.read_text())
+        sha = man["outputs"][self.env.monthly_rel]["sha256"]
+        for number, entry in enumerate(({"sha256": sha}, sha), start=1):
+            with self.subTest(hash_type=type(entry).__name__):
+                manifest = {"outputs": {self.env.monthly_rel: entry}}
+                if isinstance(entry, dict):
+                    manifest["run_id"] = self.env.RUN
+                self.env.manifest.write_text(json.dumps(manifest))
+                run_id = f"20261205T00000{number}Z"
+                r = self.env.run("--scenario", str(self.env.scenario), "--run-id", run_id)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                directory = self.env.dir / "results" / f"backtest_test_{run_id}"
+                info = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+                self.assertEqual(info["asset"], "NIKKEI225")
+                self.assertEqual(info["input"]["data_file"], self.env.monthly_rel)
+                self.assertEqual(info["input"]["data_sha256"], sha)
+                self.assertEqual(info["input"]["months"], len(DATES))
+                r = self.env.run("--reproduce", str(directory))
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn("재현 성공", r.stdout)
+
+    def test_manifest_rejects_invalid_hashes_and_valid_but_mismatched_hash(self):
+        man = json.loads(self.env.manifest.read_text())
+        invalid = ("a" * 63, "a" * 65, "g" * 64, "A" * 64, "a" * 64 + "\n",
+                   {"sha256": 1}, {"sha256": "a" * 63}, {}, None)
+        for entry in invalid:
+            with self.subTest(entry=entry):
+                man["outputs"][self.env.monthly_rel] = entry
+                self.env.manifest.write_text(json.dumps(man))
+                self.assert_cli_rejected("SHA-256 형식 오류")
+        man["outputs"][self.env.monthly_rel] = "0" * 64
+        self.env.manifest.write_text(json.dumps(man))
+        self.assert_cli_rejected("SHA-256 이 매니페스트와 다름")
+
+    def test_manifest_rejects_wrong_run_id(self):
+        man = json.loads(self.env.manifest.read_text())
+        for run_id in ("20000102T000000Z", None):
+            with self.subTest(run_id=run_id):
+                man["run_id"] = run_id
+                self.env.manifest.write_text(json.dumps(man))
+                self.assert_cli_rejected("run_id 가 요청과 다름")
+
+    def test_rejects_sp500tr_header_for_nikkei(self):
+        raw = self.env.monthly.read_bytes().replace(b"nikkei225", b"sp500tr", 1)
+        self.env.monthly.write_bytes(raw)
+        man = json.loads(self.env.manifest.read_text())
+        man["outputs"][self.env.monthly_rel] = hashlib.sha256(raw).hexdigest()
+        self.env.manifest.write_text(json.dumps(man))
+        self.assert_cli_rejected("monthly.csv 열 이름이 기대와 다름")
+
+    def test_rejects_unregistered_asset(self):
+        with self.assertRaisesRegex(bt.InputError, r"SP500TR.*NIKKEI225"):
+            bt.load_monthly(self.env.dir, self.env.RUN, asset="NASDAQ")
+        sc = json.loads(self.env.scenario.read_text())
+        sc["asset"] = "NASDAQ"
+        self.env.scenario.write_text(json.dumps(sc))
+        self.assert_cli_rejected("지원 자산: SP500TR, NIKKEI225")
+
+
 class TestCliV14(unittest.TestCase):
     """가상 자료 + 참가자 규칙 v1.4의 금리 5% 시나리오."""
 
@@ -1317,7 +1437,8 @@ class TestCliV14(unittest.TestCase):
             self.assertEqual((da / name).read_bytes(), (db / name).read_bytes(), name)
         ra, rb = (json.loads((d / "run.json").read_text(encoding="utf-8")) for d in dirs)
         self.assertEqual(ra["outputs"], rb["outputs"])
-        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.2", "v1.4"))
+        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.3", "v1.4"))
+        self.assertEqual(ra["asset"], "SP500TR")
         self.assertEqual(ra["assumptions"], bt.ASSUMPTIONS)
         js = next(a for a in ra["assumptions"] if a.startswith("JS 계열"))
         for phrase in ("미국 정크 스프레드", "앞선 날짜 중 최신 관측값", "장 마감 전에 공개"):
