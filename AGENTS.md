@@ -235,10 +235,11 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
    - 절제/인내/유연의 `B/S` 표기를 `JS/MDD`(절제JS·절제MDD·인내JS·인내MDD·유연JS·유연MDD)로 활성 시나리오(`v1.2`, `v1.4`, `us_r1~r3`)와 테스트·문서에 일괄 통일했다. 기존 `results/` 공식 기록 4건과 역사적 `scenarios/v1.0.json`·옛 보고서는 수정하지 않으며, 4건 모두 `--reproduce` 일치를 확인했다.
    - 신호 규칙을 명시했다: JS 계열은 미국 정크 스프레드(전 전장 공통), MDD 계열은 각 전장 자체 지수(1997-01 출발 기준).
    - 확정 8개 전장 순서: 미국 → 니케이225 → 항셍 → 코스닥 → 금 → 석유 → 나스닥100 → 아마존.
-13. **「무력감의 시대(니케이225)」 데이터 확정·사전 예측 봉인 및 다중 전장 엔진 v1.3 준비 완료**(2026-12-05, `reports/2026-12-05_v1.4_patch_and_nikkei225_data_prep.md`, `reports/2026-12-05_nikkei225_pre_simulation_predictions.md`).
+13. **2전장 「무력감의 시대(니케이225)」 데이터 확정·사전 예측 봉인·다중 전장 엔진 v1.3 및 공식 시뮬레이션 완료**(2026-12-05, `reports/2026-12-05_v1.4_patch_and_nikkei225_data_prep.md`, `reports/2026-12-05_nikkei225_pre_simulation_predictions.md`, `reports/2026-12-05_nikkei225_official_run.md`).
    - PM 확정: 공식 니케이225 **가격 지수(Price Index, JPY, 배당 미포함)** 채택 및 실행 ID **`20261205T024704Z`** 고정(`data/manifests/nikkei225/20261205T024704Z.json`, 1997-01~2026-10 358개월, 7,309거래일, FRED `NIKKEI225` 주 출처 + Yahoo `^N225` 358개월 월말 100% 일치, 1989년 고점 제외).
-   - PM·Planner(네온)의 R1~R3 사전 예측을 실행 전 선행 봉인 커밋(`b477176`)했다.
-   - 백테스트 엔진 v1.3(`scripts/backtest.py`)에 다중 전장 `ASSETS` 로더(`SP500TR`·`NIKKEI225`, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일)와 니케이225 시나리오 3종(`scenarios/nk225_r1.json`, `nk225_r2.json`, `nk225_r3.json`) 및 단위 시험을 추가했다. **공식 R1~R3 시뮬레이션은 PM 지시에 따라 아직 실행하지 않고 대기 중이다.**
+   - PM·Planner(네온)의 1%·5%·10% 금리환경 사전 예측을 실행 전 선행 봉인 커밋(`b477176`)했다.
+   - 백테스트 엔진 v1.3(`scripts/backtest.py`)에 다중 전장 `ASSETS` 로더(`SP500TR`·`NIKKEI225`, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일)와 니케이225 시나리오 3종(`scenarios/nk225_r1.json`, `nk225_r2.json`, `nk225_r3.json`) 및 단위 시험(총 142건)을 구축했다.
+   - 공식 시뮬레이션 3건 실행(`results/backtest_nk225_r1_20261205T081734Z/`, `nk225_r2_20261205T081735Z/`, `nk225_r3_20261205T081735Z/`), 3건 모두 `--reproduce` 재현 일치 및 Codex 65자리 정밀도 독립 정량 검산(9,666행 일치, 9명 전원 생존)을 완료했다.
 
 ## 5. 작업 원칙
 
