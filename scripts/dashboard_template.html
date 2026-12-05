@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redundancy Ratio: 아홉 용사</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #e3e6ea;
+    --accent: #2f6feb; --accent-ink: #ffffff; --chip: #eef1f5; --bad: #c9372c; --good: #1f8a4c;
+    --grid: rgba(0,0,0,0.07);
+  }
+  [data-theme="dark"] {
+    --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #2a3038;
+    --accent: #5b8def; --accent-ink: #0f1216; --chip: #222830; --bad: #ef6b62; --good: #4cc483;
+    --grid: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+    line-height: 1.5; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.95rem; }
+  button { font: inherit; cursor: pointer; }
+  .ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
+    white-space: nowrap; flex: none; }
+  .ranklist { list-style: none; padding-left: 0 !important; }
+  .ranklist .no { display: inline-block; min-width: 1.6em; color: var(--muted); }
+  .filters { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+  .frow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .frow + .frow { margin-top: 10px; }
+  .flabel { width: 64px; color: var(--muted); font-size: 0.85rem; flex: none; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .tab { background: var(--chip); color: var(--ink); border: 1px solid transparent; border-radius: 999px;
+    padding: 6px 14px; white-space: nowrap; font-size: 0.92rem; }
+  .tab small { color: var(--muted); margin-left: 4px; }
+  .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .tab[aria-selected="true"] small { color: inherit; opacity: 0.85; }
+  .meta { color: var(--muted); font-size: 0.85rem; margin: 10px 2px 0; }
+  .notice { background: var(--chip); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; color: var(--muted); margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .card .desc { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+  .chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+  .seg button { background: var(--card); color: var(--muted); border: 0; padding: 6px 12px; font-size: 0.85rem; }
+  .seg button[aria-pressed="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; cursor: pointer; user-select: none; }
+  th[aria-sort="ascending"]::after { content: " ▲"; }
+  th[aria-sort="descending"]::after { content: " ▼"; }
+  tr:last-child td { border-bottom: 0; }
+  .who { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+  .swatch.dash { border-top-style: dashed; }
+  .full { color: var(--muted); font-size: 0.8rem; }
+  .badge { display: inline-block; border-radius: 6px; padding: 1px 6px; font-size: 0.75rem; margin-left: 6px; }
+  .badge.dead { background: var(--bad); color: #fff; }
+  .chartbox { position: relative; height: 340px; }
+  @media (max-width: 600px) { .chartbox { height: 280px; } h1 { font-size: 1.25rem; } .flabel { width: 100%; } }
+  .empty { display: flex; align-items: center; justify-content: center; text-align: center; height: 100%;
+    color: var(--muted); font-size: 0.9rem; padding: 0 16px; background: var(--chip); border-radius: 10px; }
+  .preds { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 700px) { .preds { grid-template-columns: 1fr 1fr; } }
+  .pbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .pbox h3 { font-size: 0.9rem; margin: 0 0 8px; color: var(--muted); }
+  .pbox ul, .pbox ol { margin: 0; padding-left: 20px; }
+  .pbox li { margin: 3px 0; }
+  .pbox .note { color: var(--muted); font-size: 0.85rem; }
+  footer { color: var(--muted); font-size: 0.8rem; margin-top: 22px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Redundancy Ratio: 아홉 용사</h1>
+      <p class="sub">미덕은 그대로 두고 환경을 바꾼다. 순위는 우열이 아니라 그 환경에서 받은 보상의 기록이다.</p>
+    </div>
+    <button class="ghost" id="themeBtn" type="button" aria-label="화면 밝기 전환">다크</button>
+  </header>
+
+  <section class="filters" aria-label="필터">
+    <div class="frow"><span class="flabel">전장</span><div class="tabs" id="fieldTabs" role="tablist"></div></div>
+    <div class="frow"><span class="flabel">금리환경</span><div class="tabs" id="rateTabs" role="tablist"></div></div>
+    <p class="meta" id="meta"></p>
+    <div id="notices"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>최종 순위표</h2>
+      <p class="desc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
+      <div class="tablewrap"><table id="rankTable"></table></div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="chead">
+          <div><h2>순자산 추이</h2><p class="desc">용사별 월말 순자산(노동소득 포함)</p></div>
+          <div class="seg" role="group" aria-label="세로축 눈금">
+            <button type="button" id="linBtn" aria-pressed="true">선형</button>
+            <button type="button" id="logBtn" aria-pressed="false">로그</button>
+          </div>
+        </div>
+        <div class="chartbox" id="nwBox"><canvas id="nwChart"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>낙폭 추이</h2>
+        <p class="desc">노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률</p>
+        <div class="chartbox" id="ddBox"><canvas id="ddChart"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>사전 예측 vs 실제 결과</h2>
+      <p class="desc">실험 전에 봉인한 예측 원문과 실제 순위를 나란히 둔다. 맞음·틀림은 자동으로 판정하지 않는다.</p>
+      <div class="preds" id="preds"></div>
+    </section>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+const VIRTUE_COLORS = {
+  "성실": "#4C78A8", "용기": "#E45756", "신중": "#54A24B",
+  "절제": "#F58518", "인내": "#1F9E9E", "유연": "#8E6CC4"
+};
+function virtueOf(s) { return Object.keys(VIRTUE_COLORS).find(v => s.startsWith(v)) || s; }
+function colorOf(s) { return VIRTUE_COLORS[virtueOf(s)] || "#888888"; }
+function dashedOf(s) { return /MDD$/.test(s); }
+
+const fmtInt = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+const pct = (v, d = 2) => v === null || v === undefined ? "—" : (v * 100).toFixed(d).replace(/^-/, "−") + "%";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const state = { field: null, rate: null, log: false, sortKey: "rank", sortDir: 1 };
+let nwChart = null, ddChart = null;
+
+/* ---------- 테마 ---------- */
+function getStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function setStored(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  document.getElementById("themeBtn").textContent = t === "dark" ? "라이트" : "다크";
+}
+const preferred = getStored("rr-theme") ||
+  (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+applyTheme(preferred);
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(t); setStored("rr-theme", t); renderCharts();
+});
+
+/* ---------- 필터 ---------- */
+function runsOf(field) { return DATA.runs.filter(r => r.asset === field); }
+function current() { return DATA.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate); }
+
+function renderTabs() {
+  const ft = document.getElementById("fieldTabs");
+  ft.innerHTML = DATA.battlefields.map(b =>
+    `<button class="tab" role="tab" aria-selected="${b.code === state.field}" data-field="${esc(b.code)}">` +
+    `${esc(b.title)}${b.era ? `<small>${esc(b.era)}</small>` : ""}</button>`).join("");
+  const rt = document.getElementById("rateTabs");
+  rt.innerHTML = runsOf(state.field).map(r =>
+    `<button class="tab" role="tab" aria-selected="${r.borrow_rate === state.rate}" data-rate="${r.borrow_rate}">` +
+    `${esc(r.rate_label)}</button>`).join("");
+  ft.querySelectorAll("[data-field]").forEach(b => b.onclick = () => {
+    state.field = b.dataset.field;
+    const rs = runsOf(state.field);
+    if (!rs.some(r => r.borrow_rate === state.rate)) state.rate = rs[0].borrow_rate;
+    renderAll();
+  });
+  rt.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => { state.rate = Number(b.dataset.rate); renderAll(); });
+}
+
+function renderMeta(run) {
+  const field = DATA.battlefields.find(b => b.code === run.asset);
+  document.getElementById("meta").textContent =
+    `${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
+    `참가자 규칙 ${run.rules} · 엔진 ${run.engine} · 실행 ${run.run_id}`;
+  const notes = [];
+  if (run.rules === "v1.0") notes.push("v1.0 기록이다. 참가자가 7명이고, 성실·용기가 매도하던 옛 규칙으로 계산했다(금리 0%에서 성실의 결과는 지금 규칙과 같다).");
+  if (run.superseded) notes.push(`같은 전장·금리환경의 이전 공식 결과 ${run.superseded}건은 가장 최근 실행으로 대신 표시한다.`);
+  if (!run.monthly) notes.push("이 결과의 월별 기록이 빌드에 포함되지 않아 추이 차트와 평균 실제 RR·CAGR이 비어 있다.");
+  document.getElementById("notices").innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
+}
+
+/* ---------- 순위표 ---------- */
+const COLS = [
+  { key: "rank", label: "순위", fmt: r => r.rank },
+  { key: "short", label: "용사", fmt: null },
+  { key: "final_nw", label: "최종 순자산", fmt: r => r.status === "alive" ? fmtInt.format(r.final_nw) : "—" },
+  { key: "cagr", label: "CAGR", fmt: r => pct(r.cagr) },
+  { key: "irr", label: "IRR", fmt: r => r.status === "alive" ? pct(r.irr) : "—" },
+  { key: "mdd", label: "MDD", fmt: r => r.mdd === null ? "—" : "−" + pct(r.mdd, 1) },
+  { key: "avg_rr", label: "평균 실제 RR", fmt: r => pct(r.avg_rr, 1) },
+];
+function sortVal(r, key) {
+  if (key === "rank") return r.rank;
+  if (key === "short") return r.short;
+  const v = r[key];
+  return v === null || v === undefined ? null : v;
+}
+function renderTable(run) {
+  const rows = run.ranking.slice();
+  const { sortKey: k, sortDir: d } = state;
+  rows.sort((a, b) => {
+    const x = sortVal(a, k), y = sortVal(b, k);
+    if (x === null && y === null) return a.rank - b.rank;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    if (typeof x === "string") return d * x.localeCompare(y, "ko");
+    return d * (x - y) || a.rank - b.rank;
+  });
+  const head = "<thead><tr>" + COLS.map(c =>
+    `<th data-key="${c.key}" aria-sort="${c.key === k ? (d > 0 ? "ascending" : "descending") : "none"}">${c.label}</th>`).join("") + "</tr></thead>";
+  const body = "<tbody>" + rows.map(r => "<tr>" + COLS.map(c => {
+    if (c.key === "short") {
+      const dead = r.status !== "alive" ? `<span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "";
+      return `<td><span class="who"><span class="swatch${dashedOf(r.short) ? " dash" : ""}" style="border-top-color:${colorOf(r.short)}"></span>` +
+        `<span><strong>${esc(r.short)}</strong>${dead}<br><span class="full">${esc(r.name)}</span></span></span></td>`;
+    }
+    return `<td>${c.fmt(r)}</td>`;
+  }).join("") + "</tr>").join("") + "</tbody>";
+  const t = document.getElementById("rankTable");
+  t.innerHTML = head + body;
+  t.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const key = th.dataset.key;
+    if (state.sortKey === key) state.sortDir = -state.sortDir;
+    else { state.sortKey = key; state.sortDir = (key === "rank" || key === "short" || key === "mdd") ? 1 : -1; }
+    renderTable(run);
+  });
+}
+
+/* ---------- 차트 ---------- */
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function showEmpty(boxId, canvasId, msg) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+}
+function ensureCanvas(boxId, canvasId) {
+  const box = document.getElementById(boxId);
+  if (!box.querySelector("canvas")) box.innerHTML = `<canvas id="${canvasId}"></canvas>`;
+  return document.getElementById(canvasId);
+}
+function datasets(run, kind) {
+  return run.ranking.slice().sort((a, b) => a.rank - b.rank).map(r => {
+    const s = run.monthly.series[r.short];
+    let vals = s ? s[kind] : [];
+    if (kind === "nw" && state.log) vals = vals.map(v => v !== null && v > 0 ? v : null);
+    if (kind === "dd") vals = vals.map(v => v === null ? null : v * 100);
+    return {
+      label: r.short + (r.status !== "alive" ? " (전사)" : ""), data: vals,
+      borderColor: colorOf(r.short), backgroundColor: colorOf(r.short),
+      borderDash: dashedOf(r.short) ? [6, 4] : [], borderWidth: 1.6, pointRadius: 0, pointHitRadius: 6,
+      tension: 0, spanGaps: false,
+    };
+  });
+}
+function baseOptions(yTitle, yType, tickFmt) {
+  const ink = css("--muted"), grid = css("--grid");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "bottom", labels: { color: ink, boxWidth: 18, boxHeight: 2, font: { size: 11 } } },
+      tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
+        callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y === null ? "—" : tickFmt(c.parsed.y)}` } },
+    },
+    scales: {
+      x: { ticks: { color: ink, maxTicksLimit: 8, autoSkip: true, maxRotation: 0 }, grid: { color: grid } },
+      y: { type: yType, title: { display: true, text: yTitle, color: ink }, ticks: { color: ink, callback: v => tickFmt(v) }, grid: { color: grid } },
+    },
+  };
+}
+function renderCharts() {
+  const run = current();
+  if (nwChart) { nwChart.destroy(); nwChart = null; }
+  if (ddChart) { ddChart.destroy(); ddChart = null; }
+  if (typeof Chart === "undefined") {
+    showEmpty("nwBox", "nwChart", "차트 라이브러리(Chart.js)를 불러오지 못했다. 인터넷 연결을 확인한 뒤 새로고침한다.");
+    showEmpty("ddBox", "ddChart", "차트 라이브러리(Chart.js)를 불러오지 못했다.");
+    return;
+  }
+  if (!run.monthly) {
+    const msg = "이 결과의 월별 기록이 빌드에 포함되지 않았다. 월별 기록이 있는 컴퓨터에서 scripts/build_dashboard.py를 다시 실행하면 채워진다.";
+    showEmpty("nwBox", "nwChart", msg); showEmpty("ddBox", "ddChart", msg);
+    return;
+  }
+  const labels = run.monthly.dates;
+  nwChart = new Chart(ensureCanvas("nwBox", "nwChart"), {
+    type: "line", data: { labels, datasets: datasets(run, "nw") },
+    options: baseOptions(state.log ? "순자산 (로그)" : "순자산", state.log ? "logarithmic" : "linear",
+      v => fmtInt.format(v)),
+  });
+  ddChart = new Chart(ensureCanvas("ddBox", "ddChart"), {
+    type: "line", data: { labels, datasets: datasets(run, "dd") },
+    options: baseOptions("고점 대비 하락률 (%)", "linear", v => Number(v).toFixed(0) + "%"),
+  });
+}
+document.getElementById("linBtn").onclick = () => { state.log = false; syncSeg(); renderCharts(); };
+document.getElementById("logBtn").onclick = () => { state.log = true; syncSeg(); renderCharts(); };
+function syncSeg() {
+  document.getElementById("linBtn").setAttribute("aria-pressed", String(!state.log));
+  document.getElementById("logBtn").setAttribute("aria-pressed", String(state.log));
+}
+
+/* ---------- 예측 vs 실제 ---------- */
+function renderPreds(run) {
+  const groups = {};
+  run.predictions.forEach(p => { (groups[p.who] = groups[p.who] || []).push(p); });
+  const whoBoxes = Object.keys(groups).map(who => {
+    const items = groups[who];
+    const main = items.filter(p => p.rate !== null), extra = items.filter(p => p.rate === null);
+    const files = [...new Set(items.map(p => p.file))];
+    return `<div class="pbox"><h3>${esc(who)} 사전 예측</h3><ul>` +
+      main.map(p => `<li>${esc(p.text)}</li>`).join("") +
+      extra.map(p => `<li class="note">${esc(p.text)}</li>`).join("") +
+      `</ul><p class="note">출처: ${files.map(esc).join(", ")}</p></div>`;
+  });
+  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
+  const actual = run.ranking.slice().sort((a, b) => a.rank - b.rank);
+  const actualBox = `<div class="pbox"><h3>실제 결과 (최종 순자산 순)</h3><ul class="ranklist">` +
+    actual.map(r => `<li><span class="no">${r.rank}.</span><strong>${esc(r.short)}</strong>` +
+      (r.status !== "alive" ? ` <span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
+      ` <span class="note">${r.status === "alive" ? fmtInt.format(r.final_nw) : ""}</span></li>`).join("") + `</ul></div>`;
+  document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox;
+}
+
+/* ---------- 전체 ---------- */
+function renderAll() {
+  const run = current();
+  renderTabs(); renderMeta(run); renderTable(run); renderCharts(); renderPreds(run);
+}
+function renderFooter() {
+  document.getElementById("footer").innerHTML = [
+    "CAGR: 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 ÷ 전월 최종 순자산 − 1)을 누적해 연환산한 시간가중 수익률. 월별 기록이 있어야 계산된다.",
+    "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
+    "MDD: 노동소득 효과를 뺀 수익률 지수의 최대 낙폭(엔진 공식 값). 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균.",
+    "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. " + esc(DATA.rename_note) + ".",
+    `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록`,
+  ].map(t => `<p>${t}</p>`).join("");
+}
+
+(function init() {
+  const first = DATA.runs.find(r => r.rules !== "v1.0") || DATA.runs[0];   // 옛 v1.0 기록이 아닌 첫 결과로 연다
+  state.field = first.asset; state.rate = first.borrow_rate;
+  renderFooter(); renderAll();
+})();
+</script>
+</body>
+</html>

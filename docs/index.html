@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redundancy Ratio: 아홉 용사</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #e3e6ea;
+    --accent: #2f6feb; --accent-ink: #ffffff; --chip: #eef1f5; --bad: #c9372c; --good: #1f8a4c;
+    --grid: rgba(0,0,0,0.07);
+  }
+  [data-theme="dark"] {
+    --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #2a3038;
+    --accent: #5b8def; --accent-ink: #0f1216; --chip: #222830; --bad: #ef6b62; --good: #4cc483;
+    --grid: rgba(255,255,255,0.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+    line-height: 1.5; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.95rem; }
+  button { font: inherit; cursor: pointer; }
+  .ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
+    white-space: nowrap; flex: none; }
+  .ranklist { list-style: none; padding-left: 0 !important; }
+  .ranklist .no { display: inline-block; min-width: 1.6em; color: var(--muted); }
+  .filters { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+  .frow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .frow + .frow { margin-top: 10px; }
+  .flabel { width: 64px; color: var(--muted); font-size: 0.85rem; flex: none; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+  .tab { background: var(--chip); color: var(--ink); border: 1px solid transparent; border-radius: 999px;
+    padding: 6px 14px; white-space: nowrap; font-size: 0.92rem; }
+  .tab small { color: var(--muted); margin-left: 4px; }
+  .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+  .tab[aria-selected="true"] small { color: inherit; opacity: 0.85; }
+  .meta { color: var(--muted); font-size: 0.85rem; margin: 10px 2px 0; }
+  .notice { background: var(--chip); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; color: var(--muted); margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .card .desc { color: var(--muted); font-size: 0.85rem; margin: 0 0 12px; }
+  .chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+  .seg button { background: var(--card); color: var(--muted); border: 0; padding: 6px 12px; font-size: 0.85rem; }
+  .seg button[aria-pressed="true"] { background: var(--chip); color: var(--ink); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; cursor: pointer; user-select: none; }
+  th[aria-sort="ascending"]::after { content: " ▲"; }
+  th[aria-sort="descending"]::after { content: " ▼"; }
+  tr:last-child td { border-bottom: 0; }
+  .who { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch { width: 18px; height: 0; border-top: 3px solid; flex: none; }
+  .swatch.dash { border-top-style: dashed; }
+  .full { color: var(--muted); font-size: 0.8rem; }
+  .badge { display: inline-block; border-radius: 6px; padding: 1px 6px; font-size: 0.75rem; margin-left: 6px; }
+  .badge.dead { background: var(--bad); color: #fff; }
+  .chartbox { position: relative; height: 340px; }
+  @media (max-width: 600px) { .chartbox { height: 280px; } h1 { font-size: 1.25rem; } .flabel { width: 100%; } }
+  .empty { display: flex; align-items: center; justify-content: center; text-align: center; height: 100%;
+    color: var(--muted); font-size: 0.9rem; padding: 0 16px; background: var(--chip); border-radius: 10px; }
+  .preds { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 700px) { .preds { grid-template-columns: 1fr 1fr; } }
+  .pbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .pbox h3 { font-size: 0.9rem; margin: 0 0 8px; color: var(--muted); }
+  .pbox ul, .pbox ol { margin: 0; padding-left: 20px; }
+  .pbox li { margin: 3px 0; }
+  .pbox .note { color: var(--muted); font-size: 0.85rem; }
+  footer { color: var(--muted); font-size: 0.8rem; margin-top: 22px; }
+  footer p { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Redundancy Ratio: 아홉 용사</h1>
+      <p class="sub">미덕은 그대로 두고 환경을 바꾼다. 순위는 우열이 아니라 그 환경에서 받은 보상의 기록이다.</p>
+    </div>
+    <button class="ghost" id="themeBtn" type="button" aria-label="화면 밝기 전환">다크</button>
+  </header>
+
+  <section class="filters" aria-label="필터">
+    <div class="frow"><span class="flabel">전장</span><div class="tabs" id="fieldTabs" role="tablist"></div></div>
+    <div class="frow"><span class="flabel">금리환경</span><div class="tabs" id="rateTabs" role="tablist"></div></div>
+    <p class="meta" id="meta"></p>
+    <div id="notices"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>최종 순위표</h2>
+      <p class="desc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
+      <div class="tablewrap"><table id="rankTable"></table></div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="chead">
+          <div><h2>순자산 추이</h2><p class="desc">용사별 월말 순자산(노동소득 포함)</p></div>
+          <div class="seg" role="group" aria-label="세로축 눈금">
+            <button type="button" id="linBtn" aria-pressed="true">선형</button>
+            <button type="button" id="logBtn" aria-pressed="false">로그</button>
+          </div>
+        </div>
+        <div class="chartbox" id="nwBox"><canvas id="nwChart"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>낙폭 추이</h2>
+        <p class="desc">노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률</p>
+        <div class="chartbox" id="ddBox"><canvas id="ddChart"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>사전 예측 vs 실제 결과</h2>
+      <p class="desc">실험 전에 봉인한 예측 원문과 실제 순위를 나란히 둔다. 맞음·틀림은 자동으로 판정하지 않는다.</p>
+      <div class="preds" id="preds"></div>
+    </section>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = {"generated_utc":"2026-12-05T08:42:47Z","battlefields":[{"code":"SP500TR","order":1,"title":"1전장 미국","era":"미국의 시대"},{"code":"NIKKEI225","order":2,"title":"2전장 니케이225","era":"무력감의 시대"}],"runs":[{"folder":"backtest_v1.0_20261129T081320Z","run_id":"20261129T081320Z","created":"2026-11-29T08:13:20Z","scenario_id":"v1.0","rules":"v1.0","engine":"1.0","asset":"SP500TR","borrow_rate":0.0,"cash_rate":0.0,"rate_label":"0% 무이자","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":827475.528495876,"cum_income":71600.0,"irr":0.13635521829550434,"mdd":0.6109013935188408,"max_debt":252094.1715022548,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":2,"raw":"인내B","name":"채권순환맨(인내B)","status":"alive","last_date":"2026-10-30","final_nw":575688.1929297289,"cum_income":71600.0,"irr":0.11801399484732289,"mdd":0.5960429452625642,"max_debt":40937.45206890846,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":3,"raw":"인내S","name":"주식순환맨(인내S)","status":"alive","last_date":"2026-10-30","final_nw":567349.4244781408,"cum_income":71600.0,"irr":0.11727010761413426,"mdd":0.558855439008349,"max_debt":40246.84750480426,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":4,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":479440.01969563495,"cum_income":71600.0,"irr":0.1086448489281151,"mdd":0.5094876777779151,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":5,"raw":"절제B","name":"채권순환맨(절제B)","status":"alive","last_date":"2026-10-30","final_nw":370624.3946807727,"cum_income":71600.0,"irr":0.09528447606360446,"mdd":0.5976142050487526,"max_debt":34529.99821182147,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":6,"raw":"절제S","name":"주식순환맨(절제S)","status":"alive","last_date":"2026-10-30","final_nw":364067.6343122348,"cum_income":71600.0,"irr":0.09434928336851534,"mdd":0.5469115015491766,"max_debt":31143.016724206012,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":7,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":271815.69504897844,"cum_income":71600.0,"irr":0.07884563372108211,"mdd":0.3870392226963133,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[],"superseded":0},{"folder":"backtest_us_r1_20261204T122542Z","run_id":"20261204T122542Z","created":"2026-12-04T12:25:42Z","scenario_id":"us_r1","rules":"v1.2","engine":"1.2","asset":"SP500TR","borrow_rate":0.01,"cash_rate":0.01,"rate_label":"1% 저금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":808664.6210228109,"cum_income":71600.0,"irr":0.13520065206502663,"mdd":0.6356454027954399,"max_debt":246498.87064270186,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":2,"raw":"유연S","name":"주식추세맨(유연S)","status":"alive","last_date":"2026-10-30","final_nw":600880.9786265142,"cum_income":71600.0,"irr":0.12019453753966713,"mdd":0.4710264566488368,"max_debt":183107.99812611728,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null},{"rank":3,"raw":"유연B","name":"채권추세맨(유연B)","status":"alive","last_date":"2026-10-30","final_nw":599803.7489727772,"cum_income":71600.0,"irr":0.12010327673617582,"mdd":0.42860611959764394,"max_debt":182777.59923701826,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":4,"raw":"인내B","name":"채권순환맨(인내B)","status":"alive","last_date":"2026-10-30","final_nw":567982.0785754877,"cum_income":71600.0,"irr":0.11732694700148483,"mdd":0.5973293699500895,"max_debt":40537.24850301494,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":5,"raw":"인내S","name":"주식순환맨(인내S)","status":"alive","last_date":"2026-10-30","final_nw":562638.5874091778,"cum_income":71600.0,"irr":0.11684476704577618,"mdd":0.5592689986424924,"max_debt":40012.789902179706,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":6,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":479440.01969563495,"cum_income":71600.0,"irr":0.1086448489281151,"mdd":0.5094876777779151,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":7,"raw":"절제B","name":"채권순환맨(절제B)","status":"alive","last_date":"2026-10-30","final_nw":379489.2712056135,"cum_income":71600.0,"irr":0.0965210175408131,"mdd":0.5970423707027641,"max_debt":34896.808642055374,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":8,"raw":"절제S","name":"주식순환맨(절제S)","status":"alive","last_date":"2026-10-30","final_nw":375501.82417268364,"cum_income":71600.0,"irr":0.09596869483518522,"mdd":0.547085209189438,"max_debt":31863.66465649166,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":9,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":287418.8969444864,"cum_income":71600.0,"irr":0.08183743418958489,"mdd":0.3845042821706297,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"SP500TR","rate":0.01,"who":"PM","text":"1위 [용기] / 최하위 [신중] — 이유: 기초지수(S&P 500 TR)가 말이 안 됨","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"PM","text":"추세맨(유연B·S) 관전 포인트: 항상 하위권을 면치 못할 것으로 예상. 추세맨은 자주 이기지만 크게 질 것이라 생각함.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":0.01,"who":"Planner (Neon)","text":"사실상 무이자에 가까워 v1.0 구도 유지. 용기 최상위권, 강세장 추세를 타는 유연S(주식추세맨) 상위권 도약.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"Planner (Neon)","text":"추세맨(유연B·S) 관전 포인트: 매도 허용 덕분에 레버리지 몰빵보다는 방어력이 낫겠지만, 잦은 매매(휩소)에 걸리면 고금리 현금 보유를 이기기 어려움.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"}],"superseded":0},{"folder":"backtest_us_r2_20261204T122542Z","run_id":"20261204T122542Z","created":"2026-12-04T12:25:42Z","scenario_id":"us_r2","rules":"v1.2","engine":"1.2","asset":"SP500TR","borrow_rate":0.05,"cash_rate":0.05,"rate_label":"5% 중금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":636184.9841282605,"cum_income":71600.0,"irr":0.12309421406586218,"mdd":0.6445798771615706,"max_debt":195506.0756138973,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":2,"raw":"유연B","name":"채권추세맨(유연B)","status":"alive","last_date":"2026-10-30","final_nw":544583.5749528576,"cum_income":71600.0,"irr":0.11517917166072755,"mdd":0.4238447048120091,"max_debt":166269.9189716539,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":3,"raw":"인내S","name":"주식순환맨(인내S)","status":"alive","last_date":"2026-10-30","final_nw":542848.2838111052,"cum_income":71600.0,"irr":0.11501603770246605,"mdd":0.5609061254297621,"max_debt":39039.47242418805,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":4,"raw":"인내B","name":"채권순환맨(인내B)","status":"alive","last_date":"2026-10-30","final_nw":535506.9531583348,"cum_income":71600.0,"irr":0.11431975325397636,"mdd":0.6045980760226551,"max_debt":38895.914164226444,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":5,"raw":"유연S","name":"주식추세맨(유연S)","status":"alive","last_date":"2026-10-30","final_nw":529869.8781993992,"cum_income":71600.0,"irr":0.11377824842909035,"mdd":0.4703705892827763,"max_debt":161776.60423837625,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null},{"rank":6,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":479440.01969563495,"cum_income":71600.0,"irr":0.1086448489281151,"mdd":0.5094876777779151,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":7,"raw":"절제S","name":"주식순환맨(절제S)","status":"alive","last_date":"2026-10-30","final_nw":425147.3934805283,"cum_income":71600.0,"irr":0.1024356775605606,"mdd":0.5477815884732817,"max_debt":34926.81302696714,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":8,"raw":"절제B","name":"채권순환맨(절제B)","status":"alive","last_date":"2026-10-30","final_nw":417195.4618801291,"cum_income":71600.0,"irr":0.101455872691115,"mdd":0.594762328845696,"max_debt":36405.75681152986,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":9,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":361063.3293523122,"cum_income":71600.0,"irr":0.09391471409951291,"mdd":0.3742659182982975,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"SP500TR","rate":0.05,"who":"PM","text":"1위 [용기] / 최하위 [신중] — 이유: 기초지수가 말이 안 됨","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"PM","text":"추세맨(유연B·S) 관전 포인트: 항상 하위권을 면치 못할 것으로 예상. 추세맨은 자주 이기지만 크게 질 것이라 생각함.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":0.05,"who":"Planner (Neon)","text":"순위 변곡점 시작. 5% 차입 비용이 레버리지 복리를 갉아먹으며 용기 독주 둔화, 현금 이자를 챙기는 신중·절제 중상위권 도약.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"Planner (Neon)","text":"추세맨(유연B·S) 관전 포인트: 매도 허용 덕분에 레버리지 몰빵보다는 방어력이 낫겠지만, 잦은 매매(휩소)에 걸리면 고금리 현금 보유를 이기기 어려움.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"}],"superseded":0},{"folder":"backtest_us_r3_20261204T122543Z","run_id":"20261204T122543Z","created":"2026-12-04T12:25:43Z","scenario_id":"us_r3","rules":"v1.2","engine":"1.2","asset":"SP500TR","borrow_rate":0.1,"cash_rate":0.1,"rate_label":"10% 고금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"인내S","name":"주식순환맨(인내S)","status":"alive","last_date":"2026-10-30","final_nw":515272.20599154226,"cum_income":71600.0,"irr":0.11234725345949825,"mdd":0.5629127369539064,"max_debt":44560.58348429197,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":2,"raw":"절제S","name":"주식순환맨(절제S)","status":"alive","last_date":"2026-10-30","final_nw":497034.5603013261,"cum_income":71600.0,"irr":0.11049808678813333,"mdd":0.5486555337618444,"max_debt":39196.79263023427,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":3,"raw":"인내B","name":"채권순환맨(인내B)","status":"alive","last_date":"2026-10-30","final_nw":490280.93716498493,"cum_income":71600.0,"irr":0.10979505806282708,"mdd":0.6161470147947495,"max_debt":48480.90327529883,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":4,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":485224.79046218214,"cum_income":71600.0,"irr":0.1092619920312905,"mdd":0.36124342262435205,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null},{"rank":5,"raw":"유연B","name":"채권추세맨(유연B)","status":"alive","last_date":"2026-10-30","final_nw":482816.56074512016,"cum_income":71600.0,"irr":0.1090060236001249,"mdd":0.4178436976514901,"max_debt":147765.37189690943,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":6,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":479440.01969563495,"cum_income":71600.0,"irr":0.1086448489281151,"mdd":0.5094876777779151,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":7,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":473980.23173708405,"cum_income":71600.0,"irr":0.10805509946486502,"mdd":0.677428674561279,"max_debt":147910.06356949284,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":8,"raw":"절제B","name":"채권순환맨(절제B)","status":"alive","last_date":"2026-10-30","final_nw":469820.92761782976,"cum_income":71600.0,"irr":0.10760097326105211,"mdd":0.5919290933117576,"max_debt":38389.45362814341,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":9,"raw":"유연S","name":"주식추세맨(유연S)","status":"alive","last_date":"2026-10-30","final_nw":453208.564966738,"cum_income":71600.0,"irr":0.10574365743015468,"mdd":0.46955517494800925,"max_debt":138699.02377786918,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"SP500TR","rate":0.1,"who":"PM","text":"1위 [용기] / 최하위 [신중] — 이유: 기초지수가 말이 안 됨","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"PM","text":"추세맨(유연B·S) 관전 포인트: 항상 하위권을 면치 못할 것으로 예상. 추세맨은 자주 이기지만 크게 질 것이라 생각함.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":0.1,"who":"Planner (Neon)","text":"판이 완전히 뒤집힘. 연 10% 월복리 차입 이자에 레버리지 전략이 무너지고, 무위험 10% 복리를 쌓는 신중·절제 계열이 압도적 우위.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"},{"asset":"SP500TR","rate":null,"who":"Planner (Neon)","text":"추세맨(유연B·S) 관전 포인트: 매도 허용 덕분에 레버리지 몰빵보다는 방어력이 낫겠지만, 잦은 매매(휩소)에 걸리면 고금리 현금 보유를 이기기 어려움.","file":"reports/2026-12-04_us_rates_pre_simulation_predictions.md"}],"superseded":0},{"folder":"backtest_nk225_r1_20261205T081734Z","run_id":"20261205T081734Z","created":"2026-12-05T08:17:34Z","scenario_id":"nk225_r1","rules":"v1.4","engine":"1.3","asset":"NIKKEI225","borrow_rate":0.01,"cash_rate":0.01,"rate_label":"1% 저금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":402979.27827563445,"cum_income":71600.0,"irr":0.09965351319282867,"mdd":0.7773194806027075,"max_debt":138151.6297114346,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":2,"raw":"유연JS","name":"채권추세맨(유연JS)","status":"alive","last_date":"2026-10-30","final_nw":375988.82653068926,"cum_income":71600.0,"irr":0.0960364885537841,"mdd":0.5967872881581293,"max_debt":128829.92139059538,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":3,"raw":"인내MDD","name":"주식순환맨(인내MDD)","status":"alive","last_date":"2026-10-30","final_nw":322952.5921061244,"cum_income":71600.0,"irr":0.08803739386948206,"mdd":0.7255785396911391,"max_debt":14829.781091855504,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":4,"raw":"인내JS","name":"채권순환맨(인내JS)","status":"alive","last_date":"2026-10-30","final_nw":308237.2705440943,"cum_income":71600.0,"irr":0.0855643870157956,"mdd":0.7475096115078744,"max_debt":20641.919753673326,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":5,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":294154.3582400539,"cum_income":71600.0,"irr":0.0830745437238618,"mdd":0.6326894107049955,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":6,"raw":"절제MDD","name":"주식순환맨(절제MDD)","status":"alive","last_date":"2026-10-30","final_nw":291805.2750602438,"cum_income":71600.0,"irr":0.08264662359355124,"mdd":0.6969504366547574,"max_debt":15176.130064689205,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":7,"raw":"유연MDD","name":"주식추세맨(유연MDD)","status":"alive","last_date":"2026-10-30","final_nw":287367.467899191,"cum_income":71600.0,"irr":0.08182786696592825,"mdd":0.5933350560708596,"max_debt":98437.86655151908,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null},{"rank":8,"raw":"절제JS","name":"채권순환맨(절제JS)","status":"alive","last_date":"2026-10-30","final_nw":227429.28059250093,"cum_income":71600.0,"irr":0.0691785738899875,"mdd":0.7541409467769324,"max_debt":19348.829855924152,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":9,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":211488.24068882148,"cum_income":71600.0,"irr":0.0651850772543503,"mdd":0.47417550430011546,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"NIKKEI225","rate":0.01,"who":"PM","text":"용기 1위, 신중 9위","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"},{"asset":"NIKKEI225","rate":0.01,"who":"Planner(네온)","text":"용기·인내MDD 상위권, 신중 하위권 (용기 극심한 MDD 주시)","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"}],"superseded":0},{"folder":"backtest_nk225_r2_20261205T081735Z","run_id":"20261205T081735Z","created":"2026-12-05T08:17:35Z","scenario_id":"nk225_r2","rules":"v1.4","engine":"1.3","asset":"NIKKEI225","borrow_rate":0.05,"cash_rate":0.05,"rate_label":"5% 중금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"유연JS","name":"채권추세맨(유연JS)","status":"alive","last_date":"2026-10-30","final_nw":342944.0437274795,"cum_income":71600.0,"irr":0.0912083973024358,"mdd":0.5950759057480661,"max_debt":117969.34864236158,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":2,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":326820.82875970984,"cum_income":71600.0,"irr":0.08866723626787021,"mdd":0.8114087071578328,"max_debt":113590.23589067307,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null},{"rank":3,"raw":"인내JS","name":"채권순환맨(인내JS)","status":"alive","last_date":"2026-10-30","final_nw":296129.4186217184,"cum_income":71600.0,"irr":0.08343145941462593,"mdd":0.7505477608066585,"max_debt":20075.698256392367,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":4,"raw":"절제MDD","name":"주식순환맨(절제MDD)","status":"alive","last_date":"2026-10-30","final_nw":295661.02536105784,"cum_income":71600.0,"irr":0.08334705045183588,"mdd":0.7212775828397713,"max_debt":14014.785226274456,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":5,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":294154.3582400539,"cum_income":71600.0,"irr":0.0830745437238618,"mdd":0.6326894107049955,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":6,"raw":"인내MDD","name":"주식순환맨(인내MDD)","status":"alive","last_date":"2026-10-30","final_nw":292901.6959575879,"cum_income":71600.0,"irr":0.08284681812854311,"mdd":0.7514721892675283,"max_debt":13590.680588353876,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":7,"raw":"유연MDD","name":"주식추세맨(유연MDD)","status":"alive","last_date":"2026-10-30","final_nw":284056.4594929447,"cum_income":71600.0,"irr":0.08120796381448359,"mdd":0.5676392253198224,"max_debt":97586.5271892075,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null},{"rank":8,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":260068.9526819792,"cum_income":71600.0,"irr":0.07646643336564152,"mdd":0.453995434803942,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null},{"rank":9,"raw":"절제JS","name":"채권순환맨(절제JS)","status":"alive","last_date":"2026-10-30","final_nw":248586.56813295843,"cum_income":71600.0,"irr":0.074023809435807,"mdd":0.752822103647364,"max_debt":20129.218588366522,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"NIKKEI225","rate":0.05,"who":"PM","text":"인내 1위, 절제 9위","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"},{"asset":"NIKKEI225","rate":0.05,"who":"Planner(네온)","text":"성실·절제MDD·인내JS 상위권, 용기 하락 시작","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"}],"superseded":0},{"folder":"backtest_nk225_r3_20261205T081735Z","run_id":"20261205T081735Z","created":"2026-12-05T08:17:35Z","scenario_id":"nk225_r3","rules":"v1.4","engine":"1.3","asset":"NIKKEI225","borrow_rate":0.1,"cash_rate":0.1,"rate_label":"10% 고금리","first_month":"1997-01","last_month":"2026-10","scenario_label":null,"scenario_era":null,"ranking":[{"rank":1,"raw":"신중","name":"자산배분맨(신중)","status":"alive","last_date":"2026-10-30","final_nw":340587.60101899423,"cum_income":71600.0,"irr":0.09084514927975174,"mdd":0.42770865382234746,"max_debt":0.0,"bankrupt_date":null,"short":"신중","avg_rr":null,"cagr":null},{"rank":2,"raw":"유연JS","name":"채권추세맨(유연JS)","status":"alive","last_date":"2026-10-30","final_nw":305861.16822606686,"cum_income":71600.0,"irr":0.08515307686175477,"mdd":0.5929474888229778,"max_debt":105728.54434519564,"bankrupt_date":null,"short":"유연JS","avg_rr":null,"cagr":null},{"rank":3,"raw":"절제MDD","name":"주식순환맨(절제MDD)","status":"alive","last_date":"2026-10-30","final_nw":301484.4390801154,"cum_income":71600.0,"irr":0.08438628407953863,"mdd":0.7489882622319526,"max_debt":12723.290715581352,"bankrupt_date":null,"short":"절제MDD","avg_rr":null,"cagr":null},{"rank":4,"raw":"성실","name":"적립식투자(성실)","status":"alive","last_date":"2026-10-30","final_nw":294154.3582400539,"cum_income":71600.0,"irr":0.0830745437238618,"mdd":0.6326894107049955,"max_debt":0.0,"bankrupt_date":null,"short":"성실","avg_rr":null,"cagr":null},{"rank":5,"raw":"유연MDD","name":"주식추세맨(유연MDD)","status":"alive","last_date":"2026-10-30","final_nw":280883.10658186965,"cum_income":71600.0,"irr":0.08060638414081067,"mdd":0.5465006994760783,"max_debt":96848.23894970655,"bankrupt_date":null,"short":"유연MDD","avg_rr":null,"cagr":null},{"rank":6,"raw":"인내JS","name":"채권순환맨(인내JS)","status":"alive","last_date":"2026-10-30","final_nw":278257.36366142775,"cum_income":71600.0,"irr":0.08010297446435932,"mdd":0.7541722676426261,"max_debt":19274.05833373574,"bankrupt_date":null,"short":"인내JS","avg_rr":null,"cagr":null},{"rank":7,"raw":"절제JS","name":"채권순환맨(절제JS)","status":"alive","last_date":"2026-10-30","final_nw":277991.642993138,"cum_income":71600.0,"irr":0.08005174113819136,"mdd":0.7511852803419692,"max_debt":21152.880748471624,"bankrupt_date":null,"short":"절제JS","avg_rr":null,"cagr":null},{"rank":8,"raw":"인내MDD","name":"주식순환맨(인내MDD)","status":"alive","last_date":"2026-10-30","final_nw":259730.64842762728,"cum_income":71600.0,"irr":0.07639617555659206,"mdd":0.7807178083940098,"max_debt":12213.276283287938,"bankrupt_date":null,"short":"인내MDD","avg_rr":null,"cagr":null},{"rank":9,"raw":"용기","name":"레버리지맨(용기)","status":"alive","last_date":"2026-10-30","final_nw":253432.31089222856,"cum_income":71600.0,"irr":0.07506947382947127,"mdd":0.8475991067739415,"max_debt":89843.90332802734,"bankrupt_date":null,"short":"용기","avg_rr":null,"cagr":null}],"monthly":null,"predictions":[{"asset":"NIKKEI225","rate":0.1,"who":"PM","text":"성실 1위, 절제 9위","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"},{"asset":"NIKKEI225","rate":0.1,"who":"Planner(네온)","text":"신중·절제MDD 상위권, 용기·유연 하위권 (용기 파산 가능성 주시)","file":"reports/2026-12-05_nikkei225_pre_simulation_predictions.md"}],"superseded":0}],"has_monthly":false,"rename_note":"v1.4부터 표기 변경: 절제B→절제JS, 절제S→절제MDD, 인내B→인내JS, 인내S→인내MDD, 유연B→유연JS, 유연S→유연MDD"};
+
+const VIRTUE_COLORS = {
+  "성실": "#4C78A8", "용기": "#E45756", "신중": "#54A24B",
+  "절제": "#F58518", "인내": "#1F9E9E", "유연": "#8E6CC4"
+};
+function virtueOf(s) { return Object.keys(VIRTUE_COLORS).find(v => s.startsWith(v)) || s; }
+function colorOf(s) { return VIRTUE_COLORS[virtueOf(s)] || "#888888"; }
+function dashedOf(s) { return /MDD$/.test(s); }
+
+const fmtInt = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+const pct = (v, d = 2) => v === null || v === undefined ? "—" : (v * 100).toFixed(d).replace(/^-/, "−") + "%";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const state = { field: null, rate: null, log: false, sortKey: "rank", sortDir: 1 };
+let nwChart = null, ddChart = null;
+
+/* ---------- 테마 ---------- */
+function getStored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function setStored(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  document.getElementById("themeBtn").textContent = t === "dark" ? "라이트" : "다크";
+}
+const preferred = getStored("rr-theme") ||
+  (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+applyTheme(preferred);
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const t = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  applyTheme(t); setStored("rr-theme", t); renderCharts();
+});
+
+/* ---------- 필터 ---------- */
+function runsOf(field) { return DATA.runs.filter(r => r.asset === field); }
+function current() { return DATA.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate); }
+
+function renderTabs() {
+  const ft = document.getElementById("fieldTabs");
+  ft.innerHTML = DATA.battlefields.map(b =>
+    `<button class="tab" role="tab" aria-selected="${b.code === state.field}" data-field="${esc(b.code)}">` +
+    `${esc(b.title)}${b.era ? `<small>${esc(b.era)}</small>` : ""}</button>`).join("");
+  const rt = document.getElementById("rateTabs");
+  rt.innerHTML = runsOf(state.field).map(r =>
+    `<button class="tab" role="tab" aria-selected="${r.borrow_rate === state.rate}" data-rate="${r.borrow_rate}">` +
+    `${esc(r.rate_label)}</button>`).join("");
+  ft.querySelectorAll("[data-field]").forEach(b => b.onclick = () => {
+    state.field = b.dataset.field;
+    const rs = runsOf(state.field);
+    if (!rs.some(r => r.borrow_rate === state.rate)) state.rate = rs[0].borrow_rate;
+    renderAll();
+  });
+  rt.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => { state.rate = Number(b.dataset.rate); renderAll(); });
+}
+
+function renderMeta(run) {
+  const field = DATA.battlefields.find(b => b.code === run.asset);
+  document.getElementById("meta").textContent =
+    `${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
+    `참가자 규칙 ${run.rules} · 엔진 ${run.engine} · 실행 ${run.run_id}`;
+  const notes = [];
+  if (run.rules === "v1.0") notes.push("v1.0 기록이다. 참가자가 7명이고, 성실·용기가 매도하던 옛 규칙으로 계산했다(금리 0%에서 성실의 결과는 지금 규칙과 같다).");
+  if (run.superseded) notes.push(`같은 전장·금리환경의 이전 공식 결과 ${run.superseded}건은 가장 최근 실행으로 대신 표시한다.`);
+  if (!run.monthly) notes.push("이 결과의 월별 기록이 빌드에 포함되지 않아 추이 차트와 평균 실제 RR·CAGR이 비어 있다.");
+  document.getElementById("notices").innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
+}
+
+/* ---------- 순위표 ---------- */
+const COLS = [
+  { key: "rank", label: "순위", fmt: r => r.rank },
+  { key: "short", label: "용사", fmt: null },
+  { key: "final_nw", label: "최종 순자산", fmt: r => r.status === "alive" ? fmtInt.format(r.final_nw) : "—" },
+  { key: "cagr", label: "CAGR", fmt: r => pct(r.cagr) },
+  { key: "irr", label: "IRR", fmt: r => r.status === "alive" ? pct(r.irr) : "—" },
+  { key: "mdd", label: "MDD", fmt: r => r.mdd === null ? "—" : "−" + pct(r.mdd, 1) },
+  { key: "avg_rr", label: "평균 실제 RR", fmt: r => pct(r.avg_rr, 1) },
+];
+function sortVal(r, key) {
+  if (key === "rank") return r.rank;
+  if (key === "short") return r.short;
+  const v = r[key];
+  return v === null || v === undefined ? null : v;
+}
+function renderTable(run) {
+  const rows = run.ranking.slice();
+  const { sortKey: k, sortDir: d } = state;
+  rows.sort((a, b) => {
+    const x = sortVal(a, k), y = sortVal(b, k);
+    if (x === null && y === null) return a.rank - b.rank;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    if (typeof x === "string") return d * x.localeCompare(y, "ko");
+    return d * (x - y) || a.rank - b.rank;
+  });
+  const head = "<thead><tr>" + COLS.map(c =>
+    `<th data-key="${c.key}" aria-sort="${c.key === k ? (d > 0 ? "ascending" : "descending") : "none"}">${c.label}</th>`).join("") + "</tr></thead>";
+  const body = "<tbody>" + rows.map(r => "<tr>" + COLS.map(c => {
+    if (c.key === "short") {
+      const dead = r.status !== "alive" ? `<span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "";
+      return `<td><span class="who"><span class="swatch${dashedOf(r.short) ? " dash" : ""}" style="border-top-color:${colorOf(r.short)}"></span>` +
+        `<span><strong>${esc(r.short)}</strong>${dead}<br><span class="full">${esc(r.name)}</span></span></span></td>`;
+    }
+    return `<td>${c.fmt(r)}</td>`;
+  }).join("") + "</tr>").join("") + "</tbody>";
+  const t = document.getElementById("rankTable");
+  t.innerHTML = head + body;
+  t.querySelectorAll("th").forEach(th => th.onclick = () => {
+    const key = th.dataset.key;
+    if (state.sortKey === key) state.sortDir = -state.sortDir;
+    else { state.sortKey = key; state.sortDir = (key === "rank" || key === "short" || key === "mdd") ? 1 : -1; }
+    renderTable(run);
+  });
+}
+
+/* ---------- 차트 ---------- */
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function showEmpty(boxId, canvasId, msg) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+}
+function ensureCanvas(boxId, canvasId) {
+  const box = document.getElementById(boxId);
+  if (!box.querySelector("canvas")) box.innerHTML = `<canvas id="${canvasId}"></canvas>`;
+  return document.getElementById(canvasId);
+}
+function datasets(run, kind) {
+  return run.ranking.slice().sort((a, b) => a.rank - b.rank).map(r => {
+    const s = run.monthly.series[r.short];
+    let vals = s ? s[kind] : [];
+    if (kind === "nw" && state.log) vals = vals.map(v => v !== null && v > 0 ? v : null);
+    if (kind === "dd") vals = vals.map(v => v === null ? null : v * 100);
+    return {
+      label: r.short + (r.status !== "alive" ? " (전사)" : ""), data: vals,
+      borderColor: colorOf(r.short), backgroundColor: colorOf(r.short),
+      borderDash: dashedOf(r.short) ? [6, 4] : [], borderWidth: 1.6, pointRadius: 0, pointHitRadius: 6,
+      tension: 0, spanGaps: false,
+    };
+  });
+}
+function baseOptions(yTitle, yType, tickFmt) {
+  const ink = css("--muted"), grid = css("--grid");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "bottom", labels: { color: ink, boxWidth: 18, boxHeight: 2, font: { size: 11 } } },
+      tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
+        callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y === null ? "—" : tickFmt(c.parsed.y)}` } },
+    },
+    scales: {
+      x: { ticks: { color: ink, maxTicksLimit: 8, autoSkip: true, maxRotation: 0 }, grid: { color: grid } },
+      y: { type: yType, title: { display: true, text: yTitle, color: ink }, ticks: { color: ink, callback: v => tickFmt(v) }, grid: { color: grid } },
+    },
+  };
+}
+function renderCharts() {
+  const run = current();
+  if (nwChart) { nwChart.destroy(); nwChart = null; }
+  if (ddChart) { ddChart.destroy(); ddChart = null; }
+  if (typeof Chart === "undefined") {
+    showEmpty("nwBox", "nwChart", "차트 라이브러리(Chart.js)를 불러오지 못했다. 인터넷 연결을 확인한 뒤 새로고침한다.");
+    showEmpty("ddBox", "ddChart", "차트 라이브러리(Chart.js)를 불러오지 못했다.");
+    return;
+  }
+  if (!run.monthly) {
+    const msg = "이 결과의 월별 기록이 빌드에 포함되지 않았다. 월별 기록이 있는 컴퓨터에서 scripts/build_dashboard.py를 다시 실행하면 채워진다.";
+    showEmpty("nwBox", "nwChart", msg); showEmpty("ddBox", "ddChart", msg);
+    return;
+  }
+  const labels = run.monthly.dates;
+  nwChart = new Chart(ensureCanvas("nwBox", "nwChart"), {
+    type: "line", data: { labels, datasets: datasets(run, "nw") },
+    options: baseOptions(state.log ? "순자산 (로그)" : "순자산", state.log ? "logarithmic" : "linear",
+      v => fmtInt.format(v)),
+  });
+  ddChart = new Chart(ensureCanvas("ddBox", "ddChart"), {
+    type: "line", data: { labels, datasets: datasets(run, "dd") },
+    options: baseOptions("고점 대비 하락률 (%)", "linear", v => Number(v).toFixed(0) + "%"),
+  });
+}
+document.getElementById("linBtn").onclick = () => { state.log = false; syncSeg(); renderCharts(); };
+document.getElementById("logBtn").onclick = () => { state.log = true; syncSeg(); renderCharts(); };
+function syncSeg() {
+  document.getElementById("linBtn").setAttribute("aria-pressed", String(!state.log));
+  document.getElementById("logBtn").setAttribute("aria-pressed", String(state.log));
+}
+
+/* ---------- 예측 vs 실제 ---------- */
+function renderPreds(run) {
+  const groups = {};
+  run.predictions.forEach(p => { (groups[p.who] = groups[p.who] || []).push(p); });
+  const whoBoxes = Object.keys(groups).map(who => {
+    const items = groups[who];
+    const main = items.filter(p => p.rate !== null), extra = items.filter(p => p.rate === null);
+    const files = [...new Set(items.map(p => p.file))];
+    return `<div class="pbox"><h3>${esc(who)} 사전 예측</h3><ul>` +
+      main.map(p => `<li>${esc(p.text)}</li>`).join("") +
+      extra.map(p => `<li class="note">${esc(p.text)}</li>`).join("") +
+      `</ul><p class="note">출처: ${files.map(esc).join(", ")}</p></div>`;
+  });
+  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
+  const actual = run.ranking.slice().sort((a, b) => a.rank - b.rank);
+  const actualBox = `<div class="pbox"><h3>실제 결과 (최종 순자산 순)</h3><ul class="ranklist">` +
+    actual.map(r => `<li><span class="no">${r.rank}.</span><strong>${esc(r.short)}</strong>` +
+      (r.status !== "alive" ? ` <span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
+      ` <span class="note">${r.status === "alive" ? fmtInt.format(r.final_nw) : ""}</span></li>`).join("") + `</ul></div>`;
+  document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox;
+}
+
+/* ---------- 전체 ---------- */
+function renderAll() {
+  const run = current();
+  renderTabs(); renderMeta(run); renderTable(run); renderCharts(); renderPreds(run);
+}
+function renderFooter() {
+  document.getElementById("footer").innerHTML = [
+    "CAGR: 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 ÷ 전월 최종 순자산 − 1)을 누적해 연환산한 시간가중 수익률. 월별 기록이 있어야 계산된다.",
+    "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
+    "MDD: 노동소득 효과를 뺀 수익률 지수의 최대 낙폭(엔진 공식 값). 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균.",
+    "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. " + esc(DATA.rename_note) + ".",
+    `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록`,
+  ].map(t => `<p>${t}</p>`).join("");
+}
+
+(function init() {
+  const first = DATA.runs.find(r => r.rules !== "v1.0") || DATA.runs[0];   // 옛 v1.0 기록이 아닌 첫 결과로 연다
+  state.field = first.asset; state.rate = first.borrow_rate;
+  renderFooter(); renderAll();
+})();
+</script>
+</body>
+</html>

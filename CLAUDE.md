@@ -6,7 +6,7 @@
 ## 1. 프로젝트 요약
 
 - **이름**: 영문 Redundancy Ratio, 약어 **RR**, 한글 **여분비율**.
-  GitHub 저장소 `litmus7733-max/redundancy-ratio`(비공개), 우분투 작업 폴더 `~/redundancy-ratio`.
+  GitHub 저장소 `litmus7733-max/redundancy-ratio`(2026-12-05부터 공개, PM 결정 14번), 우분투 작업 폴더 `~/redundancy-ratio`.
   2026-11-28에 예전 이름 `yeobun-ratio`에서 바꿨다. RR 계산식과 투자 규칙은 그대로다.
   옛 보고서에 남은 옛 이름·주소는 기록이므로 고치지 않는다(GitHub이 옛 주소를 새 저장소로 연결한다).
 - **YR(Yeobun Ratio)과 다른 지표다.** YR은 PM의 개인 투자 결산에서 쓰는 별도 지표이며 이 프로젝트에서는 쓰지 않는다.
@@ -146,6 +146,7 @@ results/           실행 결과. 실행마다 새 폴더/파일로 추가하고
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
                    monthly_records.csv 는 **업로드하지 않는다**(2026-11-29 PM 결정, .gitignore). 이 컴퓨터에만 있다
 reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 추가한다.
+docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/build_dashboard.py 가 만든다. 직접 고치지 않는다.
 ```
 
 - `RUN_ID` 형식: `YYYYMMDDTHHMMSSZ`(UTC).
@@ -240,6 +241,10 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
    - PM·Planner(네온)의 1%·5%·10% 금리환경 사전 예측을 실행 전 선행 봉인 커밋(`b477176`)했다.
    - 백테스트 엔진 v1.3(`scripts/backtest.py`)에 다중 전장 `ASSETS` 로더(`SP500TR`·`NIKKEI225`, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일)와 니케이225 시나리오 3종(`scenarios/nk225_r1.json`, `nk225_r2.json`, `nk225_r3.json`) 및 단위 시험(총 142건)을 구축했다.
    - 공식 시뮬레이션 3건 실행(`results/backtest_nk225_r1_20261205T081734Z/`, `nk225_r2_20261205T081735Z/`, `nk225_r3_20261205T081735Z/`), 3건 모두 `--reproduce` 재현 일치 및 Codex 65자리 정밀도 독립 정량 검산(9,666행 일치, 9명 전원 생존)을 완료했다.
+14. **저장소 공개, 결과 대시보드, 월별 차트 공개**(2026-12-05, `reports/2026-12-05_dashboard_mvp.md`).
+   - PM이 저장소를 공개로 바꾸고 GitHub Pages(`/docs`)로 대시보드를 띄우기로 했다(5장 원칙 8번 변경).
+   - PM이 대시보드에 **월별 순자산·낙폭 추이 차트를 공개**하기로 결정했다. 이 차트에서 지수 월 수익률(성실의 순자산 변화)을 대략 되돌려 알 수 있음을 알고 내린 결정이다.
+     9번 결정 중 `monthly_records.csv` 파일 자체는 계속 올리지 않는다. 대시보드에는 참가자별 월말 순자산(소수 2자리)과 낙폭만 넣고, 목표 RR·주식평가액·현금·부채는 넣지 않는다.
 
 ## 5. 작업 원칙
 
@@ -250,7 +255,8 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
 5. 데이터 누락·오류를 임의로 보정하지 않는다(빈 값은 빈 값으로 두고 보고한다).
 6. 중요한 판단이 필요하면 PM에게 질문한다.
 7. 데이터 라이선스를 지킨다: 업로드 가능 여부가 불분명한 데이터와 로그인 정보는 올리지 않는다.
-8. GitHub 저장소는 **비공개(private)** 로만 유지한다. 절대 공개로 바꾸지 않는다.
+8. ~~GitHub 저장소는 비공개(private)로만 유지한다.~~ → 2026-12-05 PM 결정으로 공개하고 GitHub Pages로 대시보드를 띄운다(4장 PM 확정 사항 14번).
+   데이터 파일(data/raw, data/processed, data/local)과 monthly_records.csv 는 여전히 올리지 않는다.
 
 ## 6. 자주 하는 작업
 
@@ -268,6 +274,13 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
   - v1.3 엔진은 차입·저축 연이율(0 이상의 유한한 수)과 다중 전장(`SP500TR`·`NIKKEI225`)을 지원하며, 핵심 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
+- **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
+  - `results/backtest_*/` 공식 결과와 `reports/*pre_simulation_predictions*.md` 사전 예측을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
+  - **월별 기록(monthly_records.csv)이 있는 이 컴퓨터에서 실행해야** 순자산·낙폭 추이 차트와 평균 실제 RR·CAGR이 채워진다(없으면 그 부분만 비움).
+  - 월별 기록이 있으면 최종 순자산·MDD를 summary.csv 와 대조하고 다르면 멈춘다(종료 코드 1).
+  - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …). '라운드' 표현은 화면에 쓰지 않는다(들어가면 빌드가 멈춤).
+  - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
+  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (가상 자료 3건, 실제 data/ 불필요)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
 - **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터 포함 142건, 약 2분)
