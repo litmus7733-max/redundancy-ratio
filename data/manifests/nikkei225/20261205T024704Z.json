@@ -1,0 +1,231 @@
+{
+  "run_id": "20261205T024704Z",
+  "created_utc": "2026-12-05T02:47:04+00:00",
+  "rules_version": 1,
+  "script_sha256": "02072ed955a3ffcda90c4dbda4c176746c588875a6a68f1705ece5c56349362c",
+  "index_type": "price",
+  "currency": "JPY",
+  "us_run_id": "20261128T050030Z",
+  "sources": {
+    "definitions": {
+      "nikkei_tr_full_history_policy": "https://indexes.nikkei.co.jp/nkave/archives/faq/faq_nikkei_225_total_return_index_en.pdf",
+      "tse_trading_days": "https://www.jpx.co.jp/english/corporate/about-jpx/calendar/index.html",
+      "tse_trading_hours": "https://www.jpx.co.jp/equities/trading/domestic/tvdivq0000006blj-att/tradinghours_jp.pdf",
+      "tse_full_day_halt": "https://www.jpx.co.jp/english/corporate/news/news-releases/0060/b5b4pj000003r769-att/trading_system.pdf",
+      "nikkei_halt_carry_forward": "https://indexes.nikkei.co.jp/nkave/archives/news/20201001E_1.pdf",
+      "ice_oas": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2"
+    },
+    "downloads": {
+      "tse_holidays": "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv",
+      "fred_price": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NIKKEI225",
+      "yahoo_price": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225?period1=852044400&period2=1793458800&interval=1d&events=history"
+    },
+    "primary": "FRED NIKKEI225 (Nikkei Industry Research Institute)",
+    "cross_check": "Yahoo Finance ^N225"
+  },
+  "tr_probes": {
+    "nikkei_tr_daily": {
+      "url": "https://indexes.nikkei.co.jp/nkave/historical/nikkei_225_total_return_index_daily_en.csv",
+      "http_status": 200,
+      "available_from": "2023-01-04",
+      "available_to": "2026-12-04",
+      "rows": 958,
+      "covers_all_target_months": false,
+      "result": "공개 응답의 관측 기간이 대상 범위에 미달"
+    },
+    "nikkei_tr_monthly": {
+      "url": "https://indexes.nikkei.co.jp/nkave/historical/nikkei_225_total_return_index_monthly_en.csv",
+      "http_status": 200,
+      "available_from": "2016-01-01",
+      "available_to": "2026-12-01",
+      "rows": 132,
+      "covers_all_target_months": false,
+      "result": "공개 응답의 관측 기간이 대상 범위에 미달"
+    },
+    "yahoo_n225tr": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225TR?range=max&interval=1d",
+      "http_status": 404,
+      "available_from": null,
+      "available_to": null,
+      "rows": 0,
+      "covers_all_target_months": false,
+      "result": "요청한 종목·시계열 엔드포인트에 자료 없음 (HTTP 404)"
+    },
+    "fred_n225tr": {
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=N225TR",
+      "http_status": 404,
+      "available_from": null,
+      "available_to": null,
+      "rows": 0,
+      "covers_all_target_months": false,
+      "result": "요청한 종목·시계열 엔드포인트에 자료 없음 (HTTP 404)"
+    },
+    "fred_catalog": {
+      "url": "https://fred.stlouisfed.org/searchresults/?st=Nikkei%20225%20Total%20Return",
+      "http_status": 200,
+      "available_from": null,
+      "available_to": null,
+      "rows": 0,
+      "covers_all_target_months": false,
+      "result": "검색 응답은 HTML이며 공식 니케이225 TR 시계열을 확보하지 못함"
+    },
+    "stooq_nk225tr": {
+      "url": "https://stooq.com/q/d/l/?s=%5Enk225tr&i=m",
+      "http_status": 200,
+      "available_from": null,
+      "available_to": null,
+      "rows": 0,
+      "covers_all_target_months": false,
+      "result": "CSV 대신 HTML 응답으로 종목 및 기간 미확인"
+    }
+  },
+  "limitations": [
+    "정크 스프레드는 미국 종가 기준 ICE BofA US High Yield OAS다. 도쿄 월말의 날짜보다 앞선 비공백 관측만 쓰며, TSE 마감 전 실제 게시 시각과 당시 공개값은 전체 기간에 대해 검증하지 못했다. 전일 미국 관측값도 도쿄 장 마감 시점에는 아직 미공개였을 수 있다.",
+    "도쿄 정규 마감은 2024-11-05 전 JST 15:00(미 동부 표준시 01:00, 서머타임 02:00), 그날부터 JST 15:30(미 동부 표준시 01:30, 서머타임 02:30)이다. 2008년까지 연말 마지막 세션은 JST 11:00(미 동부 전날 21:00) 반일장이었다.",
+    "JS 지연 민감도에서 1~2영업일은 선택된 관측보다 앞선 비공백 미국 평일 OAS 관측 1~2개를 뜻한다. 기본 매칭에는 날짜 조건을 만족하는 ICE 주말 관측도 쓸 수 있다.",
+    "공식 니케이225 가격 지수(Price Index)를 사용한다. 배당과 배당 재투자 수익이 제외된다.",
+    "월말은 358개월 모두 FRED/Yahoo 양쪽으로 확인했다. 일별 자료는 TSE 거래일 중 표기한 기존 공급처 누락일에 한해 상대 공급처의 관측 종가를 사용했다."
+  ],
+  "inputs": {
+    "data/manifests/20261128T050030Z.json": "28845f72e9895bbf574ad557b2cf7381a7dcaf896705c8ef17f0192536b7c382",
+    "data/processed/versions/20261128T050030Z/junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "data/processed/versions/20261128T050030Z/monthly.csv": "fa7de395122a993d6917c57b0abe04f3ce3ab7018e1bf6ea3031da463a38b819",
+    "data/raw/nikkei225/nikkei_tr_daily_20261205T024704Z.csv": "f6b49f0163bffe6adbbe12707f8368d95c85b32e937e9dcf1486472d40b70c41",
+    "data/raw/nikkei225/nikkei_tr_monthly_20261205T024704Z.csv": "08d761d526b0442d690a8b5e03e1de13975602fd6d9d2ec87f83de3c350d79ea",
+    "data/raw/nikkei225/yahoo_n225tr_20261205T024704Z.json": "f0b5f9feeac9f1fc93c31b1edc03fbc1fda4acb3ec5e233ebb39d6f8b66e1769",
+    "data/raw/nikkei225/fred_n225tr_20261205T024704Z.csv": "a9a030c9d3a1e6a9f4a7738a24c1fd8f7fbeb019ae947fe39b6981ccf299b2e1",
+    "data/raw/nikkei225/fred_catalog_20261205T024704Z.html": "6a9de14e191a254e8699f3ffb37b45099798a8ca374a3e1ce7bfb507e7284af5",
+    "data/raw/nikkei225/stooq_nk225tr_20261205T024704Z.csv": "1ffd3c8fb27463a41f90253726ab3058e48db5c1fa17179f69612a755f03e6d6",
+    "data/raw/nikkei225/tse_holidays_20261205T024704Z.csv": "cec37a743c96995cdb9cb52b685c9003634682a9b0e1a640a6b9b96881fe964a",
+    "data/raw/nikkei225/fred_price_20261205T024704Z.csv": "f49fb4aa64305d3a823b2acdfc0a61265177355ea638e8088e63f31ec844a37f",
+    "data/raw/nikkei225/yahoo_price_20261205T024704Z.json": "96df012e95950c6c67f71da5c8d062f5c3c437007e28344e1c39fda9fb7d0f3f"
+  },
+  "outputs": {
+    "data/processed/nikkei225/versions/20261205T024704Z/nikkei225_daily.csv": "f8bc0f4ba2a5e566ad5bc9f1e7c3a9cc87a9f785610f2c6c302c19ab37bacf2f",
+    "data/processed/nikkei225/versions/20261205T024704Z/monthly.csv": "6b2d60b35f1150b3a0dee51ba7efa23e32ed0860527cfad18462538327689414",
+    "data/processed/nikkei225/versions/20261205T024704Z/monthly_audit.csv": "7ee2fd4c24c07aa485f05ff710d58cde508a8e04c0f1395fa33f39077be861a5",
+    "data/local/nikkei225/20261205T024704Z/checks_detail.json": "aecb987b01b4f9cdaaffe60220fe92ccb326d61f67e967f18f2e5b17612182b1"
+  },
+  "checks": {
+    "months": 358,
+    "first_month": "1997-01",
+    "last_month": "2026-10",
+    "first_tse_month_end": "1997-01-31",
+    "last_tse_month_end": "2026-10-30",
+    "junk_signal": {
+      "months_strictly_before_tse_date": 358,
+      "junk_lag_days": {
+        "1": 309,
+        "2": 2,
+        "3": 46,
+        "4": 1
+      },
+      "weekend_observation_months": 0,
+      "us_monthly_matches_recomputed": 358,
+      "all_months_vs_us": {
+        "months": 358,
+        "tse_vs_nyse_days": {
+          "-4": 1,
+          "-3": 8,
+          "-1": 21,
+          "0": 320,
+          "1": 4,
+          "3": 4
+        },
+        "months_observation_date_changed": 38,
+        "spread_difference": {
+          "months_compared": 358,
+          "months_changed": 36,
+          "mean_abs_difference_pp": 0.0061173184,
+          "max_abs_difference_pp": 0.77,
+          "max_difference_month": "2008-12"
+        }
+      },
+      "different_month_end_dates": {
+        "months": 38,
+        "tse_vs_nyse_days": {
+          "-4": 1,
+          "-3": 8,
+          "-1": 21,
+          "1": 4,
+          "3": 4
+        },
+        "months_observation_date_changed": 38,
+        "spread_difference": {
+          "months_compared": 38,
+          "months_changed": 36,
+          "mean_abs_difference_pp": 0.0576315789,
+          "max_abs_difference_pp": 0.77,
+          "max_difference_month": "2008-12"
+        }
+      },
+      "december_different_month_end_dates": {
+        "months": 21,
+        "tse_vs_nyse_days": {
+          "-3": 4,
+          "-1": 17
+        },
+        "months_observation_date_changed": 21,
+        "spread_difference": {
+          "months_compared": 21,
+          "months_changed": 20,
+          "mean_abs_difference_pp": 0.070952381,
+          "max_abs_difference_pp": 0.77,
+          "max_difference_month": "2008-12"
+        }
+      },
+      "js_lag_sensitivity": {
+        "1_business_day_lag": {
+          "months_compared": 358,
+          "months_changed": 268,
+          "mean_abs_difference_pp": 0.4312849162,
+          "max_abs_difference_pp": 3.6,
+          "max_difference_month": "2022-06"
+        },
+        "2_business_day_lag": {
+          "months_compared": 358,
+          "months_changed": 277,
+          "mean_abs_difference_pp": 0.7259776536,
+          "max_abs_difference_pp": 7.3,
+          "max_difference_month": "2002-06"
+        }
+      }
+    },
+    "mdd_from_1997_01": {
+      "start_date": "1997-01-31",
+      "first_drawdown_pct": 0.0,
+      "months_below_peak": 326,
+      "new_peak_months_including_start": 32,
+      "deepest_drawdown_pct": -63.2689410705,
+      "deepest_drawdown_date": "2009-02-27"
+    },
+    "trading_days": 7309,
+    "price_cross_check": {
+      "tolerance_pct": 0.001,
+      "daily_compared": 7304,
+      "daily_exact": 7301,
+      "daily_max_abs_diff_pct": 0.0003217141,
+      "daily_max_diff_date": "2008-03-13",
+      "days_over_tolerance": 0,
+      "monthly_compared": 358,
+      "monthly_exact": 358,
+      "monthly_max_abs_diff_pct": 0.0,
+      "fred_only_session_dates": [
+        "2009-09-01",
+        "2010-07-20",
+        "2010-09-15"
+      ],
+      "yahoo_only_session_dates": [
+        "2007-12-25",
+        "2008-12-25"
+      ],
+      "fred_non_session_dates_excluded": [
+        "2020-10-01"
+      ],
+      "yahoo_non_session_dates_excluded": [
+        "1997-02-11",
+        "2018-07-16"
+      ]
+    }
+  }
+}

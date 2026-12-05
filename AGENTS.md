@@ -127,10 +127,12 @@ data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일�
   fred_rejected/   사용되지 않은 FRED 스냅샷(대조 실패, 멈춤, 저장 실패·중단된 실행분. PM 확인용)
   yahoo/           Yahoo ^SP500TR, ^GSPC 원본 JSON          SP500TR_<RUN_ID>.json
   damodaran/       교차점검용 Damodaran 연간 수익률 HTML
-data/processed/    가공 데이터. versions/<RUN_ID>/ (버전별 영구 보존)
+  nikkei225/       니케이225 원본 스냅샷(TR 탐색 결과·FRED·Yahoo·일본 공휴일)
+data/processed/    가공 데이터. versions/<RUN_ID>/ (미국 S&P 500 TR 버전별 영구 보존),
+                   nikkei225/versions/<RUN_ID>/ (니케이225 버전별 영구 보존)
                    .staging/<RUN_ID>/ 는 확정 전 준비 위치(끝나면 비어 있음)
 data/manifests/    실행별 기록(입력·출력 SHA-256, 행 수, 점검 결과). 지수 값은 넣지 않는다. 업로드함.
-                   매니페스트가 있는 실행만 "확정"된 실행이다.
+                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/)
 data/update_log.csv  데이터 갱신 이력(완성된 행 보존, 새 행 추가). 원값은 넣지 않는다. 업로드함.
 data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오류 상세(값 포함 가능),
                    incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
@@ -233,6 +235,9 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
    - 절제/인내/유연의 `B/S` 표기를 `JS/MDD`(절제JS·절제MDD·인내JS·인내MDD·유연JS·유연MDD)로 활성 시나리오(`v1.2`, `v1.4`, `us_r1~r3`)와 테스트·문서에 일괄 통일했다. 기존 `results/` 공식 기록 4건과 역사적 `scenarios/v1.0.json`·옛 보고서는 수정하지 않으며, 4건 모두 `--reproduce` 일치를 확인했다.
    - 신호 규칙을 명시했다: JS 계열은 미국 정크 스프레드(전 전장 공통), MDD 계열은 각 전장 자체 지수(1997-01 출발 기준).
    - 확정 8개 전장 순서: 미국 → 니케이225 → 항셍 → 코스닥 → 금 → 석유 → 나스닥100 → 아마존.
+13. **「무력감의 시대(니케이225)」 데이터 준비 완료 — 사전 예측 커밋 전 시뮬레이션 대기**(2026-12-05, `reports/2026-12-05_v1.4_patch_and_nikkei225_data_prep.md`).
+   - 확정 준비 실행 ID: **`20261205T024704Z`** (`data/manifests/nikkei225/20261205T024704Z.json`, 1997-01~2026-10 358개월, 7,309거래일).
+   - 공개 Nikkei 225 TR은 1997-01 전 구간 확보 불가(공식 일별 2023-01~, 월별 2016-01~)로 확인되어 공식 **가격 지수(Price Index, 배당 미포함)**로 폴백했다(주 출처 FRED `NIKKEI225`, 교차검증 Yahoo `^N225`, 358개 월말 100% 일치). 1989년 고점은 제외하고 1997-01 말 출발 기준 MDD를 검증했으며, R1~R3 시뮬레이션은 사전 예측 커밋 전까지 실행하지 않는다.
 
 ## 5. 작업 원칙
 
@@ -255,14 +260,15 @@ reports/           보고서(PM·Planner·Reviewer가 읽음). 날짜를 붙여 
   - 갱신 후 매니페스트와 업데이트 로그를 커밋·푸시한다.
 - **재현 확인** → `python3 scripts/update_data.py --rebuild <RUN_ID>` 또는 `--rebuild all`
   (저장된 원본만으로 다시 만들어, 다시 만든 결과·저장된 버전 파일·매니페스트의 SHA-256이 모두 같은지 비교)
-- **저장 상태 점검** → `python3 scripts/update_data.py --verify` (아무것도 쓰지 않음)
+- **저장 상태 점검** → `python3 scripts/update_data.py --verify` (미국 S&P 500 TR, 아무것도 쓰지 않음)
+- **니케이225 데이터 점검·재현** → `python3 scripts/prepare_nikkei225_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261205T024704Z`)
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/<시나리오>.json` → `results/backtest_<시나리오>_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
   - v1.2 엔진은 차입·저축 연이율(0 이상의 유한한 수)을 지원하며, 거래비용·세금·초기 자산 0, 자산 SP500TR만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.4·금리 손계산·불변식·공식 결과 4건 재현 포함 124건, 약 2분)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터 포함 134건, 약 2분)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서
