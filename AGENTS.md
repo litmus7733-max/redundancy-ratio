@@ -128,11 +128,13 @@ data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일�
   yahoo/           Yahoo ^SP500TR, ^GSPC 원본 JSON          SP500TR_<RUN_ID>.json
   damodaran/       교차점검용 Damodaran 연간 수익률 HTML
   nikkei225/       니케이225 원본 스냅샷(TR 탐색 결과·FRED·Yahoo·일본 공휴일)
+  amzn/            아마존(AMZN) 원본 스냅샷(Yahoo·Nasdaq·분할·배당 이력)
 data/processed/    가공 데이터. versions/<RUN_ID>/ (미국 S&P 500 TR 버전별 영구 보존),
-                   nikkei225/versions/<RUN_ID>/ (니케이225 버전별 영구 보존)
+                   nikkei225/versions/<RUN_ID>/ (니케이225 버전별 영구 보존),
+                   amzn/versions/<RUN_ID>/ (아마존 버전별 영구 보존)
                    .staging/<RUN_ID>/ 는 확정 전 준비 위치(끝나면 비어 있음)
 data/manifests/    실행별 기록(입력·출력 SHA-256, 행 수, 점검 결과). 지수 값은 넣지 않는다. 업로드함.
-                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/)
+                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/, 아마존은 data/manifests/amzn/)
 data/update_log.csv  데이터 갱신 이력(완성된 행 보존, 새 행 추가). 원값은 넣지 않는다. 업로드함.
 data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오류 상세(값 포함 가능),
                    incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
@@ -140,7 +142,7 @@ data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오�
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의(조건·참가자). v1.0.json(역사적 7명 보존), v1.2.json·v1.4.json(9명 기준선, JS/MDD 표기),
-                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
+                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
 results/           실행 결과. 실행마다 새 폴더/파일로 추가하고 덮어쓰지 않는다.
   backtest_<시나리오>_<RUN_ID>/   백테스트 결과: run.json(입력·엔진·시나리오·결과 SHA-256, 파산자, 가정),
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
@@ -270,9 +272,10 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   (저장된 원본만으로 다시 만들어, 다시 만든 결과·저장된 버전 파일·매니페스트의 SHA-256이 모두 같은지 비교)
 - **저장 상태 점검** → `python3 scripts/update_data.py --verify` (미국 S&P 500 TR, 아무것도 쓰지 않음)
 - **니케이225 데이터 점검·재현** → `python3 scripts/prepare_nikkei225_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261205T024704Z`)
+- **아마존(AMZN) 데이터 점검·재현** → `python3 scripts/prepare_amzn_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261206T030545Z`, 1997-05~2026-10 354개월)
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/<시나리오>.json` → `results/backtest_<시나리오>_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
-  - v1.3 엔진은 차입·저축 연이율(0 이상의 유한한 수)과 다중 전장(`SP500TR`·`NIKKEI225`)을 지원하며, 핵심 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
+  - v1.3 엔진은 차입·저축 연이율(0 이상의 유한한 수)과 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`)을 지원하며, 핵심 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
   - `results/backtest_*/` 공식 결과(9명 기준 **1%·5%·10% 금리환경만** 포함, 0% 무이자·v1.0 자동 제외)와 `reports/*pre_simulation_predictions*.md` 사전 예측, 선택적 영구 소감 기본값 `docs/reflections.json`을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
@@ -285,7 +288,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (22건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 검증 포함)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·대시보드 22건 포함 164건, 약 2분 30초)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·아마존 데이터·대시보드 22건 포함 180건, 약 2분 40초)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

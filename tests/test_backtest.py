@@ -1330,6 +1330,66 @@ class TestFixedNikkeiData(unittest.TestCase):
                          (358, "1997-01-31", "2026-10-30"))
 
 
+class TestAmznScenarioFiles(unittest.TestCase):
+    def test_scenarios_match_nikkei_participants_and_amzn_manifest(self):
+        for number, (rate, label) in enumerate(((0.01, "저금리"), (0.05, "중금리"), (0.10, "고금리")), start=1):
+            name = f"amzn_r{number}"
+            with self.subTest(name=name):
+                sc = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
+                nikkei = bt.load_scenario(REPO / "scenarios" / f"nk225_r{number}.json")
+                self.assertEqual(set(sc), set(nikkei))
+                self.assertEqual((sc["scenario_id"], sc["asset"], sc["participant_rules_version"]), (name, "AMZN", "v1.4"))
+                self.assertEqual((sc["start_month"], sc["end_month"]), ("1997-05", None))
+                self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
+                self.assertEqual((sc["initial_assets"], sc["monthly_income"], sc["transaction_cost"], sc["tax"]),
+                                 (0, 200, 0, 0))
+                self.assertEqual(sc["participants"], nikkei["participants"])
+                self.assertIn("「베조스의 시대(아마존)」", sc["description"])
+                self.assertIn(f"{rate:.0%} {label} 금리환경", sc["description"])
+                manifest = json.loads((REPO / f"data/manifests/amzn/{sc['data_run_id']}.json").read_text())
+                self.assertEqual(sc["data_run_id"], manifest["run_id"])
+                self.assertEqual(manifest["checks"]["start_date"], "1997-05-30")
+
+    def test_amzn_period_and_assumptions_use_may_start(self):
+        rows = months(prices=(100, 80, 90), spreads=(2, 2, 2),
+                      dates=("1997-04-30", "1997-05-30", "1997-06-30"))
+        selected = bt.select_period(rows, "1997-05")
+        self.assertEqual([row["date"] for row in selected], ["1997-05-30", "1997-06-30"])
+        self.assertEqual(bt.assumptions_for("1997-01"), bt.ASSUMPTIONS)
+        may = bt.assumptions_for("1997-05")
+        self.assertEqual(may[1], bt.ASSUMPTIONS[1].replace("시작 월(1997-01) 말", "시작 월(1997-05) 말"))
+        self.assertEqual(may[:1] + may[2:], bt.ASSUMPTIONS[:1] + bt.ASSUMPTIONS[2:])
+
+    def test_loads_amzn_from_its_manifest_and_checks_hash(self):
+        run_id = "20261206T030000Z"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rel = f"data/processed/amzn/versions/{run_id}/monthly.csv"
+            csv_path = root / rel
+            csv_path.parent.mkdir(parents=True)
+            data = b"date,amzn,junk_spread\n1997-05-30,0.098765,3.5\n"
+            csv_path.write_bytes(data)
+            path = root / "data/manifests/amzn" / f"{run_id}.json"
+            path.parent.mkdir(parents=True)
+            digest = hashlib.sha256(data).hexdigest()
+            path.write_text(json.dumps({"run_id": run_id, "outputs": {rel: digest}}))
+            self.assertEqual(bt.load_monthly(root, run_id, "AMZN"),
+                             ([{"date": "1997-05-30", "price": 0.098765, "spread": 3.5}], digest, rel))
+            csv_path.write_bytes(data + b"\n")
+            with self.assertRaisesRegex(bt.InputError, "SHA-256"):
+                bt.load_monthly(root, run_id, "AMZN")
+
+    def test_loads_full_amzn_period_when_local_data_exists(self):
+        sc = bt.load_scenario(REPO / "scenarios" / "amzn_r1.json")
+        run_id = sc["data_run_id"]
+        if not (REPO / f"data/processed/amzn/versions/{run_id}/monthly.csv").is_file():
+            self.skipTest("AMZN 확정 데이터가 이 컴퓨터에 없음")
+        rows, _, _ = bt.load_monthly(REPO, run_id, sc["asset"])
+        selected = bt.select_period(rows, sc["start_month"], sc["end_month"])
+        self.assertEqual((len(selected), selected[0]["date"], selected[-1]["date"]),
+                         (354, "1997-05-30", "2026-10-30"))
+
+
 class TestNikkeiCli(unittest.TestCase):
     """니케이225 로더와 CLI를 임시 폴더의 합성 데이터로 검증한다."""
 
@@ -1439,12 +1499,12 @@ class TestCliV14(unittest.TestCase):
         self.assertEqual(ra["outputs"], rb["outputs"])
         self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.3", "v1.4"))
         self.assertEqual(ra["asset"], "SP500TR")
-        self.assertEqual(ra["assumptions"], bt.ASSUMPTIONS)
+        self.assertEqual(ra["assumptions"], bt.assumptions_for("2000-01"))
         js = next(a for a in ra["assumptions"] if a.startswith("JS 계열"))
         for phrase in ("미국 정크 스프레드", "앞선 날짜 중 최신 관측값", "장 마감 전에 공개"):
             self.assertIn(phrase, js)
         mdd = next(a for a in ra["assumptions"] if a.startswith("MDD 계열"))
-        for phrase in ("각 전장 자체 지수", "시작 월(1997-01) 말", "월말 역사적 고점 대비 하락률", "같은 종가에 체결"):
+        for phrase in ("각 전장 자체 지수", "시작 월(2000-01) 말", "월말 역사적 고점 대비 하락률", "같은 종가에 체결"):
             self.assertIn(phrase, mdd)
         self.assertTrue(any("이자" in a for a in ra["assumptions"]))
         rows = list(csv.DictReader(io.StringIO((da / "monthly_records.csv").read_text(encoding="utf-8"))))

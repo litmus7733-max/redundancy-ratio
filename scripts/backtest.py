@@ -24,7 +24,7 @@
 
 v1.2 변경(v1.0 대비): 시나리오의 borrow_rate(차입 연이율)·cash_rate(저축 연이율)를 0 이상의 유한한 숫자로 받아
 위 ①-b 이자 정산을 한다. 두 값이 0이면 v1.0과 비트 단위로 같은 결과를 낸다(v1.0 결과의 --reproduce 일치).
-v1.3은 SP500TR과 NIKKEI225 전장을 지원한다. v1.0의 핵심 시뮬레이션 수식과
+v1.3은 SP500TR, NIKKEI225, AMZN 전장을 지원한다. v1.0의 핵심 시뮬레이션 수식과
 v1.2에서 추가한 이자 정산 수식은 동일하다. 초기 자산·거래비용·세금은 0만 받는다.
 """
 
@@ -56,6 +56,11 @@ ASSETS = {
         "monthly_rel": "data/processed/nikkei225/versions/{run_id}/monthly.csv",
         "price_col": "nikkei225",
     },
+    "AMZN": {
+        "manifest_rel": "data/manifests/amzn/{run_id}.json",
+        "monthly_rel": "data/processed/amzn/versions/{run_id}/monthly.csv",
+        "price_col": "amzn",
+    },
 }
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
@@ -82,6 +87,10 @@ ASSUMPTIONS = [
     "현금·부채 이자는 매월 말 수익률 반영 직전 잔고(전월 말 현금·부채)에 월복리(연이율 ÷ 12)로 정산한 뒤 파산 판정·소득 투입·리밸런싱을 한다. "
     "첫 달은 정산하지 않는다. 최대낙폭의 월 수익률(소득 투입 전 순자산)에도 이자가 포함된다.",
 ]
+
+
+def assumptions_for(start_month):
+    return [text.replace("시작 월(1997-01) 말", f"시작 월({start_month}) 말") for text in ASSUMPTIONS]
 
 
 class InputError(Exception):
@@ -559,7 +568,7 @@ def write_result(root, scenario_bytes, scenario, run_id):
         "outputs": {name: sha256_bytes(data) for name, data in outputs.items()},
         "bankrupt": [{"participant": s["participant"], "date": s["bankrupt_date"]}
                      for s in summary if s["status"] == "bankrupt"],
-        "assumptions": ASSUMPTIONS,
+        "assumptions": assumptions_for(scenario["start_month"]),
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     with open(staging / "run.json", "w", encoding="utf-8") as f:

@@ -1,0 +1,195 @@
+{
+  "run_id": "20261206T030545Z",
+  "created_utc": "2026-12-06T03:05:45Z",
+  "rules_version": 1,
+  "script_sha256": "3d9d49d90de57bec43159dbaa89edfe34cb75da9898ada9c40e3718ce8349e44",
+  "us_run_id": "20261128T050030Z",
+  "sources": {
+    "primary": "yahoo",
+    "independent": "nasdaq",
+    "attempts": {
+      "yahoo": {
+        "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMZN?period1=863668800&period2=1793419200&interval=1d&events=div,split",
+        "http_status": 200,
+        "status": "usable"
+      },
+      "stooq": {
+        "url": "https://stooq.com/q/d/l/?s=amzn.us&i=d&d1=19970515&d2=20261030",
+        "http_status": 200,
+        "status": "blocked"
+      },
+      "nasdaq": {
+        "url": "https://api.nasdaq.com/api/quote/AMZN/historical?assetclass=stocks&fromdate=1997-05-15&todate=2026-10-30&limit=8000",
+        "http_status": 200,
+        "status": "usable"
+      },
+      "split_history": {
+        "url": "https://companiesmarketcap.com/amazon/stock-splits/",
+        "http_status": 200,
+        "status": "usable"
+      },
+      "nasdaq_dividends": {
+        "url": "https://api.nasdaq.com/api/quote/AMZN/dividends?assetclass=stocks",
+        "http_status": 200,
+        "status": "usable"
+      }
+    }
+  },
+  "inputs": {
+    "data/manifests/20261128T050030Z.json": "28845f72e9895bbf574ad557b2cf7381a7dcaf896705c8ef17f0192536b7c382",
+    "data/processed/versions/20261128T050030Z/sp500tr.csv": "b98c78de0d38c6736a79a58c09a6eeb53bbe40d903f9aacbb486fec79ab1388a",
+    "data/processed/versions/20261128T050030Z/monthly.csv": "fa7de395122a993d6917c57b0abe04f3ce3ab7018e1bf6ea3031da463a38b819",
+    "data/processed/versions/20261128T050030Z/junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "data/raw/amzn/yahoo_20261206T030545Z.json": "d22c8b11ea6bb5cf226e93df93ac3ce6a8ec3da225db7e07ae1efd6eaa068a4a",
+    "data/raw/amzn/stooq_20261206T030545Z.csv": "7c75fab6511bdb2f24e1d95ac50e2c1dc3fbaac3f0bc214b0b920fcada52b2b1",
+    "data/raw/amzn/nasdaq_20261206T030545Z.json": "1d1477bd0a0c5294c6f3e335c7e529accb88cb7352278e202a8f37efeaf50e85",
+    "data/raw/amzn/split_history_20261206T030545Z.html": "bf8a16ebc77dc76da57457bde1d4a08f33f1949353dd3d74498d61c62dbb57f0",
+    "data/raw/amzn/nasdaq_dividends_20261206T030545Z.json": "2d0b7335d6da7bc87266849e6d466501ce824419b2d9cbfcd23fae2f36c06ea3"
+  },
+  "outputs": {
+    "data/processed/amzn/versions/20261206T030545Z/amzn_daily.csv": "ac31c46bf2c2ef97354a8fd678b8398744f8a26b7cfed57ed87334c8208ffc7d",
+    "data/processed/amzn/versions/20261206T030545Z/monthly.csv": "d4aaed0152dd181d9a7b7851c5d84d5b3480779238b814ed52baf0548d4c2674",
+    "data/processed/amzn/versions/20261206T030545Z/monthly_audit.csv": "53147aacb6826888e555bc16410d035fdba9275fd0fea353b3b404392f977ced",
+    "data/local/amzn/20261206T030545Z/checks_detail.json": "dce2539f4d7a92c4a8826bb1f19697a8545937d75a2b43660927c6407b7160b6"
+  },
+  "checks": {
+    "ipo_date": "1997-05-15",
+    "start_date": "1997-05-30",
+    "end_date": "2026-10-30",
+    "months": 354,
+    "trading_days": 7412,
+    "trading_days_matching": 7412,
+    "month_ends_matching": 354,
+    "junk_values_matching": 354,
+    "price_decimal_places": 6,
+    "junk_last_observation_date": "2026-11-26",
+    "corporate_actions": {
+      "split_events": 4,
+      "splits": [
+        {
+          "date": "1998-06-02",
+          "prior_trading_date": "1998-06-01",
+          "ratio": "2:1",
+          "cumulative_split_multiple": 2,
+          "daily_return_pct": 2.0438880963
+        },
+        {
+          "date": "1999-01-05",
+          "prior_trading_date": "1999-01-04",
+          "ratio": "3:1",
+          "cumulative_split_multiple": 6,
+          "daily_return_pct": 5.2297761894
+        },
+        {
+          "date": "1999-09-02",
+          "prior_trading_date": "1999-09-01",
+          "ratio": "2:1",
+          "cumulative_split_multiple": 12,
+          "daily_return_pct": 0.8923715036
+        },
+        {
+          "date": "2022-06-06",
+          "prior_trading_date": "2022-06-03",
+          "ratio": "20:1",
+          "cumulative_split_multiple": 240,
+          "daily_return_pct": 1.9942811932
+        }
+      ],
+      "cumulative_split_multiple": 240,
+      "dividend_events": 0,
+      "adjusted_close_matches": 7412,
+      "split_continuity_tolerance_pct": 30.0
+    },
+    "cross_validation": {
+      "first_date": "2016-12-05",
+      "last_date": "2026-10-30",
+      "overlap_daily_days": 2490,
+      "overlap_month_ends": 119,
+      "overlap_monthly_returns": 118,
+      "missing_initial_days": 4922,
+      "missing_final_days": 0,
+      "daily_tolerance_pct": 0.1,
+      "monthly_tolerance_pct": 0.01,
+      "return_tolerance_pp": 0.01,
+      "daily_diagnostic_pct": 0.001,
+      "daily_over_tolerance": 0,
+      "monthly_over_tolerance": 0,
+      "returns_over_tolerance": 0,
+      "daily_over_diagnostic": 3,
+      "max_daily_diff_pct": 0.0520851562,
+      "max_monthly_diff_pct": 5.5424e-06,
+      "max_monthly_return_diff_pp": 8.6313e-06
+    },
+    "monthly_returns": {
+      "analyzed_returns": 353,
+      "average_pct": 3.4261082061,
+      "median_pct": 2.296819788,
+      "population_stddev_pct": 16.0465288754,
+      "highest": {
+        "date": "1998-06-30",
+        "return_pct": 126.3826704576
+      },
+      "lowest": {
+        "date": "2001-02-28",
+        "return_pct": -41.155234657
+      },
+      "up_months": 207,
+      "down_months": 146,
+      "flat_months": 0
+    },
+    "growth": {
+      "cumulative_multiple": 3204.6667466667,
+      "cagr_pct": 31.5760228759,
+      "calendar_cagr_pct": 31.5733913701
+    },
+    "drawdown": {
+      "monthly_max": {
+        "peak_date": "1999-03-31",
+        "trough_date": "2001-09-28",
+        "drawdown_pct": -93.065699535,
+        "recovery_date": "2007-09-28",
+        "recovery_months": 72,
+        "peak_to_recovery_months": 102
+      },
+      "daily_max": {
+        "peak_date": "1999-12-10",
+        "trough_date": "2001-09-28",
+        "drawdown_pct": -94.4042179262
+      },
+      "episodes": [
+        {
+          "peak_date": "1999-03-31",
+          "trough_date": "2001-09-28",
+          "drawdown_pct": -93.065699535,
+          "recovery_date": "2007-09-28",
+          "recovery_months": 72,
+          "peak_to_recovery_months": 102
+        },
+        {
+          "peak_date": "2007-09-28",
+          "trough_date": "2008-11-28",
+          "drawdown_pct": -54.1599570585,
+          "recovery_date": "2009-09-30",
+          "recovery_months": 10,
+          "peak_to_recovery_months": 24
+        },
+        {
+          "peak_date": "2021-11-30",
+          "trough_date": "2022-12-30",
+          "drawdown_pct": -52.0967645356,
+          "recovery_date": "2024-02-29",
+          "recovery_months": 14,
+          "peak_to_recovery_months": 27
+        }
+      ],
+      "new_peak_months": 85,
+      "below_peak_months": 269,
+      "below_threshold_months": 103,
+      "longest_without_new_peak_start": "1999-04-30",
+      "longest_without_new_peak_end": "2007-08-31",
+      "longest_without_new_peak_months": 101,
+      "average_drawdown_pct": -22.1846719703,
+      "last_drawdown_pct": -11.4993675878
+    }
+  }
+}
