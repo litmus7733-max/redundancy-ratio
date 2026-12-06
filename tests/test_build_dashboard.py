@@ -361,16 +361,22 @@ class PublishedDashboardTest(unittest.TestCase):
         json.loads(data_block(self.html))
 
     def test_only_rate_environments_1_5_10(self):
-        # 금리 0%·v1.0 결과는 없고, 1전장 미국·2전장 니케이225는 각각 1%·5%·10% 세 금리환경이 모두 있다
+        # 금리 0%·v1.0 결과는 없고, 1전장 미국·2전장 니케이225·3전장 아마존은 각각 1%·5%·10% 세 금리환경이 모두 있다
         data = json.loads(data_block(self.html))
         for r in data["runs"]:
             self.assertGreater(r["borrow_rate"], 0, r["folder"])
             self.assertNotEqual(r["rules"], "v1.0", r["folder"])
             self.assertNotIn("v1.0", r["folder"])
             self.assertNotIn("무이자", r["rate_label"])
-        for asset in ("SP500TR", "NIKKEI225"):
+        for asset in ("SP500TR", "NIKKEI225", "AMZN"):
             rates = sorted(r["borrow_rate"] for r in data["runs"] if r["asset"] == asset)
             self.assertEqual(rates, [0.01, 0.05, 0.10], asset)
+        self.assertEqual([b["title"] for b in data["battlefields"]],
+                         ["1전장 미국", "2전장 니케이225", "3전장 아마존"])
+        for r in data["runs"]:
+            if r["asset"] == "AMZN":
+                self.assertEqual([p["who"] for p in r["predictions"]],
+                                 ["PM(사용자)", "Planner(제미나이)"])
         self.assertIsInstance(data["reflections"], dict)
 
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")

@@ -41,12 +41,12 @@ ROOT = Path(__file__).resolve().parent.parent
 BATTLEFIELDS = {
     "SP500TR":   {"order": 1, "label": "미국",      "era": "미국의 시대",   "keywords": ["미국", "S&P"]},
     "NIKKEI225": {"order": 2, "label": "니케이225", "era": "무력감의 시대", "keywords": ["니케이"]},
-    "HSI":       {"order": 3, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍"]},
-    "KOSDAQ":    {"order": 4, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
-    "GOLD":      {"order": 5, "label": "금",        "era": "연금술의 시대", "keywords": ["금(", "연금술"]},
-    "OIL":       {"order": 6, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},
-    "NASDAQ100": {"order": 7, "label": "나스닥100", "era": "광기의 시대",   "keywords": ["나스닥"]},
-    "AMZN":      {"order": 8, "label": "아마존",    "era": "베조스의 시대", "keywords": ["아마존", "베조스"]},
+    "AMZN":      {"order": 3, "label": "아마존",    "era": "베조스의 시대", "keywords": ["아마존", "베조스"]},
+    "HSI":       {"order": 4, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍"]},
+    "KOSDAQ":    {"order": 5, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
+    "GOLD":      {"order": 6, "label": "금",        "era": "연금술의 시대", "keywords": ["금(", "연금술"]},
+    "OIL":       {"order": 7, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},
+    "NASDAQ100": {"order": 8, "label": "나스닥100", "era": "광기의 시대",   "keywords": ["나스닥"]},
 }
 DEFAULT_ASSET = "SP500TR"   # asset 항목이 없는 옛 시나리오(v1.0, us_r1~r3)는 S&P 500 TR
 
