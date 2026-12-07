@@ -1,4 +1,4 @@
-"""백테스트 엔진 v1.3 시험(v1.0·v1.2 시험 포함).
+"""백테스트 엔진 v1.4 시험(v1.0·v1.2 시험 포함).
 
 - 손계산 시험은 가상 자료 6개월(주가 100, 110, 88, 66, 99, 89.1 / 정크 스프레드 2, 6, 9, 7.5, 3, 3)로 한다.
   v1.0(7명) 기대값은 보고서 reports/2026-11-29_backtest_engine_v1.0.md 의 표와 같다.
@@ -596,9 +596,9 @@ class CliEnv:
         self.scenario = self.dir / "scenario_test.json"
         self.scenario.write_text(json.dumps(sc, ensure_ascii=False))
 
-    def run(self, *args):
+    def run(self, *args, cwd=None):
         return subprocess.run([sys.executable, "-B", str(self.dir / "scripts" / "backtest.py"), *args],
-                              cwd=self.dir, capture_output=True, text=True)
+                              cwd=self.dir if cwd is None else cwd, capture_output=True, text=True)
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -1497,7 +1497,7 @@ class TestCliV14(unittest.TestCase):
             self.assertEqual((da / name).read_bytes(), (db / name).read_bytes(), name)
         ra, rb = (json.loads((d / "run.json").read_text(encoding="utf-8")) for d in dirs)
         self.assertEqual(ra["outputs"], rb["outputs"])
-        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.3", "v1.4"))
+        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.4", "v1.4"))
         self.assertEqual(ra["asset"], "SP500TR")
         self.assertEqual(ra["assumptions"], bt.assumptions_for("2000-01"))
         js = next(a for a in ra["assumptions"] if a.startswith("JS 계열"))
@@ -1537,6 +1537,187 @@ class TestCliV14(unittest.TestCase):
             self.assertEqual(list((env.dir / "results").iterdir()), [])
         finally:
             env.close()
+
+
+class TestRateSchedule(unittest.TestCase):
+    @staticmethod
+    def segment(start, end, borrow=0.01, cash=0.05):
+        return {"from": start, "to": end, "borrow_rate": borrow, "cash_rate": cash}
+
+    def setUp(self):
+        self.sc = v14(None, None, start_month="2006-11", rate_schedule=[
+            self.segment("2006-10", "2006-12", 0.12, 0.24),
+            self.segment("2007-01", None, 1.2, 0.6),
+        ])
+
+    def test_hand_calculated_cash_and_debt_across_both_duel_boundaries(self):
+        # 주가 고정. 절제형은 순자산의 절반을 현금으로, 인내형은 순자산만큼을 부채로 보유한다.
+        # 현금 이자는 12월 2%, 1·2월 5%, 부채 이자는 각각 1%, 10%를 전월 말 잔고에 적용한다.
+        expectations = {
+            "현금": ("restrained", 0.5, [Fraction(x) for x in ("200", "402", "612.05", "827.35125")]),
+            "부채": ("patient", -1, [Fraction(x) for x in ("200", "398", "558.2", "702.38")]),
+        }
+        participants = [{"short": name, "name": name, "style": style, "signal": {"type": "fixed", "rr": rr}}
+                        for name, (style, rr, _) in expectations.items()]
+        for year in (2006, 2016):
+            with self.subTest(year=year):
+                dates = [f"{year}-11-30", f"{year}-12-31", f"{year + 1}-01-31", f"{year + 1}-02-28"]
+                sc = dict(self.sc, start_month=dates[0][:7], participants=participants, rate_schedule=[
+                    self.segment(f"{year}-10", f"{year}-12", 0.12, 0.24),
+                    self.segment(f"{year + 1}-01", None, 1.2, 0.6),
+                ])
+                records, _ = bt.run(bt.validate_scenario(sc), months([100] * 4, [5] * 4, dates))
+                for name, (_, rr, net_worths) in expectations.items():
+                    rows = by(records, name)
+                    self.assertEqual([row["date"] for row in rows], dates)
+                    for row, net_worth in zip(rows, net_worths):
+                        self.assertEqual(row["status"], "alive")
+                        self.assertAlmostEqual(row["net_worth_before_income"], float(net_worth - 200), places=9)
+                        self.assertAlmostEqual(row["net_worth"], float(net_worth), places=9)
+                        self.assertAlmostEqual(row["stock"], float(net_worth * (1 - rr)), places=9)
+                        self.assertAlmostEqual(row["cash"], float(net_worth / 2) if rr > 0 else 0, places=9)
+                        self.assertAlmostEqual(row["debt"], float(net_worth) if rr < 0 else 0, places=9)
+
+    def test_rate_jump_bankrupts_before_income_on_first_month_of_segment(self):
+        # 12월 주식 400·부채 200. 1월 연 1800% → 월 150%로 부채 500, 순자산 −100.
+        # 1월에 소득 200을 넣으면 살 수 있지만, 그 전에 파산한다. 현금 보유자는 계속 계산한다.
+        participants = [p for p in self.sc["participants"] if p["short"] in ("신중", "용기")]
+        investor = next(p for p in participants if p["short"] == "용기")
+        investor["signal"]["rr"] = -1
+        sc = dict(self.sc, start_month="2006-12", participants=participants, rate_schedule=[
+            self.segment("2006-12", "2006-12", 0, 0),
+            self.segment("2007-01", None, 18, 0),
+        ])
+        dates = ["2006-12-29", "2007-01-31", "2007-02-28"]
+        records, summary = bt.run(bt.validate_scenario(sc), months([100] * 3, [5] * 3, dates))
+        first, failed = by(records, "용기")
+        self.assertEqual((first["stock"], first["debt"], first["net_worth"]), (400, 200, 200))
+        self.assertEqual((failed["date"], failed["status"], failed["cum_income"]), (dates[1], "bankrupt", 200))
+        self.assertEqual((failed["stock"], failed["debt"], failed["net_worth_before_income"]), (400, 500, -100))
+        self.assertEqual((failed["target_rr"], failed["actual_rr"]), (None, None))
+        self.assertEqual([r["date"] for r in by(records, "신중")], dates)
+        self.assertEqual(summary[-1]["bankrupt_date"], dates[1])
+
+    def test_constant_schedules_match_scalar_csv_bytes_and_sha256(self):
+        for rate in (0, 0.01, 0.05, 0.10):
+            with self.subTest(rate=rate):
+                fixed = v14(rate, rate, start_month="2000-01", end_month="2000-06")
+                scheduled = dict(fixed, borrow_rate=None, cash_rate=None, rate_schedule=[
+                    self.segment("2000-01", "2000-02", rate, rate),
+                    self.segment("2000-03", "2000-04", rate, rate),
+                    self.segment("2000-05", "2000-06", rate, rate),
+                ])
+                baseline = bt.run(bt.validate_scenario(fixed), months(dates=DATES))
+                for sc in (scheduled, dict(fixed, rate_schedule=None)):
+                    actual = bt.run(bt.validate_scenario(sc), months(dates=DATES))
+                    for to_csv, previous, current in zip((bt.records_csv, bt.summary_csv), baseline, actual):
+                        expected, result = to_csv(previous), to_csv(current)
+                        self.assertEqual(result, expected)
+                        self.assertEqual(bt.sha256_bytes(result), bt.sha256_bytes(expected))
+
+    def test_invalid_schedule_shapes_and_conflicting_rates_rejected(self):
+        for schedule in ([], {}, "rate", [None], ["segment"]):
+            with self.subTest(schedule=schedule), self.assertRaises(bt.InputError):
+                bt.validate_scenario(dict(self.sc, rate_schedule=schedule))
+        first, last = self.sc["rate_schedule"]
+        for key in first:
+            segment = {k: v for k, v in first.items() if k != key}
+            with self.subTest(missing_key=key), self.assertRaises(bt.InputError):
+                bt.validate_scenario(dict(self.sc, rate_schedule=[segment, last]))
+        for borrow, cash in ((0, 0), (0, None), (None, 0)):
+            with self.subTest(borrow=borrow, cash=cash), self.assertRaises(bt.InputError):
+                bt.validate_scenario(dict(self.sc, borrow_rate=borrow, cash_rate=cash))
+        for scalar in (v14(None, None), v14(None, None, rate_schedule=None)):
+            with self.assertRaises(bt.InputError):
+                bt.validate_scenario(scalar)
+
+    def test_invalid_segment_periods_rejected(self):
+        first, last = self.sc["rate_schedule"]
+        invalid = {
+            "overlap": [first, dict(last, **{"from": "2006-12"})],
+            "gap": [first, dict(last, **{"from": "2007-02"})],
+            "out of order": [dict(first, to="2007-03"), dict(last, **{"from": "2006-09"})],
+            "from after to": [dict(first, to="2006-09"), last],
+            "open middle": [dict(first, to=None), last],
+            "starts too late": [dict(first, **{"from": "2006-12"}), last],
+            "bad from month": [first, dict(last, **{"from": "2007-13"})],
+            "bad to month": [dict(first, to="2006-13"), last],
+            "non-string from": [dict(first, **{"from": None}), last],
+            "non-string to": [dict(first, to=200612), last],
+        }
+        for case, schedule in invalid.items():
+            with self.subTest(case=case), self.assertRaises(bt.InputError):
+                bt.validate_scenario(dict(self.sc, rate_schedule=schedule))
+        with self.assertRaises(bt.InputError):
+            bt.validate_scenario(dict(self.sc, end_month="2007-02", rate_schedule=[first, dict(last, to="2007-01")]))
+
+    def test_invalid_segment_rates_rejected(self):
+        for key in ("borrow_rate", "cash_rate"):
+            for value in (-0.01, float("nan"), float("inf"), float("-inf"), True, False, None, "0.01", 10 ** 400):
+                with self.subTest(key=key, value=value), self.assertRaises(bt.InputError):
+                    segment = dict(self.sc["rate_schedule"][0], **{key: value})
+                    bt.validate_scenario(dict(self.sc, rate_schedule=[segment, self.sc["rate_schedule"][1]]))
+
+    def test_runtime_requires_schedule_coverage_even_for_first_month(self):
+        first, last = self.sc["rate_schedule"]
+        sc = bt.validate_scenario(dict(self.sc, end_month=None, rate_schedule=[first, dict(last, to="2007-01")]))
+        for dates, uncovered in ((["2006-09-29"], "2006-09"), (["2007-02-28"], "2007-02"),
+                                 (["2007-01-31", "2007-02-28"], "2007-02")):
+            with self.subTest(dates=dates), self.assertRaisesRegex(bt.InputError, uncovered):
+                bt.run(sc, months(dates=dates))
+
+    def test_cli_custom_results_dir_assumptions_and_reproduce(self):
+        dates = ["2006-11-30", "2006-12-29", "2007-01-31", "2007-02-28"]
+        env = CliEnv(dates=dates, base=self.sc)
+        self.addCleanup(env.close)
+        run_id = "20261207T000001Z"
+        folder = f"backtest_test_{run_id}"
+        with tempfile.TemporaryDirectory() as temp:
+            outside = Path(temp)
+            for option, output_dir in (("results/duel", env.dir / "results/duel"),
+                                       (str(outside / "output"), outside / "output")):
+                with self.subTest(results_dir=option):
+                    args = ("--scenario", str(env.scenario), "--run-id", run_id, "--results-dir", option)
+                    result = env.run(*args, cwd=outside)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(str(Path(option) / folder), result.stdout)
+                    directory = output_dir / folder
+                    self.assertEqual(list(output_dir.iterdir()), [directory])
+                    run = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+                    *base_assumptions, interest = run["assumptions"]
+                    self.assertEqual(base_assumptions, bt.assumptions_for("2006-11"))
+                    for phrase in ("rate_schedule", "월 t", "1-b", "연이율 ÷ 12", "전월 말", "첫 달"):
+                        self.assertIn(phrase, interest)
+                    result = env.run("--reproduce", str(directory), cwd=outside)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("재현 성공", result.stdout)
+                    result = env.run(*args, cwd=outside)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("결과 폴더가 이미 있음", result.stderr)
+
+    def test_all_generated_duel_scenarios_validate_and_match_game_codes(self):
+        from scripts import build_game
+
+        directory = REPO / "scenarios" / "duel"
+        paths = {p.stem: p for p in directory.glob("*.json")}
+        self.assertEqual(len(paths), 81)
+        self.assertEqual(set(paths), {f"duel_{bf}_{combo}" for bf in ("us", "nk225", "amzn")
+                                      for combo in build_game.COMBOS})
+        changed = {"scenario_id", "description", "borrow_rate", "cash_rate", "rate_schedule"}
+        rates = {"L": 0.01, "M": 0.05, "H": 0.10}
+        for bf in ("us", "nk225", "amzn"):
+            base = bt.load_scenario(directory.parent / f"{bf}_r1.json")
+            periods = ((base["start_month"], "2006-12"), ("2007-01", "2016-12"), ("2017-01", None))
+            for combo in build_game.COMBOS:
+                scenario_id = f"duel_{bf}_{combo}"
+                with self.subTest(scenario_id=scenario_id):
+                    sc = bt.load_scenario(paths[scenario_id])
+                    self.assertEqual(sc["scenario_id"], scenario_id)
+                    self.assertEqual(sc["rate_schedule"], [self.segment(start, end, rates[code], rates[code])
+                                                           for (start, end), code in zip(periods, combo)])
+                    self.assertEqual(build_game.schedule_code(sc, scenario_id), combo)
+                    self.assertEqual({k: v for k, v in sc.items() if k not in changed},
+                                     {k: v for k, v in base.items() if k not in changed})
 
 
 @unittest.skipUnless((REPO / "data" / "manifests" / "20261128T050030Z.json").is_file()

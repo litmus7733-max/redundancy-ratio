@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.3.
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.4.
 
 시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
 참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
@@ -26,6 +26,7 @@ v1.2 변경(v1.0 대비): 시나리오의 borrow_rate(차입 연이율)·cash_ra
 위 ①-b 이자 정산을 한다. 두 값이 0이면 v1.0과 비트 단위로 같은 결과를 낸다(v1.0 결과의 --reproduce 일치).
 v1.3은 SP500TR, NIKKEI225, AMZN 전장을 지원한다. v1.0의 핵심 시뮬레이션 수식과
 v1.2에서 추가한 이자 정산 수식은 동일하다. 초기 자산·거래비용·세금은 0만 받는다.
+v1.4는 해당 월의 연이율을 지정하는 rate_schedule 과 결과 위치를 지정하는 --results-dir 를 지원한다.
 """
 
 import argparse
@@ -41,7 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unicodedata import east_asian_width
 
-ENGINE_VERSION = "1.3"
+ENGINE_VERSION = "1.4"
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
 
@@ -89,8 +90,14 @@ ASSUMPTIONS = [
 ]
 
 
-def assumptions_for(start_month):
-    return [text.replace("시작 월(1997-01) 말", f"시작 월({start_month}) 말") for text in ASSUMPTIONS]
+def assumptions_for(start_month, has_rate_schedule=False):
+    assumptions = [text.replace("시작 월(1997-01) 말", f"시작 월({start_month}) 말") for text in ASSUMPTIONS]
+    if has_rate_schedule:
+        assumptions.append(
+            "구간별 금리(rate_schedule)는 월 t의 1-b 이자 정산에 월 t가 속한 구간의 연이율 ÷ 12를 사용한다. "
+            "전월 말 현금·부채에 적용하며 첫 달은 정산하지 않는다."
+        )
+    return assumptions
 
 
 class InputError(Exception):
@@ -143,6 +150,56 @@ def fmt(x):
 
 # ---------------------------------------------------------------- 시나리오
 
+def _month_index(ym):
+    return int(ym[:4]) * 12 + int(ym[5:7])
+
+
+def _validate_rates(sc):
+    rate_keys = ("borrow_rate", "cash_rate")
+    schedule = sc.get("rate_schedule")
+    if schedule is None:
+        for key in rate_keys:
+            if _finite_number(sc[key], key) < 0:
+                raise InputError(f"시나리오: {key} 는 0 이상이어야 함")
+        return
+
+    if any(sc[key] is not None for key in rate_keys):
+        raise InputError("시나리오: rate_schedule 지정 시 borrow_rate·cash_rate 는 모두 null 이어야 함")
+    if not isinstance(schedule, list) or not schedule:
+        raise InputError("시나리오: rate_schedule 은 비어 있지 않은 배열이어야 함")
+
+    previous_end = None
+    for i, segment in enumerate(schedule):
+        label = f"rate_schedule {i + 1}구간"
+        if not isinstance(segment, dict) or not {"from", "to", *rate_keys}.issubset(segment):
+            raise InputError(f"{label}: from, to, borrow_rate, cash_rate 가 있는 객체여야 함")
+        start, end = segment["from"], segment["to"]
+        if not isinstance(start, str) or not MONTH_RE.fullmatch(start):
+            raise InputError(f"{label}: from 형식 오류(문자열 YYYY-MM)")
+        if end is None:
+            if i != len(schedule) - 1:
+                raise InputError(f"{label}: to 는 마지막 구간에서만 null 가능")
+        elif not isinstance(end, str) or not MONTH_RE.fullmatch(end):
+            raise InputError(f"{label}: to 형식 오류(문자열 YYYY-MM 또는 null)")
+
+        start_index = _month_index(start)
+        end_index = _month_index(end) if end is not None else None
+        if end_index is not None and start_index > end_index:
+            raise InputError(f"{label}: from 이 to 보다 늦음")
+        if i == 0 and start_index > _month_index(sc["start_month"]):
+            raise InputError(f"{label}: from 이 시나리오 start_month 보다 늦음")
+        if previous_end is not None and start_index != previous_end + 1:
+            raise InputError(f"{label}: 이전 구간 다음 달에 시작해야 함(겹침·누락·역순 불가)")
+        for key in rate_keys:
+            if _finite_number(segment[key], f"{label}.{key}") < 0:
+                raise InputError(f"{label}: {key} 는 0 이상이어야 함")
+        previous_end = end_index
+
+    end_month = sc.get("end_month")
+    if end_month is not None and previous_end is not None and previous_end < _month_index(end_month):
+        raise InputError("시나리오: rate_schedule 마지막 구간의 to 가 end_month 보다 앞섬")
+
+
 def validate_scenario(sc):
     if not isinstance(sc, dict):
         raise InputError("시나리오: JSON 객체가 아님")
@@ -160,9 +217,6 @@ def validate_scenario(sc):
         raise InputError("시나리오: data_run_id 형식 오류")
     if not isinstance(sc["asset"], str) or sc["asset"] not in ASSETS:
         raise InputError(f"시나리오: 지원하지 않는 asset (지원 자산: {', '.join(ASSETS)})")
-    for key in ("borrow_rate", "cash_rate"):
-        if _finite_number(sc[key], key) < 0:
-            raise InputError(f"시나리오: {key} 는 0 이상이어야 함")
     for key in ("initial_assets", "transaction_cost", "tax"):
         if _finite_number(sc[key], key) != 0:
             raise InputError(f"시나리오: v{ENGINE_VERSION} 엔진은 {key}=0 만 지원")
@@ -177,6 +231,7 @@ def validate_scenario(sc):
             raise InputError(f"시나리오: {key} 형식 오류(문자열 YYYY-MM)")
     if sc.get("end_month") is not None and sc["end_month"] < sc["start_month"]:
         raise InputError("시나리오: end_month 가 start_month 보다 앞섬")
+    _validate_rates(sc)
     ps = sc["participants"]
     if not isinstance(ps, list) or not ps:
         raise InputError("시나리오: participants 가 비어 있음")
@@ -471,14 +526,28 @@ def run(scenario, months):
     """months: 시나리오 기간의 월말 자료 [{date, price, spread}] (시간순). 반환: (records, summary)"""
     months = add_drawdowns(months)
     income = float(scenario["monthly_income"])
-    borrow_rate = float(scenario["borrow_rate"])
-    cash_rate = float(scenario["cash_rate"])
+    schedule = scenario.get("rate_schedule")
+    if schedule is None:
+        borrow_rate = float(scenario["borrow_rate"])
+        cash_rate = float(scenario["cash_rate"])
+    else:
+        segments = iter(schedule)
+        segment = next(segments, None)
     participants = scenario["participants"]
     states = {p["short"]: {"stock": 0.0, "cash": 0.0, "debt": 0.0, "cum_income": 0.0} for p in participants}
     per = {p["short"]: [] for p in participants}
     bankrupt = {}
     records = []
     for i, m in enumerate(months):
+        if schedule is not None:
+            ym = m["date"][:7]
+            month_index = _month_index(ym)
+            while segment is not None and segment["to"] is not None and month_index > _month_index(segment["to"]):
+                segment = next(segments, None)
+            if segment is None or month_index < _month_index(segment["from"]):
+                raise InputError(f"rate_schedule 에 {ym} 금리 구간 없음")
+            borrow_rate = float(segment["borrow_rate"])
+            cash_rate = float(segment["cash_rate"])
         growth = None if i == 0 else m["price"] / months[i - 1]["price"]
         for p in participants:
             s = p["short"]
@@ -543,13 +612,21 @@ def compute(root, scenario):
     return outputs, info, summary
 
 
-def write_result(root, scenario_bytes, scenario, run_id):
+def _display_path(path, root):
+    path = path.resolve()
+    try:
+        return path.relative_to(Path(root).resolve())
+    except ValueError:
+        return path
+
+
+def write_result(root, scenario_bytes, scenario, run_id, results_dir=None):
     outputs, info, summary = compute(root, scenario)
-    results = Path(root) / "results"
+    results = Path(root) / ("results" if results_dir is None else results_dir)
     final = results / f"backtest_{scenario['scenario_id']}_{run_id}"
     staging = results / f".staging_backtest_{run_id}"
     if final.exists() or staging.exists():
-        raise InputError(f"결과 폴더가 이미 있음(덮어쓰지 않음): {final.relative_to(root)}")
+        raise InputError(f"결과 폴더가 이미 있음(덮어쓰지 않음): {_display_path(final, root)}")
     staging.mkdir(parents=True)
     files = dict(outputs)
     files["scenario.json"] = scenario_bytes
@@ -568,7 +645,7 @@ def write_result(root, scenario_bytes, scenario, run_id):
         "outputs": {name: sha256_bytes(data) for name, data in outputs.items()},
         "bankrupt": [{"participant": s["participant"], "date": s["bankrupt_date"]}
                      for s in summary if s["status"] == "bankrupt"],
-        "assumptions": assumptions_for(scenario["start_month"]),
+        "assumptions": assumptions_for(scenario["start_month"], scenario.get("rate_schedule") is not None),
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     with open(staging / "run.json", "w", encoding="utf-8") as f:
@@ -646,6 +723,7 @@ def main(argv=None):
     g.add_argument("--scenario", help="시나리오 JSON 경로")
     g.add_argument("--reproduce", help="재현 확인할 결과 폴더")
     ap.add_argument("--run-id", help="실행 ID 지정(시험용, 형식 YYYYMMDDTHHMMSSZ)")
+    ap.add_argument("--results-dir", type=Path, help="결과 상위 폴더(상대 경로는 저장소 기준, 기본값 results)")
     args = ap.parse_args(argv)
     try:
         if args.reproduce:
@@ -658,8 +736,8 @@ def main(argv=None):
             raise InputError("--run-id 형식 오류")
         scenario_bytes = Path(args.scenario).read_bytes()
         scenario = validate_scenario(json.loads(scenario_bytes.decode("utf-8")))
-        final, summary = write_result(ROOT, scenario_bytes, scenario, run_id)
-        print(f"결과: {final.relative_to(ROOT)}")
+        final, summary = write_result(ROOT, scenario_bytes, scenario, run_id, results_dir=args.results_dir)
+        print(f"결과: {_display_path(final, ROOT)}")
         print_summary(summary)
         return 0
     except InputError as e:

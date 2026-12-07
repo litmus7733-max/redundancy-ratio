@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""기존 R1 시나리오를 바탕으로 대결 모드 시나리오 81개를 생성한다."""
+
+import itertools
+import json
+
+import backtest
+
+
+BATTLEFIELDS = {"us": "미국", "nk225": "니케이225", "amzn": "아마존"}
+RATES = {"L": 0.01, "M": 0.05, "H": 0.10}
+
+
+def main():
+    scenarios_dir = backtest.ROOT / "scenarios"
+    generated = {}
+    for bf, name in BATTLEFIELDS.items():
+        base = backtest.load_scenario(scenarios_dir / f"{bf}_r1.json")
+        periods = ((base["start_month"], "2006-12"), ("2007-01", "2016-12"), ("2017-01", None))
+        for codes in itertools.product(RATES, repeat=3):
+            combo = "".join(codes)
+            scenario_id = f"duel_{bf}_{combo}"
+            schedule = []
+            labels = []
+            for (start, end), code in zip(periods, codes):
+                rate = RATES[code]
+                schedule.append({"from": start, "to": end, "borrow_rate": rate, "cash_rate": rate})
+                labels.append(f"{start}~{end or '마지막 월'} 연 {rate:.0%}")
+            scenario = dict(
+                base,
+                scenario_id=scenario_id,
+                description=f"{name} 전장 대결 조합 {combo}. 차입·저축 공통 금리 3구간은 {', '.join(labels)}이다.",
+                borrow_rate=None,
+                cash_rate=None,
+                rate_schedule=schedule,
+            )
+            backtest.validate_scenario(scenario)
+            generated[scenario_id] = scenario
+
+    output_dir = scenarios_dir / "duel"
+    output_dir.mkdir(exist_ok=True)
+    for scenario_id, scenario in generated.items():
+        data = json.dumps(scenario, ensure_ascii=False, indent=1) + "\n"
+        (output_dir / f"{scenario_id}.json").write_text(data, encoding="utf-8")
+    print(f"대결 시나리오 {len(generated)}개 생성 완료 ({output_dir.relative_to(backtest.ROOT)})")
+
+
+if __name__ == "__main__":
+    main()
