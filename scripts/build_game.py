@@ -23,6 +23,7 @@
 Python 표준 라이브러리만 쓴다.
 """
 import argparse
+import base64
 import itertools
 import json
 import re
@@ -34,6 +35,9 @@ import build_dashboard as bd  # noqa: E402  (결과 읽기·검산·안전 점�
 
 ROOT = bd.ROOT
 PLACEHOLDER = "__RR_GAME_JSON__"
+# 그림 파일(scripts/game_assets/*.png)은 템플릿의 "__ASSET_<파일 이름>__" 자리에 data URI로 넣는다(외부 주소 없음).
+ASSET_DIR = Path(__file__).resolve().parent / "game_assets"
+ASSET_RE = re.compile(r"__ASSET_([A-Za-z0-9_]+)__")
 DATA_RE = re.compile(r'<script type="application/json" id="rr-data">(.*?)</script>', re.S)
 HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD"]
 RATE_CODE = {0.01: "L", 0.05: "M", 0.10: "H"}
@@ -223,6 +227,13 @@ def render(game):
         html = template.replace(PLACEHOLDER, bd.embed_json(game))
     except ValueError as e:
         raise GameBuildError(f"내장 자료에 유한하지 않은 수치: {e}")
+
+    def asset(m):
+        p = ASSET_DIR / f"{m.group(1)}.png"
+        if not p.exists():
+            raise GameBuildError(f"그림 파일 없음: scripts/game_assets/{p.name}")
+        return "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode("ascii")
+    html = ASSET_RE.sub(asset, html)
     m = bd.EXTERNAL_REF.search(html) or bd.URL_TEXT.search(html)
     if m:
         raise GameBuildError(f"외부 자원 참조가 들어감: {m.group(0)!r}")

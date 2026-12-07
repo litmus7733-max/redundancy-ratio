@@ -142,6 +142,16 @@
   .flash-H { animation: redflash .9s ease-out; }
   @keyframes redflash { 0% { box-shadow: 0 0 0 0 rgba(255,40,40,.0); background: #3a0f16; } 30% { box-shadow: 0 0 0 10px rgba(255,40,40,.35); } 100% { box-shadow: 0 0 0 0 rgba(255,40,40,0); } }
   .flash-L { animation: party .9s ease-out; }
+  .pximg { image-rendering: pixelated; image-rendering: crisp-edges; }
+  .cutin { position: relative; width: 100%; max-width: 640px; border-radius: 14px; overflow: hidden; border: 3px solid #0b0e18;
+    box-shadow: 0 0 0 3px #ff3b3b, 0 8px 0 #0b0e18; animation: slam .45s cubic-bezier(.2,1.6,.4,1); }
+  .cutin svg { display: block; width: 100%; height: auto; }
+  .cutin .bubble { position: absolute; left: 12px; bottom: 12px; max-width: 58%; }
+  .cutin .bubble::before { display: none; }
+  .cutin .who { position: absolute; left: 12px; top: 10px; background: rgba(11,14,24,.8); color: #ffd0d0; font-size: 0.78rem; font-weight: 800;
+    padding: 2px 8px; border-radius: 999px; }
+  @keyframes slam { 0% { transform: scale(1.6) rotate(-4deg); opacity: 0; } 60% { transform: scale(.96) rotate(1deg); opacity: 1; } 100% { transform: none; } }
+  .roller.big-H { flex-direction: column; align-items: stretch; }
   @keyframes party { 0% { background: #12324a; } 100% { background: var(--card); } }
 
   .racehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -208,7 +218,7 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
-  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L { animation: none !important; } .row { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
@@ -219,6 +229,7 @@
     .face { grid-template-columns: 1fr; } .verdict .big { font-size: 2.3rem; }
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
     .speaker { min-width: 0; }
+    .cutin .bubble { position: static; max-width: none; border-radius: 0; box-shadow: none; }
   }
 </style>
 </head>
@@ -447,11 +458,19 @@ var RATE = {
        lines: ["전문가? 필요 없다! 레버리지 땡겨!", "빚은 공짜다 우끼끼! 🍌", "바나나도 대출로 산다!"] },
   M: { pct: "5%", name: "중금리", faces: "3·4", who: "영혼 없는 직장냥", bg: "#2a2f40",
        lines: ["적당히 5%로 타협...", "오늘도 무난하게 출근했습니다냥...", "이자도 월급도 그냥저냥..."] },
-  H: { pct: "10%", name: "고금리", faces: "5·6", who: "매파 의장", bg: "#b3122b",
+  H: { pct: "10%", name: "고금리", faces: "5·6", who: "매파 파월 (패러디)", bg: "#b3122b",
+       face: "__ASSET_rate_H_face__", banner: "__ASSET_rate_H_banner__",
        lines: ["인플레 잡을 때까지 숨 참아라. 10% 빔!", "매파는 웃지 않는다. 금리 빔 발사!", "빚진 자들이여, 참회하라!"] }
 };
 function faceCode(n) { return n <= 2 ? "L" : n <= 4 ? "M" : "H"; }
-function rp(c, size) { return por(c, size, RATE[c].bg); }
+/* PM이 준 그림(10% 캐릭터)은 data URI로 들어 있다. SVG 안에 넣어 도트 느낌 그대로(pixelated) 키운다. */
+function svgImg(src, w, h) {
+  return '<svg class="px" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true"><image class="pximg" href="' + src + '" width="' + w + '" height="' + h + '"/></svg>';
+}
+function rp(c, size) {
+  if (RATE[c].face) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + RATE[c].bg + ';padding:0;overflow:hidden">' + svgImg(RATE[c].face, 96, 96) + "</span>";
+  return por(c, size, RATE[c].bg);
+}
 var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 /* ---------- 저장 (막힌 환경에서도 오류 없이) ---------- */
@@ -628,8 +647,14 @@ function bind3() {
   if (S.dice.length > S.raced) { speak(S.dice.length - 1); runSeg(S.raced); } else showRoller();
 }
 function speak(k) {
-  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
-  document.getElementById("roller").innerHTML = dieHTML(n, "big") +
+  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0], el = document.getElementById("roller");
+  el.classList.toggle("big-H", c === "H" && !!r.banner);
+  if (c === "H" && r.banner) {
+    el.innerHTML = '<div class="cutin">' + svgImg(r.banner, 436, 236) + '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → 10% 고금리 · " + esc(r.who) + "</span>" +
+      '<div class="bubble">' + esc(line) + "</div></div>";
+    return;
+  }
+  el.innerHTML = dieHTML(n, "big") +
     '<div class="speaker">' + rp(c, "lg") + '<div><div class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + rateTag(c) + " · " + r.who + '</div><div class="bubble">' + esc(line) + "</div></div></div>";
 }
 function showRoller() {
@@ -641,6 +666,7 @@ function showRoller() {
     return;
   }
   var r = segRange(f, k);
+  el.classList.remove("big-H");
   el.innerHTML = '<span id="bigDie">' + dieHTML(0, "big") + '</span><div><div class="say">' + (k + 1) + "구간 <b>" + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
     "</b>의 금리를 정한다.</div>" + '<div class="cta" style="justify-content:flex-start;margin-top:8px"><button class="btn" type="button" id="rollBtn">🎲 주사위 던지기</button></div></div>';
   cta.innerHTML = "";
@@ -792,7 +818,8 @@ function stage4() {
 /* ---------- 시작 ---------- */
 document.getElementById("approxWarn").hidden = !DATA.approx;
 document.getElementById("footer").textContent = (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
-  "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. 등장 캐릭터는 실존 인물과 관계없다.";
+  "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
+  "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
 (function start() {
   if (!S.record) S.record = { w: 0, l: 0, d: 0 };
   if (S.field && !F()) S = fresh(true);
