@@ -16,6 +16,9 @@ data/local/
 # 백테스트 월별 기록: 절제B의 목표 RR로 스프레드 값을, 주식평가액 변화로 지수 월 수익률을 되돌려 알 수 있다.
 # 그래서 올리지 않는다(2026-11-29 PM 결정). 준비 중 폴더도 올리지 않는다.
 results/backtest_*/monthly_records.csv
+# 대결 모드 결과(results/duel/)도 같은 이유로 올리지 않는다(2026-12-07).
+results/duel/backtest_*/monthly_records.csv
+results/duel/.staging_backtest_*
 results/.staging_backtest_*
 
 # ------------------------------------------------------------------

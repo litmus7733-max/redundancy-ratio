@@ -1,0 +1,172 @@
+"""게임 「아홉 용사의 대결」 빌드(scripts/build_game.py) 시험.
+
+실제 대결 결과(results/duel/)가 아직 없으므로 임시 폴더에 가짜 결과를 만들어 읽기·검산·조립을 확인한다.
+가짜 결과는 이 시험 안에서만 쓰고 저장소에는 남기지 않는다.
+"""
+import csv
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import build_game as bg  # noqa: E402
+
+HEROES = bg.HEROES
+DATES = ["1997-01-31", "2006-12-29", "2007-01-31", "2016-12-30", "2017-01-31", "2026-10-30"]
+
+
+def write_fake_run(duel_dir, asset, code, final=None, bankrupt=None):
+    """조합 하나의 가짜 결과 폴더. final: {참가자: 최종 순자산}, bankrupt: {참가자: 파산 월말 날짜}."""
+    d = duel_dir / f"backtest_duel_{asset.lower()}_{code}_20261207T000000Z"
+    d.mkdir(parents=True)
+    rates = [bg.CODE_RATE[c] for c in code]
+    sched = [{"from": f, "to": t, "borrow_rate": r, "cash_rate": r} for f, t, r in
+             zip(["1997-01", "2007-01", "2017-01"], bg.SEG_TO, rates)]
+    (d / "scenario.json").write_text(json.dumps({"scenario_id": f"duel_{code}", "asset": asset,
+                                                 "borrow_rate": None, "cash_rate": None, "rate_schedule": sched}), encoding="utf-8")
+    (d / "run.json").write_text(json.dumps({"run_id": "20261207T000000Z", "asset": asset}), encoding="utf-8")
+    final = final or {h: 1000.0 * (i + 1) for i, h in enumerate(HEROES)}
+    bankrupt = bankrupt or {}
+    rows, monthly = [], []
+    for h in HEROES:
+        bdate = bankrupt.get(h)
+        nw_path = [200.0 + i for i in range(len(DATES))]
+        status = "alive"
+        if bdate:
+            k = DATES.index(bdate)
+            nw_path = nw_path[:k] + [-50.0]
+            final[h] = -50.0
+            status = "bankrupt"
+        else:
+            nw_path[-1] = final[h]
+        for i, v in enumerate(nw_path):
+            last = i == len(nw_path) - 1
+            monthly.append({"date": DATES[i], "participant": h,
+                            "status": "bankrupt" if (bdate and last) else "alive",
+                            "net_worth_before_income": v if (bdate and last) or i == 0 else v - 200 if v > 200 else v,
+                            "net_worth": v, "actual_rr": "" if (bdate and last) else "0.0"})
+        rows.append({"participant": h, "name": h, "status": status, "last_date": bdate or DATES[-1],
+                     "final_net_worth": final[h], "cum_income": 200 * len(nw_path), "irr_annual": "",
+                     "mdd": None, "max_debt": 0.0, "bankrupt_date": bdate or ""})
+    # 순위·최대낙폭은 대시보드 읽기 함수로 월별 기록에서 다시 계산한 값을 순위표에 넣는다(검산 통과용).
+    with (d / "monthly_records.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(monthly[0]))
+        w.writeheader(); w.writerows(monthly)
+    _, _, stats = bg.bd.read_monthly(d / "monthly_records.csv")
+    ranked = bg.assign_ranks([{"hero": r["participant"], "status": r["status"], "final_nw": r["final_net_worth"],
+                               "bankrupt": (r["bankrupt_date"] or "")[:7] or None, "row": r} for r in rows])
+    with (d / "summary.csv").open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["rank", "participant", "name", "status", "last_date", "final_net_worth",
+                                          "cum_income", "irr_annual", "mdd", "max_debt", "bankrupt_date"])
+        w.writeheader()
+        for x in ranked:
+            r = dict(x["row"]); r["rank"] = x["rank"]; r["mdd"] = repr(stats[r["participant"]]["mdd"])
+            w.writerow(r)
+    return d
+
+
+class BuildGameTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "docs").mkdir()
+        shutil.copy(ROOT / "docs" / "index.html", self.tmp / "docs" / "index.html")
+        self.duel = self.tmp / "results" / "duel"
+        self.duel.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = bg.main(list(argv), root=self.tmp)
+        return code, out.getvalue() + err.getvalue()
+
+    def embedded(self, path):
+        html = path.read_text(encoding="utf-8")
+        return json.loads(bg.re.search(r'id="rr-game">(.*?)</script>', html, bg.re.S).group(1))
+
+    def test_no_results_stops(self):
+        code, msg = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("대결 결과가 없음", msg)
+        self.assertFalse((self.tmp / "docs" / "game.html").exists())
+
+    def test_official_full_set(self):
+        for c in bg.COMBOS:
+            write_fake_run(self.duel, "SP500TR", c,
+                           bankrupt={"용기": "2007-01-31", "인내MDD": "2016-12-30"} if c == "HHH" else None)
+        code, msg = self.run_main()
+        self.assertEqual(code, 0, msg)
+        data = self.embedded(self.tmp / "docs" / "game.html")
+        self.assertFalse(data["approx"])
+        self.assertEqual([f["code"] for f in data["battlefields"]], ["SP500TR"])
+        f = data["battlefields"][0]
+        self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS))
+        self.assertEqual(f["seg_end"], [1, 3, 5])
+        hhh = {r["hero"]: r for r in f["combos"]["HHH"]["ranking"]}
+        self.assertEqual(hhh["인내MDD"]["rank"], 8)          # 늦게 파산한 쪽이 위
+        self.assertEqual(hhh["용기"]["rank"], 9)
+        self.assertEqual(hhh["유연MDD"]["rank"], 1)
+
+    def test_missing_combo_stops(self):
+        for c in bg.COMBOS[:-1]:
+            write_fake_run(self.duel, "SP500TR", c)
+        code, msg = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("1개 조합 없음", msg)
+
+    def test_boundary_mismatch_stops(self):
+        d = write_fake_run(self.duel, "SP500TR", "LMH")
+        scen = json.loads((d / "scenario.json").read_text(encoding="utf-8"))
+        scen["rate_schedule"][0]["to"] = "2007-06"
+        (d / "scenario.json").write_text(json.dumps(scen), encoding="utf-8")
+        code, msg = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("경계", msg)
+
+    def test_summary_monthly_mismatch_stops(self):
+        d = write_fake_run(self.duel, "SP500TR", "LLL")
+        text = (d / "summary.csv").read_text(encoding="utf-8").replace(",9000.0,", ",9001.0,")
+        (d / "summary.csv").write_text(text, encoding="utf-8")
+        code, msg = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("불일치", msg)
+
+    def test_approx_preview_never_in_docs(self):
+        code, msg = self.run_main("--approx-preview", str(self.tmp / "docs" / "preview.html"))
+        self.assertEqual(code, 1)
+        self.assertFalse((self.tmp / "docs" / "preview.html").exists())
+
+    def test_approx_preview_matches_fixed_rate_results(self):
+        out = self.tmp / "preview.html"
+        code, msg = self.run_main("--approx-preview", str(out))
+        self.assertEqual(code, 0, msg)
+        data = self.embedded(out)
+        self.assertTrue(data["approx"])
+        dash = bg.read_dashboard_data(self.tmp / "docs" / "index.html")
+        for f in data["battlefields"]:
+            for code_, rate in (("LLL", 0.01), ("MMM", 0.05), ("HHH", 0.10)):
+                official = next(r for r in dash["runs"] if r["asset"] == f["code"] and r["borrow_rate"] == rate)
+                want = {x["short"]: x["rank"] for x in official["ranking"]}
+                got = {x["hero"]: x["rank"] for x in f["combos"][code_]["ranking"]}
+                self.assertEqual(got, want, f"{f['code']} {code_}")
+
+    def test_assign_ranks_ties(self):
+        rows = [{"hero": "a", "status": "alive", "final_nw": 5.0, "bankrupt": None},
+                {"hero": "b", "status": "alive", "final_nw": 5.0, "bankrupt": None},
+                {"hero": "c", "status": "bankrupt", "final_nw": -1.0, "bankrupt": "2001-02"},
+                {"hero": "d", "status": "bankrupt", "final_nw": -9.0, "bankrupt": "2001-02"},
+                {"hero": "e", "status": "bankrupt", "final_nw": -3.0, "bankrupt": "2000-12"}]
+        ranks = {r["hero"]: r["rank"] for r in bg.assign_ranks(rows)}
+        self.assertEqual(ranks, {"a": 1, "b": 1, "c": 3, "d": 3, "e": 5})
+
+
+if __name__ == "__main__":
+    unittest.main()
