@@ -110,10 +110,10 @@ class BuildGameTest(unittest.TestCase):
         f = data["battlefields"][0]
         self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS))
         self.assertEqual(f["seg_end"], [1, 3, 5])
-        hhh = {r["hero"]: r for r in f["combos"]["HHH"]["ranking"]}
-        self.assertEqual(hhh["인내MDD"]["rank"], 8)          # 늦게 파산한 쪽이 위
-        self.assertEqual(hhh["용기"]["rank"], 9)
-        self.assertEqual(hhh["유연MDD"]["rank"], 1)
+        hhh = {r["hero"]: r["rank"] for r in f["combos"]["HHH"]["ranking"]}
+        # 게임 6명만, 화면 이름으로, 6명 안에서 다시 매긴 순위(가짜 최종 순자산: 유연JS 8000 > 절제MDD 5000 > 신중 3000 > 성실 1000)
+        self.assertEqual(hhh, {"유연": 1, "절제": 2, "신중": 3, "성실": 4, "인내": 5, "용기": 6})   # 인내(MDD)가 용기보다 늦게 파산
+        self.assertEqual(sorted(f["combos"]["LLL"]["nw"]), sorted(bg.GAME_HEROES.values()))
 
     def test_missing_combo_stops(self):
         for c in bg.COMBOS[:-1]:
@@ -154,8 +154,10 @@ class BuildGameTest(unittest.TestCase):
         for f in data["battlefields"]:
             for code_, rate in (("LLL", 0.01), ("MMM", 0.05), ("HHH", 0.10)):
                 official = next(r for r in dash["runs"] if r["asset"] == f["code"] and r["borrow_rate"] == rate)
-                want = {x["short"]: x["rank"] for x in official["ranking"]}
-                got = {x["hero"]: x["rank"] for x in f["combos"][code_]["ranking"]}
+                # 공식 9명 순위에서 게임 6명의 앞뒤 순서가 그대로 유지되는지
+                want = [bg.GAME_HEROES[x["short"]] for x in sorted(official["ranking"], key=lambda x: x["rank"])
+                        if x["short"] in bg.GAME_HEROES]
+                got = [x["hero"] for x in sorted(f["combos"][code_]["ranking"], key=lambda x: x["rank"])]
                 self.assertEqual(got, want, f"{f['code']} {code_}")
 
     def test_assign_ranks_ties(self):

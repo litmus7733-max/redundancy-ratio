@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 아홉 용사의 대결</title>
+<title>Redundancy Ratio: 여섯 용사의 대결</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
-     외부 파일·CDN·웹 글꼴을 쓰지 않는다. 이 한 파일만으로 오프라인·file://·로컬 서버에서 열린다. -->
+     외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
   :root {
     --bg: #0e1220; --bg2: #151a2c; --card: #1b2136; --card2: #222a44; --ink: #eef0f7; --muted: #9aa3bd;
@@ -47,19 +47,25 @@
   .stage { animation: rise .35s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   .cta { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
-  .btn { border: 0; border-radius: 12px; padding: 12px 20px; font-weight: 700; background: var(--gold); color: var(--gold-ink); }
+  .btn { border: 0; border-radius: 12px; padding: 12px 20px; font-weight: 700; background: var(--gold); color: var(--gold-ink);
+    box-shadow: 0 4px 0 #a5822a; }
+  .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #a5822a; }
   .btn:disabled { opacity: 0.35; cursor: not-allowed; }
-  .btn.sub { background: var(--card2); color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+  .btn.sub { background: var(--card2); color: var(--ink); border: 1px solid var(--line); font-weight: 600; box-shadow: 0 4px 0 #11152a; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
   .note { color: var(--muted); font-size: 0.86rem; }
 
-  /* 엠블럼 */
-  .emb { flex: none; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-weight: 800;
-    font-size: 1.25rem; color: #10131d; position: relative; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
-  .emb i { position: absolute; bottom: -6px; right: -8px; font-style: normal; font-size: 0.6rem; font-weight: 800;
-    background: #10131d; color: var(--ink); border-radius: 6px; padding: 1px 4px; border: 1px solid var(--line); }
-  .emb.sm { width: 30px; height: 30px; border-radius: 9px; font-size: 0.9rem; }
-  .emb.sm i { font-size: 0.5rem; bottom: -5px; right: -7px; padding: 0 3px; }
+  /* 도트 초상화(인라인 SVG) */
+  .px { display: block; width: 100%; height: 100%; }
+  .por { flex: none; width: 46px; height: 46px; border-radius: 10px; padding: 3px; position: relative;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 0 0 2px #0b0e18; }
+  .por.sm { width: 30px; height: 30px; border-radius: 7px; padding: 2px; }
+  .por.md { width: 64px; height: 64px; border-radius: 12px; padding: 4px; }
+  .por.lg { width: 84px; height: 84px; border-radius: 14px; padding: 5px; }
+  .quote { font-style: normal; font-weight: 700; font-size: 0.85rem; color: var(--gold); }
+  .bubble { position: relative; background: #fffdf3; color: #1b1b2a; border-radius: 14px; padding: 9px 13px; font-weight: 800;
+    font-size: 0.95rem; line-height: 1.35; box-shadow: 0 3px 0 #0b0e18; }
+  .bubble::before { content: ""; position: absolute; left: -9px; top: 16px; border: 6px solid transparent; border-right: 9px solid #fffdf3; border-left: 0; }
 
   /* 1. 전장 */
   .field { padding: 22px; }
@@ -70,22 +76,25 @@
   .timeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
   .timeline div { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 0.85rem; }
   .timeline b { display: block; font-size: 0.95rem; }
-  .rule { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .rule div { border-radius: 12px; padding: 10px; text-align: center; font-size: 0.85rem; border: 1px solid var(--line); background: var(--bg2); }
-  .rule b { display: block; font-size: 1.05rem; }
+  .cast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .cast > div { border-radius: 14px; padding: 12px; border: 1px solid var(--line); background: var(--bg2); display: flex; flex-direction: column; gap: 8px; }
+  .cast .top { display: flex; gap: 10px; align-items: center; }
+  .cast .top b { display: block; font-size: 1.05rem; }
+  .cast .bubble { font-size: 0.85rem; }
+  .cast .bubble::before { left: 22px; top: -9px; border: 6px solid transparent; border-bottom: 9px solid #fffdf3; border-top: 0; }
 
   /* 2. 용사 */
-  .heroes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-  .hero { text-align: left; display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 2px solid var(--line);
+  .heroes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .hero { text-align: left; display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 2px solid var(--line);
     border-radius: 16px; padding: 14px; position: relative; transition: border-color .12s, transform .12s; }
-  .hero:not(:disabled):hover { border-color: var(--muted); }
+  .hero:not(:disabled):hover { border-color: var(--muted); transform: translateY(-2px); }
   .hero:disabled { cursor: default; }
   .hero.me { border-color: var(--me); box-shadow: 0 0 0 3px rgba(76,195,255,.2); }
   .hero.cpu { border-color: var(--cpu); box-shadow: 0 0 0 3px rgba(255,138,91,.2); }
-  .hero.scan { border-color: var(--cpu); transform: scale(1.02); }
-  .hero .head { display: flex; gap: 10px; align-items: center; }
-  .hero .nm { font-weight: 800; font-size: 1.08rem; white-space: nowrap; }
-  .hero .nm span { color: var(--muted); font-weight: 500; font-size: 0.82rem; margin-left: 6px; }
+  .hero.scan { border-color: var(--cpu); transform: scale(1.03); }
+  .hero .head { display: flex; gap: 12px; align-items: center; }
+  .hero .nm { font-weight: 900; font-size: 1.3rem; white-space: nowrap; letter-spacing: -0.02em; }
+  .hero .nm span { color: var(--muted); font-weight: 500; font-size: 0.82rem; margin-left: 6px; letter-spacing: 0; }
   .tag { display: inline-block; font-size: 0.7rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line);
     color: var(--muted); white-space: nowrap; margin-top: 3px; }
   .hero p { margin: 0; font-size: 0.86rem; }
@@ -98,14 +107,14 @@
   .mini { font-size: 0.75rem; color: var(--muted); }
 
   .vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-bottom: 18px; }
-  .vs .side { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 2px solid var(--line); min-width: 0; }
+  .vs .side { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 2px solid var(--line); min-width: 0; }
   .vs .side.me { border-color: var(--me); }
   .vs .side.cpu { border-color: var(--cpu); flex-direction: row-reverse; text-align: right; }
   .vs .side .lbl { font-size: 0.75rem; font-weight: 800; }
   .vs .side.me .lbl { color: var(--me); } .vs .side.cpu .lbl { color: var(--cpu); }
-  .vs .side .nm { font-weight: 800; font-size: 1.15rem; white-space: nowrap; }
+  .vs .side .nm { font-weight: 900; font-size: 1.4rem; white-space: nowrap; }
   .vs .side .sub { font-size: 0.8rem; color: var(--muted); }
-  .vs .x { font-weight: 900; font-size: 1.4rem; color: var(--gold); }
+  .vs .x { font-weight: 900; font-size: 1.8rem; color: var(--gold); text-shadow: 3px 3px 0 #a5822a; font-style: italic; }
 
   /* 3. 주사위 */
   .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -124,10 +133,16 @@
   .die.q { background: var(--bg2); border: 2px dashed var(--line); box-shadow: none; place-items: center; grid-template: 1fr / 1fr; color: var(--muted); font-weight: 800; }
   .die.roll { animation: shake .12s linear infinite; }
   @keyframes shake { 0% { transform: rotate(-12deg) translateY(-2px); } 50% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(-12deg) translateY(-2px); } }
-  .roller { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; min-height: 92px; }
+  .roller { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; min-height: 96px; }
   .roller .say { font-size: 1.05rem; }
   .roller .say b { color: var(--gold); }
+  .speaker { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 260px; }
+  .speaker .who { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
   .rate-L { color: #6fd6ff; } .rate-M { color: #f2c45a; } .rate-H { color: #ff7d7d; }
+  .flash-H { animation: redflash .9s ease-out; }
+  @keyframes redflash { 0% { box-shadow: 0 0 0 0 rgba(255,40,40,.0); background: #3a0f16; } 30% { box-shadow: 0 0 0 10px rgba(255,40,40,.35); } 100% { box-shadow: 0 0 0 0 rgba(255,40,40,0); } }
+  .flash-L { animation: party .9s ease-out; }
+  @keyframes party { 0% { background: #12324a; } 100% { background: var(--card); } }
 
   .racehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .clock { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
@@ -140,12 +155,12 @@
   .progress div { height: 100%; background: var(--line); position: relative; overflow: hidden; border-radius: 4px; }
   .progress div i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--gold); }
   .track { position: relative; }
-  .row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 40px 34px 84px 1fr; align-items: center; gap: 8px;
-    height: 40px; transition: transform .35s ease; border-radius: 10px; }
+  .row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 40px 34px 52px 1fr; align-items: center; gap: 8px;
+    height: 44px; transition: transform .35s ease; border-radius: 10px; }
   .row .rk { color: var(--muted); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .row .who { font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .who { font-weight: 800; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .lane { position: relative; height: 24px; }
-  .row .bar { height: 100%; border-radius: 7px; width: 0; transition: width .12s linear; min-width: 3px; opacity: .5; }
+  .row .bar { height: 100%; border-radius: 4px; width: 0; transition: width .12s linear; min-width: 3px; opacity: .5; }
   .row .val { position: absolute; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 700; white-space: nowrap;
     font-variant-numeric: tabular-nums; padding-left: 8px; color: var(--muted); }
   .row.me, .row.cpu { background: rgba(255,255,255,.05); }
@@ -156,6 +171,7 @@
   .row.cpu .rk::before { content: "🤖 "; font-size: 0.8rem; }
   .row.dead .bar { background: repeating-linear-gradient(45deg, #3a3f52 0 6px, #2d3142 6px 12px) !important; }
   .row.dead .val { color: var(--bad) !important; }
+  .row.dead .por { filter: grayscale(1) brightness(.6); }
   .ticker { min-height: 66px; margin-top: 8px; font-size: 0.88rem; color: var(--muted); }
   .ticker div:first-child { color: var(--ink); }
   .checkpoint { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); font-size: 0.95rem; }
@@ -163,15 +179,19 @@
   /* 4. 승부 */
   .verdict { text-align: center; padding: 26px 16px; }
   .verdict .big { font-size: 3rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
-  .verdict.win .big { color: var(--gold); } .verdict.lose .big { color: var(--bad); } .verdict.draw .big { color: var(--muted); }
+  .verdict .tagline { font-weight: 700; margin-top: 4px; }
+  .verdict.win .big { color: var(--gold); text-shadow: 4px 4px 0 #a5822a; } .verdict.lose .big { color: var(--bad); text-shadow: 4px 4px 0 #6a1d1d; }
+  .verdict.draw .big { color: var(--muted); }
   .pop { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
   @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
-  .path { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
-  .path span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; background: var(--bg2); }
+  .path { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  .path span { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 0.85rem; background: var(--bg2); }
   .face { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
   .face .card { display: flex; align-items: center; gap: 12px; border-width: 2px; }
   .face .card.me { border-color: var(--me); } .face .card.cpu { border-color: var(--cpu); }
-  .face .rank { font-size: 1.8rem; font-weight: 900; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .face .card.lost .por { filter: grayscale(1) brightness(.7); transform: rotate(-8deg); }
+  .face .rank { font-size: 1.8rem; font-weight: 900; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .face .rank small { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
   table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
   th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
   th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
@@ -188,22 +208,24 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
-  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll { animation: none !important; } .row { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
-    .row { grid-template-columns: 40px 30px 64px 1fr; gap: 6px; } .row .who { font-size: 0.8rem; }
-    .timeline, .rule { grid-template-columns: 1fr; }
+    .heroes { grid-template-columns: 1fr; }
+    .row { grid-template-columns: 40px 30px 44px 1fr; gap: 6px; } .row .who { font-size: 0.85rem; }
+    .timeline, .cast { grid-template-columns: 1fr; }
     .slots { gap: 5px; } .slot { flex-direction: column; text-align: center; gap: 4px; padding: 8px 4px; }
     .vs { grid-template-columns: 1fr; } .vs .x { text-align: center; } .vs .side.cpu { flex-direction: row; text-align: left; }
     .face { grid-template-columns: 1fr; } .verdict .big { font-size: 2.3rem; }
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
+    .speaker { min-width: 0; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 아홉 용사의 대결<small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결<small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
@@ -221,50 +243,229 @@
 "use strict";
 var DATA = JSON.parse(document.getElementById("rr-game").textContent);
 
-/* ---------- 고정 정보 ---------- */
+/* ---------- 도트 그림: 16x16 문자 지도('.' = 투명) + 팔레트 → 인라인 SVG ---------- */
+var SPR = {
+  "성실": { pal: {"k": "#1b1b2a", "h": "#3b2a20", "r": "#e04040", "s": "#f5c9a0", "m": "#a0503a", "w": "#f4f6fb", "b": "#2f5fd0", "c": "#7fd3ff", "g": "#c9d3e6"},
+    rows: ["................",
+      ".....kkkkkk.....",
+      "....khhhhhhk..c.",
+      "...khhhhhhhhk.c.",
+      "...krrrrrrrrkr..",
+      "...kssssssssk.rc",
+      "...kskksskkskcc.",
+      "...kssssssssk...",
+      "...ksssmmsssk.c.",
+      "....kssssssk....",
+      ".....kkkkkk.....",
+      "...kkwwbbwwkk...",
+      "..kwwwwbbwwwwk..",
+      "..kwwwwbbwwwwk..",
+      "..kgwwwbbwwwgk..",
+      "..kkkkkkkkkkkk.."] },
+  "용기": { pal: {"o": "#ff5a1f", "s": "#f0b48a", "w": "#ffffff", "r": "#ff1e1e", "m": "#5a0a0a", "t": "#ffffff", "k": "#5a0a0a", "g": "#c3cbd6", "b": "#7a4a24", "v": "#7a4a24"},
+    rows: ["o..o..o..o....g.",
+      ".oooooooooo..ggg",
+      "oooooooooooo.ggg",
+      ".osssssssso...b.",
+      ".swwswsswwws..b.",
+      ".swrwssswrws..b.",
+      ".ssssssssss...b.",
+      ".skmmmmmmmks..b.",
+      ".smtmtmtmtms.sb.",
+      "..smmmmmmms..sb.",
+      "...ssssssssss...",
+      "..vvvvvvvvvs....",
+      ".vsvvvvvvvsv....",
+      ".vsvvvvvvvsv....",
+      ".vvvvvvvvvvv....",
+      "..kk.....kk....."] },
+  "신중": { pal: {"h": "#8a94a6", "s": "#f5c9a0", "w": "#ffffff", "p": "#1b1b2a", "y": "#f2c45a", "B": "#2f6fd0", "L": "#8fb8ff"},
+    rows: ["................",
+      "......hhhh......",
+      "....hhhhhhhh....",
+      "...hhhhhhhhhh...",
+      "...hssssssssh...",
+      "...hswpsswpsh...",
+      "yyyyyyyyyyyyyyyy",
+      "yBBBBBBBBBBBBBBy",
+      "yBBBBBBLLBBBBBBy",
+      "yBBBBBLLLLBBBBBy",
+      "yBBBBBBLLBBBBBBy",
+      "yBBBBBBLLBBBBBBy",
+      ".yBBBBBBBBBBBBy.",
+      "..yBBBBBBBBBBy..",
+      "...yyBBBBBByy...",
+      ".....yyyyyy....."] },
+  "인내": { pal: {"r": "#ff4545", "s": "#f0c08e", "d": "#ff8f8f", "k": "#3a2a20", "o": "#f08a24", "O": "#b8601a", "b": "#6a3a1a"},
+    rows: ["..r.........r...",
+      "..r....r....r...",
+      "rrrrr..r..rrrrr.",
+      ".rrr.rrrrr.rrr..",
+      "..r...rrr...r...",
+      "....ssdsssss....",
+      "...ssssssssss...",
+      "...skkssskkss...",
+      "...ssssssssss...",
+      "...sssskkssss...",
+      "....ssssssss....",
+      ".....ssssss.....",
+      "...ooobbbbooo...",
+      "..oooOobboOooo..",
+      ".ooooOooooOoooo.",
+      ".ooooOooooOoooo."] },
+  "절제": { pal: {"h": "#2b2b3a", "s": "#f5c9a0", "g": "#1b1b2a", "l": "#bfe6ff", "m": "#a0503a", "j": "#3a4a6a", "w": "#f4f6fb", "c": "#d9dde6", "D": "#7ad67a", "n": "#6a7385"},
+    rows: ["................",
+      ".....hhhhhh.....",
+      "....hhhhhhhh....",
+      "...hhhhhhhhhh...",
+      "...hssssssssh...",
+      "...gggggggggg...",
+      "...gllgssglls...",
+      "...gggsssggg....",
+      "...ssssssssss...",
+      "....sssmmsss....",
+      ".....ssssss.....",
+      "..jjjjjwwjjjjj..",
+      ".jjjccccccccjjj.",
+      ".jjjcDDDDDDcjjj.",
+      ".jjjcnnnnnncjjj.",
+      ".jjjcnnnnnncjjj."] },
+  "유연": { pal: {"g": "#c3cbd6", "b": "#8a5a2a", "n": "#2a2a40", "r": "#e04040", "s": "#f5c9a0", "w": "#ffffff", "k": "#111111", "B": "#2f6fd0", "L": "#8fb8ff"},
+    rows: ["g...............",
+      "gg....nnnnn.....",
+      "g.g..nnnnnnn....",
+      "g...nnnnnnnnn.rr",
+      "g...rrrrrrrrrrr.",
+      "g...nwkwnnwkwn..",
+      "g...nnnnnnnnn...",
+      "b...nnnnnnnnn...",
+      "b....nnnnnnn....",
+      "b..nnnnnnnnnnBB.",
+      "bnnnnnnnnnnnBBBB",
+      "b..nnnnnnnn.BLBB",
+      "b..nnnnnnnn..BB.",
+      "b..nnn..nnn.....",
+      "b..nnn..nnn.....",
+      "b.nnnn..nnnn...."] },
+  "L": { pal: {"f": "#6b4226", "t": "#d9a77a", "k": "#111111", "w": "#9fd8ff", "m": "#4a1a10", "T": "#ffffff", "y": "#f2c45a"},
+    rows: ["................",
+      ".....ffffff.....",
+      "...ffffffffff...",
+      "..ffffffffffff..",
+      ".tffttttttttfft.",
+      ".tfkkkkttkkkkft.",
+      ".tkkwkkkkkwkkkt.",
+      "..fkkkkttkkkkf..",
+      "..fttttttttttf..",
+      "..ftttkttktttf..",
+      "..ttmmmmmmmmtt..",
+      "..ttmTTTTTTmtt..",
+      "...ttmmmmmmtt...",
+      "....tttttttt....",
+      "...yfyyyyyyfy...",
+      "..ffffffffffff.."] },
+  "M": { pal: {"g": "#9aa3b5", "p": "#f0a0b0", "k": "#2a2a3a", "w": "#f4f6fb", "b": "#2f5fd0"},
+    rows: ["................",
+      "..g..........g..",
+      "..gg........gg..",
+      "..gpg......gpg..",
+      "..gggggggggggg..",
+      ".gggggggggggggg.",
+      ".ggkkkggggkkkgg.",
+      ".gggggggggggggg.",
+      ".ggggggppgggggg.",
+      ".gggggkggkggggg.",
+      "..gggggggggggg..",
+      "...gggggggggg...",
+      "..wwwwwbbwwwww..",
+      "..wwwwwbbwwwww..",
+      "..wwwwbbbbwwww..",
+      "..wwwwwbbwwwww.."] },
+  "H": { pal: {"R": "#b3122b", "W": "#f0ece0", "k": "#111111", "l": "#cfe8ff", "y": "#f2c45a", "b": "#7a4b2a", "j": "#1e2230", "w": "#f4f6fb", "r": "#ff3b3b"},
+    rows: ["RRRRRRRRRRRRRRRR",
+      "RRRRRWWWWWWRRRRR",
+      "RRRRWWWWWWWWRRRR",
+      "RRRWWWWWWWWWWRRR",
+      "RRWkkkkWkkkkWRRR",
+      "RRWkllkkkllkWRRR",
+      "RRWkkkkWkkkkyyRR",
+      "RRRWWWWWWWyyyyRR",
+      "RRRWWWWWWWWyykRR",
+      "RRRRWWWWWWWWRRRR",
+      "RRRbbbbbbbbbbRRR",
+      "RRjjjjwrrwjjjjRR",
+      "RjjjjjwrrwjjjjjR",
+      "RjjjjjjrrjjjjjjR",
+      "RjjjjjjrrjjjjjjR",
+      "RjjjjjjjjjjjjjjR"] }
+};
+var PX_CACHE = {};
+function pix(key) {
+  if (PX_CACHE[key]) return PX_CACHE[key];
+  var sp = SPR[key], out = "";
+  sp.rows.forEach(function (row, y) {
+    var x = 0;
+    while (x < row.length) {
+      var c = row[x], n = 1;
+      while (x + n < row.length && row[x + n] === c) n++;
+      if (c !== ".") out += '<rect x="' + x + '" y="' + y + '" width="' + n + '" height="1" fill="' + sp.pal[c] + '"/>';
+      x += n;
+    }
+  });
+  return (PX_CACHE[key] = '<svg class="px" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' + out + "</svg>");
+}
+function por(key, size, bg) { return '<span class="por' + (size ? " " + size : "") + '" style="background:' + (bg || "#2a3150") + '">' + pix(key) + "</span>"; }
+
+/* ---------- 용사 6명 (화면 이름 = 게임 자료의 이름) ---------- */
 var STEPS = ["전장 소개", "용사 선택", "주사위", "승부"];
 var HEROES = [
-  { id: "성실", g: "성", t: "적립식투자", cls: "인내형", col: "#f2c45a", lo: 100, hi: 100,
-    d: "월급을 전부 주식에 넣는다. 빚도 현금도 없다. 산 주식은 끝까지 들고 간다." },
-  { id: "용기", g: "용", t: "레버리지맨", cls: "인내형", col: "#ff6b6b", lo: 130, hi: 130,
-    d: "순자산의 30%를 빌려 주식 130%로 싸운다. 폭락에도 팔지 않는다. 빚에는 이자가 붙는다." },
-  { id: "신중", g: "신", t: "자산배분맨", cls: "절제형", col: "#5aa9ff", lo: 70, hi: 70,
-    d: "주식 70, 현금 30을 지킨다. 오르면 덜어 내고 내리면 채운다. 현금에는 이자가 붙는다." },
-  { id: "절제JS", g: "절", sub: "JS", t: "채권순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", lo: 70, hi: 130,
-    d: "채권시장의 공포 지표를 본다. 태평하면 70%, 공포가 극에 달하면 빚을 내 130%로 돌격. 매달 비중을 맞춘다." },
-  { id: "절제MDD", g: "절", sub: "MDD", t: "주식순환맨", cls: "절제형 · 역발상", col: "#2a9384", lo: 70, hi: 130,
-    d: "전장이 고점에서 얼마나 떨어졌는지 본다. 고점 근처면 70%, 30% 넘게 빠지면 130%로 돌격." },
-  { id: "인내JS", g: "인", sub: "JS", t: "채권순환맨", cls: "인내형 · 역발상", col: "#93d057", lo: 70, hi: 130,
-    d: "절제JS와 같은 신호로 돌격하지만 주식은 팔지 않는다. 줄여야 할 때는 월급으로 빚을 갚는다." },
-  { id: "인내MDD", g: "인", sub: "MDD", t: "주식순환맨", cls: "인내형 · 역발상", col: "#6aa338", lo: 70, hi: 130,
-    d: "절제MDD와 같은 신호로 폭락에 돌격하지만 주식은 팔지 않는다. 더 떨어지면 버틸 뿐이다." },
-  { id: "유연JS", g: "유", sub: "JS", t: "채권추세맨", cls: "유연형 · 추세", col: "#b48cf5", lo: 70, hi: 130,
-    d: "절제JS의 정반대. 태평하면 빚을 내 130%, 공포가 커지면 70%로 물러난다." },
-  { id: "유연MDD", g: "유", sub: "MDD", t: "주식추세맨", cls: "유연형 · 추세", col: "#8e63da", lo: 70, hi: 130,
-    d: "절제MDD의 정반대. 고점 근처면 130%로 달리고, 30% 넘게 빠지면 70%로 물러난다." }
+  { id: "성실", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
+    q: "오늘도 야근, 내일도 적립.", d: "월급을 전부 주식에 넣는다. 빚도 현금도 없다. 산 주식은 끝까지 들고 간다." },
+  { id: "용기", t: "레버리지맨", cls: "인내형 · 주식 130%", col: "#ff6b6b", bg: "#4a1c22", lo: 130, hi: 130,
+    q: "브레이크? 그런 건 겁쟁이나 다는 거다!", d: "순자산의 30%를 빌려 주식 130%로 돌격. 폭락에도 팔지 않는다. 빚에는 이자가 붙는다." },
+  { id: "신중", t: "자산배분맨", cls: "절제형 · 주식 70%", col: "#5aa9ff", bg: "#1c2e4a", lo: 70, hi: 70,
+    q: "(방패 뒤에서) 저 여기 없어요…", d: "주식 70, 현금 30을 지킨다. 오르면 덜어 내고 내리면 채운다. 현금에는 이자가 붙는다." },
+  { id: "인내", t: "주식순환맨", cls: "인내형 · 역발상", col: "#93d057", bg: "#2a3a1c", lo: 70, hi: 130,
+    q: "폭락? 지금 명상 중입니다.", d: "전장이 고점에서 30% 넘게 빠지면 빚을 내 130%로 돌격한다. 주식은 절대 팔지 않고, 줄여야 할 때는 월급으로 빚을 갚는다." },
+  { id: "절제", t: "주식순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", bg: "#173a36", lo: 70, hi: 130,
+    q: "계산 끝. 감정 없음.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 70%, 30% 넘게 빠지면 130%. 매달 저울처럼 비중을 맞춘다." },
+  { id: "유연", t: "채권추세맨", cls: "유연형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
+    q: "창이냐 방패냐, 그건 분위기가 정한다.", d: "채권시장의 공포 지표를 본다. 태평하면 빚을 내 130%로 찌르고, 공포가 커지면 70%로 방패를 든다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
+function hp(id, size) { return por(id, size, HERO[id].bg); }
+
 /* 전장 소개 문구. 나중에 전장 이름을 가릴 때 여기에 별칭(alias)을 넣는다. */
 var FIELD_DESC = {
   SP500TR: "미국 대형주 500개를 묶은 지수. 배당은 다시 투자한다.",
   NIKKEI225: "일본 대표 225개 종목의 가격 지수(엔화, 배당 미포함). 1989년의 옛 고점은 셈에 넣지 않는다.",
   AMZN: "지수가 아닌 주식 한 종목. 액면분할을 반영한 주가로 싸운다. 한 회사의 운명에 모든 것을 건다."
 };
-var RATE = { L: { pct: "1%", name: "저금리", faces: "1·2" }, M: { pct: "5%", name: "중금리", faces: "3·4" }, H: { pct: "10%", name: "고금리", faces: "5·6" } };
+/* 주사위 금리 캐릭터 */
+var RATE = {
+  L: { pct: "1%", name: "저금리", faces: "1·2", who: "선글라스 침팬지", bg: "#123247",
+       lines: ["전문가? 필요 없다! 레버리지 땡겨!", "빚은 공짜다 우끼끼! 🍌", "바나나도 대출로 산다!"] },
+  M: { pct: "5%", name: "중금리", faces: "3·4", who: "영혼 없는 직장냥", bg: "#2a2f40",
+       lines: ["적당히 5%로 타협...", "오늘도 무난하게 출근했습니다냥...", "이자도 월급도 그냥저냥..."] },
+  H: { pct: "10%", name: "고금리", faces: "5·6", who: "매파 의장", bg: "#b3122b",
+       lines: ["인플레 잡을 때까지 숨 참아라. 10% 빔!", "매파는 웃지 않는다. 금리 빔 발사!", "빚진 자들이여, 참회하라!"] }
+};
 function faceCode(n) { return n <= 2 ? "L" : n <= 4 ? "M" : "H"; }
+function rp(c, size) { return por(c, size, RATE[c].bg); }
 var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 /* ---------- 저장 (막힌 환경에서도 오류 없이) ---------- */
-var STORE_KEY = "rr-duel-state", mem = {};
+var STORE_KEY = "rr-duel6-state", mem = {};
 function getStored(k) { try { var v = localStorage.getItem(k); return v === null ? (k in mem ? mem[k] : null) : v; } catch (e) { return k in mem ? mem[k] : null; } }
 function setStored(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
 var S = null;
 function fresh(keepRecord) {
-  return { stage: 1, max: 1, field: null, me: null, cpu: null, dice: [], raced: 0, counted: false,
+  return { stage: 1, max: 1, field: null, me: null, cpu: null, dice: [], lines: [], raced: 0, counted: false,
     record: keepRecord && S && S.record ? S.record : { w: 0, l: 0, d: 0 } };
 }
 S = fresh(false);
 try { var sv = JSON.parse(getStored(STORE_KEY) || "null"); if (sv && typeof sv === "object") S = Object.assign(S, sv); } catch (e) {}
+if (!S.lines) S.lines = [];
 function save() { setStored(STORE_KEY, JSON.stringify(S)); }
 
 /* ---------- 도우미 ---------- */
@@ -272,10 +473,6 @@ function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "
 function fmt(n) { return Math.round(n).toLocaleString("ko-KR"); }
 function ym(s) { var p = s.split("-"); return p[0] + "년 " + parseInt(p[1], 10) + "월"; }
 function rnd(n) { return Math.floor(Math.random() * n); }
-function emb(id, size) {
-  var h = HERO[id];
-  return '<span class="emb' + (size ? " " + size : "") + '" style="background:' + h.col + '">' + h.g + (h.sub ? "<i>" + h.sub + "</i>" : "") + "</span>";
-}
 function dieHTML(n, cls) {
   if (!n) return '<span class="die q ' + (cls || "") + '">?</span>';
   var on = PIPS[n], out = "";
@@ -318,7 +515,7 @@ document.getElementById("main").addEventListener("click", function (e) {
   if (a && !a.disabled) {
     var act = a.dataset.act;
     if (act === "reroll") { pickField(true); go(1); }
-    else if (act === "again") { S.dice = []; S.raced = 0; S.counted = false; S.max = 3; save(); go(3); }
+    else if (act === "again") { S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.max = 3; save(); go(3); }
     else if (act === "new") newDuel();
     return;
   }
@@ -327,7 +524,7 @@ document.getElementById("main").addEventListener("click", function (e) {
 function pickField(force) {
   if (S.field && !force && F()) return;
   var list = DATA.battlefields.filter(function (b) { return b.code !== S.field || DATA.battlefields.length === 1; });
-  S.field = list[rnd(list.length)].code; S.me = null; S.cpu = null; S.dice = []; S.raced = 0; S.counted = false; S.max = 1; save();
+  S.field = list[rnd(list.length)].code; S.me = null; S.cpu = null; S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.max = 1; save();
 }
 
 /* ---------- 1. 전장 소개 ---------- */
@@ -339,22 +536,25 @@ function stage1() {
     '<div class="card field"><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(f.title.replace(/^\S+\s/, "")) +
     '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
     '<div class="timeline">' + seg(0) + seg(1) + seg(2) + "</div></div>" +
-    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">아홉 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
+    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">여섯 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
     "10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자). 마지막 달에 순위가 더 높은 쪽이 이긴다. 순자산이 0 아래로 떨어진 용사는 파산해 맨 아래로 간다.</div>" +
-    '<div class="rule">' + ["L", "M", "H"].map(function (k) { return "<div>주사위 " + RATE[k].faces + "<b>" + rateTag(k) + "</b></div>"; }).join("") + "</div></div>" +
+    '<div class="cast">' + ["L", "M", "H"].map(function (k) {
+      return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + RATE[k].faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + RATE[k].who + "</span></div></div>" +
+        '<div class="bubble">' + esc(RATE[k].lines[0]) + "</div></div>";
+    }).join("") + "</div></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="reroll">🔄 다른 전장 뽑기</button><button class="btn" type="button" data-next="2">용사 고르러 가기 →</button></div>';
 }
 
 /* ---------- 2. 용사 선택 ---------- */
 function stage2() {
   var locked = !!S.cpu;
-  return "<h2>2. 용사 선택</h2><p class=\"lead\">" + (locked ? "대진이 정해졌다." : "응원할 용사를 고른다. 그다음 컴퓨터가 남은 용사 중 하나를 고른다.") + "</p>" +
+  return "<h2>2. 용사 선택</h2><p class=\"lead\">" + (locked ? "대진이 정해졌다. 물러설 곳은 없다." : "응원할 용사를 고른다. 그다음 컴퓨터가 남은 용사 중 하나를 고른다.") + "</p>" +
     (locked ? vsHTML() : "") +
     '<div class="heroes" id="heroes">' + HEROES.map(function (h) {
       var l = (h.lo - 60) / 80 * 100, w = (h.hi - h.lo) / 80 * 100, cls = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
       return '<button type="button" class="hero' + cls + '" data-h="' + h.id + '"' + (locked ? " disabled" : "") + ">" +
         (h.id === S.me ? '<span class="who-badge me">🧑 나</span>' : h.id === S.cpu ? '<span class="who-badge cpu">🤖 컴퓨터</span>' : "") +
-        '<div class="head">' + emb(h.id) + '<div><div class="nm">' + h.id + "<span>" + h.t + '</span></div><span class="tag">' + h.cls + "</span></div></div>" +
+        '<div class="head">' + hp(h.id, "md") + '<div><div class="nm">' + h.id + "<span>" + h.t + '</span></div><span class="tag">' + h.cls + '</span><div class="quote">“' + h.q + "”</div></div></div>" +
         "<p>" + h.d + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
         '<span class="fill" style="left:' + l + "%;width:" + w + "%;background:" + h.col + '"></span></div></button>';
     }).join("") + "</div>" +
@@ -364,8 +564,8 @@ function stage2() {
 function vsHTML() {
   function side(id, who) {
     var h = HERO[id];
-    return '<div class="side ' + who + '">' + emb(id) + '<div style="min-width:0"><div class="lbl">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div class="nm">' + id +
-      '</div><div class="sub">' + h.t + " · " + h.cls + "</div></div></div>";
+    return '<div class="side ' + who + '">' + hp(id, "lg") + '<div style="min-width:0"><div class="lbl">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div class="nm">' + id +
+      '</div><div class="sub">' + h.t + " · " + h.cls + '</div><div class="quote">“' + h.q + "”</div></div></div>";
   }
   return '<div class="vs">' + side(S.me, "me") + '<div class="x">VS</div>' + side(S.cpu, "cpu") + "</div>";
 }
@@ -385,13 +585,13 @@ function bind2() {
 }
 function cpuPick() {
   var others = HEROES.map(function (h) { return h.id; }).filter(function (id) { return id !== S.me; });
-  var pick = others[rnd(others.length)], cards = document.querySelectorAll("#heroes .hero"), steps = 14 + rnd(6), k = 0;
+  var pick = others[rnd(others.length)], cards = document.querySelectorAll("#heroes .hero"), steps = 12 + rnd(6), k = 0;
   document.getElementById("lockBtn").disabled = true;
   cards.forEach(function (c) { c.disabled = true; });
   (function spin() {
     var id = k < steps ? others[k % others.length] : pick;
     cards.forEach(function (c) { c.classList.toggle("scan", c.dataset.h === id); });
-    if (k++ < steps) { setTimeout(spin, 60 + k * 9); return; }
+    if (k++ < steps) { setTimeout(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
   })();
 }
@@ -399,14 +599,14 @@ function cpuPick() {
 /* ---------- 3. 주사위와 10년 경주 ---------- */
 function slotHTML(f, k) {
   var r = segRange(f, k), n = S.dice[k], cls = n ? " done" : (k === S.dice.length ? " on" : "");
-  return '<div class="slot' + cls + '">' + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
+  return '<div class="slot' + cls + '">' + (n ? rp(faceCode(n), "sm") : "") + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
     '</div><div class="rt">' + (n ? rateTag(faceCode(n)) : "?") + "</div></div></div>";
 }
 function stage3() {
   var f = F();
   return "<h2>3. 주사위</h2><p class=\"lead\">" + esc(f.title) + "「" + esc(f.era) + "」 · 10년마다 주사위를 던지고 그 10년을 지켜본다.</p>" + vsHTML() +
     '<div class="slots" id="slots">' + [0, 1, 2].map(function (k) { return slotHTML(f, k); }).join("") + "</div>" +
-    '<div class="card"><div class="roller" id="roller"></div>' +
+    '<div class="card" id="raceCard"><div class="roller" id="roller"></div>' +
     '<div class="racehead"><div class="clock" id="clock">' + ym(f.dates[0]) + '<small id="income"></small></div>' +
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
@@ -425,12 +625,17 @@ function bind3() {
   /* 이어 보기: 끝난 구간까지는 바로 그리고, 주사위만 던지고 경주를 못 본 구간은 다시 달린다. */
   race.jump(S.raced > 0 ? segRange(f, S.raced - 1)[1] : 0);
   if (S.raced > 0) checkpoint(S.raced - 1);
-  if (S.dice.length > S.raced) runSeg(S.raced); else showRoller();
+  if (S.dice.length > S.raced) { speak(S.dice.length - 1); runSeg(S.raced); } else showRoller();
+}
+function speak(k) {
+  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
+  document.getElementById("roller").innerHTML = dieHTML(n, "big") +
+    '<div class="speaker">' + rp(c, "lg") + '<div><div class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + rateTag(c) + " · " + r.who + '</div><div class="bubble">' + esc(line) + "</div></div></div>";
 }
 function showRoller() {
   var k = S.dice.length, f = F(), cta = document.getElementById("cta3"), el = document.getElementById("roller");
   if (k >= 3) {
-    el.innerHTML = '<div class="say">🏁 30년 원정 끝! 승부를 확인하자.</div>';
+    if (!el.innerHTML) el.innerHTML = '<div class="say">🏁 30년 원정 끝! 승부를 확인하자.</div>';
     cta.innerHTML = '<button class="btn" type="button" data-next="4">승부 결과 보기 →</button>';
     if (S.max < 4) { S.max = 4; save(); renderSteps(); }
     return;
@@ -443,23 +648,25 @@ function showRoller() {
 function roll() {
   var btn = document.getElementById("rollBtn"); if (!btn || btn.disabled) return; btn.disabled = true;
   var n = 1 + rnd(6), t = 0, box = document.getElementById("bigDie"), f = F();
+  document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
   var timer = setInterval(function () {
     box.innerHTML = dieHTML(1 + rnd(6), "big roll");
     if ((t += 70) < 900) return;
     clearInterval(timer);
-    box.innerHTML = dieHTML(n, "big pop");
-    S.dice.push(n); save();
-    var k = S.dice.length - 1, c = faceCode(n);
-    document.querySelector("#roller .say").innerHTML = "🎲 <b>" + n + "</b>! " + (k + 1) + "구간은 " + rateTag(c) + "." +
-      (c === "H" ? " 빚이 무거워지고 현금이 든든해진다." : c === "L" ? " 빚이 거의 공짜다." : "");
-    btn.parentNode.remove();
+    var c = faceCode(n);
+    S.dice.push(n); S.lines.push(rnd(RATE[c].lines.length)); save();
+    var k = S.dice.length - 1;
+    speak(k);
+    var card = document.getElementById("raceCard");
+    card.classList.remove("flash-H", "flash-L"); void card.offsetWidth;
+    if (c !== "M") card.classList.add("flash-" + c);
     document.getElementById("slots").innerHTML = [0, 1, 2].map(function (j) { return slotHTML(f, j); }).join("");
-    setTimeout(function () { if (race) runSeg(k); }, 700);
+    setTimeout(function () { if (race) runSeg(k); }, 1400);
   }, 70);
 }
 function checkpoint(k) {
   var f = F(), i = segRange(f, k)[1], me = race.posAt(i, S.me), cpu = race.posAt(i, S.cpu);
-  var lead = me.pos < cpu.pos ? "🧑 내 용사가 앞선다!" : me.pos > cpu.pos ? "🤖 컴퓨터 용사가 앞선다." : "동률이다.";
+  var lead = me.pos < cpu.pos ? "🧑 내 용사가 앞선다!" : me.pos > cpu.pos ? "🤖 컴퓨터 용사가 앞선다. 아직 모른다…" : "동률이다.";
   var cp = document.getElementById("cp"); cp.hidden = false;
   cp.innerHTML = "⏱️ <b>" + (k + 1) + "구간 종료 (" + ym(f.dates[i]) + ")</b> — 🧑 " + S.me + " " + me.label + " · 🤖 " + S.cpu + " " + cpu.label + " — " + lead;
 }
@@ -471,14 +678,15 @@ function runSeg(k) {
     S.raced = k + 1; save(); checkpoint(k); showRoller();
   });
 }
+var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "계좌가 영혼째 털렸다."];
 function makeRace(f, track) {
-  var ROW = window.matchMedia && window.matchMedia("(max-width:560px)").matches ? 36 : 40;
+  var ROW = window.matchMedia && window.matchMedia("(max-width:560px)").matches ? 40 : 44;
   var rows = {}, R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [] };
   track.style.height = (HEROES.length * ROW) + "px";
   HEROES.forEach(function (h) {
     var el = document.createElement("div");
     el.className = "row" + (h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : ""); el.style.height = ROW + "px";
-    el.innerHTML = '<span class="rk"></span>' + emb(h.id, "sm") + '<span class="who">' + h.id + '</span><div class="lane"><div class="bar" style="background:' + h.col + '"></div><span class="val"></span></div>';
+    el.innerHTML = '<span class="rk"></span>' + hp(h.id, "sm") + '<span class="who">' + h.id + '</span><div class="lane"><div class="bar" style="background:' + h.col + '"></div><span class="val"></span></div>';
     track.appendChild(el); rows[h.id] = { el: el, rk: el.querySelector(".rk"), bar: el.querySelector(".bar"), val: el.querySelector(".val") };
   });
   var tick = document.getElementById("ticker");
@@ -508,7 +716,7 @@ function makeRace(f, track) {
       r.val.textContent = x.dead ? "💀 파산 (" + ym(x.b) + ")" : fmt(x.v || 0);
       if (x.dead && !r.el.classList.contains("dead")) {
         r.el.classList.add("dead");
-        if (!quiet) say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산!" + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
+        if (!quiet) say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + DEATH[rnd(DEATH.length)] + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
       }
       if (!x.dead) r.el.classList.remove("dead");
     });
@@ -547,14 +755,18 @@ function makeRace(f, track) {
 }
 
 /* ---------- 4. 승부 ---------- */
+var VERDICT = {
+  w: { t: "승리!", cls: "win", lines: ["주사위의 신이 미소 지었다.", "이것이 실력이다(아마도).", "컴퓨터가 전원을 끄고 싶어 한다."] },
+  l: { t: "패배…", cls: "lose", lines: ["시장은 원래 그렇다. 울지 마라.", "다음엔 주사위를 더 세게 던져 보자.", "컴퓨터가 은근히 웃고 있다."] },
+  d: { t: "무승부", cls: "draw", lines: ["둘 다 사이좋게 같은 자리.", "평화가 찾아왔다. 재미는 없다."] }
+};
 function stage4() {
-  var f = F(), code = codeOf(S.dice), combo = f.combos[code], res = outcome(combo);
-  if (!S.counted) { S.record[res]++; S.counted = true; save(); renderTally(); }
-  var me = rankOf(combo, S.me), cpu = rankOf(combo, S.cpu);
-  var title = { w: "승리!", l: "패배…", d: "무승부" }[res], cls = { w: "win", l: "lose", d: "draw" }[res];
-  function face(x, who) {
-    return '<div class="card ' + who + '">' + emb(x.hero) + "<div><div class=\"note\">" + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div style="font-weight:800;font-size:1.1rem">' + x.hero +
-      '</div><div class="note">' + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "최종 순자산 " + fmt(x.final_nw)) + '</div></div><div class="rank">' + x.rank + "위</div></div>";
+  var f = F(), code = codeOf(S.dice), combo = f.combos[code], res = outcome(combo), V = VERDICT[res];
+  if (!S.counted) { S.record[res]++; S.counted = true; S.vline = rnd(V.lines.length); save(); renderTally(); }
+  var me = rankOf(combo, S.me), cpu = rankOf(combo, S.cpu), total = combo.ranking.length;
+  function face(x, who, lost) {
+    return '<div class="card ' + who + (lost ? " lost" : "") + '">' + hp(x.hero, "md") + "<div><div class=\"note\">" + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div style="font-weight:900;font-size:1.2rem">' + x.hero +
+      '</div><div class="note">' + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "최종 순자산 " + fmt(x.final_nw)) + '</div></div><div class="rank">' + x.rank + "위<small> /" + total + "</small></div></div>";
   }
   var all = ["L", "M", "H"], cells = "", tally = { w: 0, l: 0, d: 0 };
   all.forEach(function (a) { all.forEach(function (b) { all.forEach(function (c) {
@@ -563,27 +775,28 @@ function stage4() {
   }); }); });
   var table = combo.ranking.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (x) {
     var who = x.hero === S.me ? "me" : x.hero === S.cpu ? "cpu" : "";
-    return '<tr class="' + who + '"><td>' + x.rank + '</td><td><span class="whocell">' + emb(x.hero, "sm") + x.hero + (who === "me" ? " 🧑" : who === "cpu" ? " 🤖" : "") +
+    return '<tr class="' + who + '"><td>' + x.rank + '</td><td><span class="whocell">' + hp(x.hero, "sm") + x.hero + (who === "me" ? " 🧑" : who === "cpu" ? " 🤖" : "") +
       '</span></td><td class="num">' + fmt(x.final_nw) + "</td><td>" + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "생존") + "</td></tr>";
   }).join("");
   return "<h2>4. 승부</h2>" +
-    '<div class="card verdict ' + cls + '"><div class="big pop">' + title + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
-    '<div class="path">' + S.dice.map(function (n, k) { return "<span>" + (k + 1) + "구간 🎲" + n + " " + rateTag(faceCode(n)) + "</span>"; }).join("") + "</div></div>" +
-    '<div class="face">' + face(me, "me") + face(cpu, "cpu") + "</div>" +
+    '<div class="card verdict ' + V.cls + '"><div class="big pop">' + V.t + '</div><div class="tagline">' + esc(V.lines[S.vline || 0] || V.lines[0]) + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
+    '<div class="path">' + S.dice.map(function (n, k) { var c = faceCode(n); return "<span>" + rp(c, "sm") + (k + 1) + "구간 🎲" + n + " " + rateTag(c) + "</span>"; }).join("") + "</div></div>" +
+    '<div class="face">' + face(me, "me", res === "l") + face(cpu, "cpu", res === "w") + "</div>" +
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
     "승</b> " + tally.l + "패 " + tally.d + "무. 칸 이름은 구간 순서대로 L=1%, M=5%, H=10%이고, 노란 테두리가 이번 판이다.</div>" +
     '<div class="grid27">' + cells + '</div><div class="legend"><span>🟩 내가 이김</span><span>🟥 컴퓨터가 이김</span><span>⬛ 무승부</span></div></div>' +
-    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (9명)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
+    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (여섯 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="again">🎲 같은 대진으로 다시 굴리기</button><button class="btn" type="button" data-act="new">새 대결 →</button></div>';
 }
 
 /* ---------- 시작 ---------- */
 document.getElementById("approxWarn").hidden = !DATA.approx;
 document.getElementById("footer").textContent = (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
-  "거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다.";
+  "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. 등장 캐릭터는 실존 인물과 관계없다.";
 (function start() {
   if (!S.record) S.record = { w: 0, l: 0, d: 0 };
   if (S.field && !F()) S = fresh(true);
+  if ((S.me && !HERO[S.me]) || (S.cpu && !HERO[S.cpu])) { S = fresh(true); }
   if (S.stage >= 2 && !S.field) S.stage = 1;
   if (S.stage >= 3 && !(S.me && S.cpu)) S.stage = 2;
   if (S.stage === 4 && (S.dice.length < 3 || S.raced < 3)) S.stage = 3;
