@@ -57,7 +57,7 @@
 
   /* 도트 초상화(인라인 SVG) */
   .px { display: block; width: 100%; height: 100%; }
-  .por { flex: none; width: 46px; height: 46px; border-radius: 10px; padding: 3px; position: relative;
+  .por { display: inline-block; vertical-align: middle; flex: none; width: 46px; height: 46px; border-radius: 10px; padding: 3px; position: relative;
     box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 0 0 2px #0b0e18; }
   .por.sm { width: 30px; height: 30px; border-radius: 7px; padding: 2px; }
   .por.md { width: 64px; height: 64px; border-radius: 12px; padding: 4px; }
@@ -219,8 +219,58 @@
   .grid27 .cur { border-color: var(--gold); }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
 
+  /* 효과: 파산·1위 팝업, 화면 흔들림, 번쩍임, 꽃가루 */
+  #fx { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  .fxflash { position: absolute; inset: 0; animation: fxfade .7s ease-out forwards; }
+  @keyframes fxfade { from { opacity: 1; } to { opacity: 0; } }
+  .fxpop { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); animation: popin .45s cubic-bezier(.2,1.6,.4,1);
+    transition: opacity .3s, transform .3s; }
+  .fxpop.out { opacity: 0; transform: translate(-50%, -62%) scale(.9); }
+  @keyframes popin { from { transform: translate(-50%, -50%) scale(.3) rotate(-10deg); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+  .fxcard { background: rgba(14,18,32,.95); border: 3px solid #ff3b3b; border-radius: 18px; padding: 22px 28px 16px; text-align: center; min-width: 250px;
+    box-shadow: 0 10px 0 #0b0e18, 0 0 44px rgba(255,40,40,.45); }
+  .fxcard.gold { border-color: var(--gold); box-shadow: 0 10px 0 #0b0e18, 0 0 44px rgba(242,196,90,.55); }
+  .fxpop.small .fxcard { transform: scale(.78); }
+  .fxpor { position: relative; display: inline-block; margin-bottom: 6px; }
+  .por.xl { width: 112px; height: 112px; border-radius: 18px; padding: 6px; }
+  .bank .fxpor .por { filter: grayscale(1) brightness(.7); animation: wobble .4s 3; }
+  .fxskull { position: absolute; right: -22px; bottom: -16px; width: 64px; height: 64px; animation: skulldrop .5s cubic-bezier(.2,1.6,.4,1) .15s both; }
+  @keyframes skulldrop { from { transform: translateY(-90px) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .fxcrown { position: absolute; left: 50%; top: -50px; width: 76px; height: 76px; margin-left: -38px; z-index: 2; animation: crowndrop .6s cubic-bezier(.2,1.6,.4,1) both; }
+  @keyframes crowndrop { from { transform: translateY(-120px) rotate(25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .stamp { font-size: 2.6rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; transform: rotate(-6deg); display: inline-block;
+    padding: 2px 14px; border: 4px solid; border-radius: 10px; margin: 8px 0 6px; }
+  .stamp.bad { color: #ff4d4d; border-color: #ff4d4d; text-shadow: 3px 3px 0 #4a0b12; }
+  .stamp.good { color: var(--gold); border-color: var(--gold); text-shadow: 3px 3px 0 #6a5212; }
+  .fxsub { font-size: .95rem; } .fxline { color: var(--muted); font-size: .85rem; margin-top: 2px; }
+  .conf { position: absolute; top: -20px; width: 9px; height: 14px; animation-name: fall; animation-timing-function: linear; animation-fill-mode: forwards; }
+  @keyframes fall { to { top: 105vh; transform: rotate(720deg) translateX(60px); } }
+  .shake { animation: shk .45s; } .shake2 { animation: shk2 .65s; }
+  @keyframes shk { 0%, 100% { transform: none; } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, 1px); } 80% { transform: translate(3px, -1px); } }
+  @keyframes shk2 { 0%, 100% { transform: none; } 15% { transform: translate(-11px, 4px) rotate(-.6deg); } 30% { transform: translate(10px, -5px) rotate(.6deg); }
+    45% { transform: translate(-8px, 3px); } 60% { transform: translate(7px, -3px); } 80% { transform: translate(-3px, 1px); } }
+  @keyframes wobble { 0%, 100% { transform: none; } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+  /* 경주: 1위 왕관, 파산 순간 */
+  .pw { position: relative; display: inline-block; line-height: 0; }
+  .rcrown { position: absolute; left: 50%; top: -16px; width: 26px; height: 26px; margin-left: -13px; display: none; z-index: 2; }
+  .row.lead .rcrown { display: block; animation: bob 1.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px); } }
+  .row.lead .bar { box-shadow: 0 0 12px rgba(242,196,90,.65); }
+  .row.boom { animation: rowboom .8s; }
+  @keyframes rowboom { 0% { background: rgba(255,50,50,.7); } 100% { background: transparent; } }
+  .row.crowned { animation: rowgold .9s; }
+  @keyframes rowgold { 0% { background: rgba(242,196,90,.55); } 100% { background: transparent; } }
+  /* 결과 화면 왕관·해골 */
+  .fpw { position: relative; display: inline-block; line-height: 0; flex: none; }
+  .fcrown { position: absolute; left: 50%; top: -28px; width: 46px; height: 46px; margin-left: -23px; z-index: 2; animation: crowndrop .6s cubic-bezier(.2,1.6,.4,1) .3s both; }
+  .fskull { position: absolute; right: -12px; bottom: -10px; width: 36px; height: 36px; animation: skulldrop .5s cubic-bezier(.2,1.6,.4,1) .3s both; }
+  .icon16 { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; }
+  .verdict .stamp { font-size: 1.5rem; margin-top: 12px; }
+  .face .card.champ { box-shadow: 0 0 0 3px rgba(242,196,90,.35), 0 0 30px rgba(242,196,90,.25); }
+
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
-  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin { animation: none !important; } .row { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
+    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
@@ -251,6 +301,7 @@
   <main id="main"></main>
   <footer id="footer"></footer>
 </div>
+<div id="fx" aria-live="polite"></div>
 
 <script type="application/json" id="rr-game">__RR_GAME_JSON__</script>
 <script>
@@ -413,6 +464,16 @@ var SPR = {
       "RjjjjjjrrjjjjjjR",
       "RjjjjjjjjjjjjjjR"] }
 };
+SPR.crown = { pal: { y: "#f2c45a", Y: "#ffe58a", o: "#b8862a", r: "#ff3b3b", B: "#4cc3ff", k: "#5a3a10" },
+  rows: ["................", "................", "................", "................",
+         ".Y.....YY.....Y.", ".yy...yyyy...yy.", ".yyy.yYyyyy.yyy.", ".yyyyyyyyyyyyyy.",
+         ".yyrryyBByyrryy.", ".yyrryyBByyrryy.", ".yyyyyyyyyyyyyy.", ".oooooooooooooo.",
+         "................", "................", "................", "................"] };
+SPR.skull = { pal: { w: "#eeeae0", W: "#c9c3b3", k: "#1b1b2a", r: "#ff3b3b" },
+  rows: ["................", "....wwwwwwww....", "...wwwwwwwwww...", "..wwwwwwwwwwww..",
+         "..wwwwwwwwwwwW..", "..wwkkkwwkkkwW..", "..wwkrkwwkrkwW..", "..wwkkkwwkkkwW..",
+         "..wwwwwkkwwwwW..", "...wwwwkkwwwW...", "....wwwwwwWW....", "....wkwkwkwW....",
+         "....wwwwwwWW....", "................", "................", "................"] };
 var PX_CACHE = {};
 function pix(key) {
   if (PX_CACHE[key]) return PX_CACHE[key];
@@ -529,7 +590,7 @@ function go(n) {
   if (race) { race.stop(); race = null; }
   S.stage = n; if (n > S.max) S.max = n; save(); renderSteps(); renderTally();
   document.getElementById("main").innerHTML = '<section class="stage">' + [null, stage1, stage2, stage3, stage4][n]() + "</section>";
-  var hook = [null, null, bind2, bind3, null][n]; if (hook) hook();
+  var hook = [null, null, bind2, bind3, bind4][n]; if (hook) hook();
   window.scrollTo(0, 0);
 }
 document.getElementById("main").addEventListener("click", function (e) {
@@ -708,15 +769,57 @@ function runSeg(k) {
     S.raced = k + 1; save(); checkpoint(k); showRoller();
   });
 }
-var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "계좌가 영혼째 털렸다."];
+var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "계좌가 영혼째 털렸다.", "마진콜 없이도 알아서 무너졌다.", "남은 건 빚과 추억뿐."];
+var CROWN = ["모두 내 발아래!", "이 구역의 대장은 나다.", "왕관이 생각보다 무겁다…"];
+var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function fxLayer() { return document.getElementById("fx"); }
+function later(fn, ms) { setTimeout(fn, ms); }
+function shake(strong) {
+  if (REDUCED) return;
+  var w = document.querySelector(".wrap"); w.classList.remove("shake", "shake2"); void w.offsetWidth;
+  w.classList.add(strong ? "shake2" : "shake"); later(function () { w.classList.remove("shake", "shake2"); }, 700);
+}
+function flash(color) { var d = document.createElement("div"); d.className = "fxflash"; d.style.background = color; fxLayer().appendChild(d); later(function () { d.remove(); }, 750); }
+function confetti(n, gold) {
+  if (REDUCED) return;
+  var cols = gold ? ["#f2c45a", "#ffe58a", "#fff3c4", "#ffb84d", "#ffffff"] : ["#f2c45a", "#4cc3ff", "#ff6b6b", "#4cd18a", "#b48cf5", "#ffffff"];
+  for (var i = 0; i < n; i++) {
+    var p = document.createElement("i"); p.className = "conf";
+    p.style.left = (Math.random() * 100) + "vw"; p.style.background = cols[i % cols.length];
+    p.style.animationDuration = (1.6 + Math.random() * 1.8) + "s"; p.style.animationDelay = (Math.random() * 0.5) + "s";
+    p.style.width = (6 + rnd(6)) + "px"; p.style.height = (8 + rnd(10)) + "px";
+    fxLayer().appendChild(p); (function (q) { later(function () { q.remove(); }, 4200); })(p);
+  }
+}
+function popup(html, cls, ms) {
+  var L = fxLayer(); L.querySelectorAll(".fxpop").forEach(function (x) { x.remove(); });
+  var d = document.createElement("div"); d.className = "fxpop " + cls; d.innerHTML = html; L.appendChild(d);
+  later(function () { d.classList.add("out"); }, ms - 300); later(function () { d.remove(); }, ms);
+}
+function tagOf(id) { return id === S.me ? " <span style=\"color:var(--me)\">🧑 내 용사</span>" : id === S.cpu ? " <span style=\"color:var(--cpu)\">🤖 컴퓨터 용사</span>" : ""; }
+function bankruptFX(id, d, line) {
+  var big = id === S.me || id === S.cpu;
+  popup('<div class="fxcard"><div class="fxpor">' + hp(id, "xl") + '<span class="fxskull">' + pix("skull") + '</span></div><br><div class="stamp bad">파산!</div>' +
+    '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">' + esc(line) + "</div></div>", "bank" + (big ? "" : " small"), big ? 2000 : 1200);
+  flash("rgba(255,30,30," + (big ? ".42" : ".22") + ")"); shake(big);
+  return big ? 1800 : 1000;
+}
+function leadFX(id, d) {
+  popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(id, "xl") + '</div><br><div class="stamp good">1위 등극!</div>' +
+    '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">“' + esc(CROWN[rnd(CROWN.length)]) + "”</div></div>", "lead", 1600);
+  flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true);
+  return 1300;
+}
 function makeRace(f, track) {
   var ROW = window.matchMedia && window.matchMedia("(max-width:560px)").matches ? 40 : 44;
-  var rows = {}, R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [] };
+  var rows = {}, R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [],
+    holdUntil: 0, leader: null, leadFxAt: -99 };
+  R.hold = function (ms) { R.holdUntil = performance.now() + ms; };
   track.style.height = (HEROES.length * ROW) + "px";
   HEROES.forEach(function (h) {
     var el = document.createElement("div");
     el.className = "row" + (h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : ""); el.style.height = ROW + "px";
-    el.innerHTML = '<span class="rk"></span>' + hp(h.id, "sm") + '<span class="who">' + h.id + '</span><div class="lane"><div class="bar" style="background:' + h.col + '"></div><span class="val"></span></div>';
+    el.innerHTML = '<span class="rk"></span><span class="pw"><span class="rcrown">' + pix("crown") + "</span>" + hp(h.id, "sm") + '</span><span class="who">' + h.id + '</span><div class="lane"><div class="bar" style="background:' + h.col + '"></div><span class="val"></span></div>';
     track.appendChild(el); rows[h.id] = { el: el, rk: el.querySelector(".rk"), bar: el.querySelector(".bar"), val: el.querySelector(".val") };
   });
   var tick = document.getElementById("ticker");
@@ -746,10 +849,23 @@ function makeRace(f, track) {
       r.val.textContent = x.dead ? "💀 파산 (" + ym(x.b) + ")" : fmt(x.v || 0);
       if (x.dead && !r.el.classList.contains("dead")) {
         r.el.classList.add("dead");
-        if (!quiet) say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + DEATH[rnd(DEATH.length)] + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
+        if (!quiet) {
+          var line = DEATH[rnd(DEATH.length)];
+          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
+          r.el.classList.remove("boom"); void r.el.offsetWidth; r.el.classList.add("boom");
+          R.hold(bankruptFX(x.id, d, line));
+        }
       }
       if (!x.dead) r.el.classList.remove("dead");
+      r.el.classList.toggle("lead", k === 0 && !x.dead);
     });
+    var top = o.alive.length ? o.alive[0].id : null;
+    if (!quiet && top && R.leader && top !== R.leader && i >= 6) {
+      say("👑 " + ym(d) + " — 1위 교체: <b>" + top + "</b>" + (top === S.me ? " (내 용사!)" : top === S.cpu ? " (컴퓨터 용사)" : ""));
+      var rr = rows[top].el; rr.classList.remove("crowned"); void rr.offsetWidth; rr.classList.add("crowned");
+      if ((top === S.me || top === S.cpu) && i - R.leadFxAt >= 12 && R.holdUntil < performance.now()) { R.leadFxAt = i; R.hold(leadFX(top, d)); }
+    }
+    R.leader = top;
     if (!quiet && i > 0) {
       var pm = R.posAt(i, S.me).pos, pc = R.posAt(i, S.cpu).pos, pm0 = R.posAt(i - 1, S.me).pos, pc0 = R.posAt(i - 1, S.cpu).pos;
       if ((pm < pc) !== (pm0 < pc0) && pm < 100 && pc < 100) say(pm < pc ? "🧑 " + ym(d) + " — 역전! <b>" + S.me + "</b>가 앞섰다" : "🤖 " + ym(d) + " — 역전당했다! <b>" + S.cpu + "</b>가 앞선다");
@@ -764,8 +880,9 @@ function makeRace(f, track) {
   function frame(t) {
     if (!R.playing) return;
     if (!R.last) R.last = t;
+    if (t < R.holdUntil) { R.last = t; R.raf = requestAnimationFrame(frame); return; }   // 파산·1위 팝업 동안 잠깐 멈춤
     R.acc += (t - R.last) * R.speed; R.last = t;
-    while (R.acc >= 90 && R.i < R.end) { R.acc -= 90; R.i++; draw(R.i); }
+    while (R.acc >= 90 && R.i < R.end) { R.acc -= 90; R.i++; draw(R.i); if (R.holdUntil > t) { R.acc = 0; break; } }
     if (R.i >= R.end) { R.finish(); return; }
     R.raf = requestAnimationFrame(frame);
   }
@@ -777,7 +894,7 @@ function makeRace(f, track) {
   };
   R.stop = function () { R.playing = false; cancelAnimationFrame(R.raf); };
   R.finish = function () {
-    if (!R.done) return; R.stop(); R.i = R.end; draw(R.i, true);
+    if (!R.done) return; R.stop(); R.holdUntil = 0; R.i = R.end; draw(R.i, true);
     var cb = R.done; R.done = null; document.getElementById("skipBtn").disabled = true; cb();
   };
   document.getElementById("skipBtn").disabled = true;
@@ -792,10 +909,13 @@ var VERDICT = {
 };
 function stage4() {
   var f = F(), code = codeOf(S.dice), combo = f.combos[code], res = outcome(combo), V = VERDICT[res];
+  FX4 = !S.counted;
   if (!S.counted) { S.record[res]++; S.counted = true; S.vline = rnd(V.lines.length); save(); renderTally(); }
   var me = rankOf(combo, S.me), cpu = rankOf(combo, S.cpu), total = combo.ranking.length;
   function face(x, who, lost) {
-    return '<div class="card ' + who + (lost ? " lost" : "") + '">' + hp(x.hero, "md") + "<div><div class=\"note\">" + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div style="font-weight:900;font-size:1.2rem">' + x.hero +
+    var champ = x.rank === 1, dead = x.status === "bankrupt";
+    return '<div class="card ' + who + (lost ? " lost" : "") + (champ ? " champ" : "") + '"><span class="fpw">' + (champ ? '<span class="fcrown">' + pix("crown") + "</span>" : "") +
+      hp(x.hero, "md") + (dead ? '<span class="fskull">' + pix("skull") + "</span>" : "") + "</span><div><div class=\"note\">" + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div style="font-weight:900;font-size:1.2rem">' + x.hero +
       '</div><div class="note">' + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "최종 순자산 " + fmt(x.final_nw)) + '</div></div><div class="rank">' + x.rank + "위<small> /" + total + "</small></div></div>";
   }
   var all = ["L", "M", "H"], cells = "", tally = { w: 0, l: 0, d: 0 };
@@ -805,11 +925,13 @@ function stage4() {
   }); }); });
   var table = combo.ranking.slice().sort(function (a, b) { return a.rank - b.rank; }).map(function (x) {
     var who = x.hero === S.me ? "me" : x.hero === S.cpu ? "cpu" : "";
-    return '<tr class="' + who + '"><td>' + x.rank + '</td><td><span class="whocell">' + hp(x.hero, "sm") + x.hero + (who === "me" ? " 🧑" : who === "cpu" ? " 🤖" : "") +
+    var mark = x.rank === 1 ? '<span class="icon16">' + pix("crown") + "</span>" : x.status === "bankrupt" ? '<span class="icon16">' + pix("skull") + "</span>" : "";
+    return '<tr class="' + who + '"><td>' + x.rank + '</td><td><span class="whocell">' + hp(x.hero, "sm") + x.hero + mark + (who === "me" ? " 🧑" : who === "cpu" ? " 🤖" : "") +
       '</span></td><td class="num">' + fmt(x.final_nw) + "</td><td>" + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "생존") + "</td></tr>";
   }).join("");
   return "<h2>4. 승부</h2>" +
     '<div class="card verdict ' + V.cls + '"><div class="big pop">' + V.t + '</div><div class="tagline">' + esc(V.lines[S.vline || 0] || V.lines[0]) + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
+    (me.rank === 1 ? '<div class="stamp good">👑 전장 정복! 6명 중 1위</div>' : me.status === "bankrupt" ? '<div class="stamp bad">💀 내 용사 파산</div>' : "") +
     '<div class="path">' + S.dice.map(function (n, k) { var c = faceCode(n); return "<span>" + rp(c, "sm") + (k + 1) + "구간 🎲" + n + " " + rateTag(c) + "</span>"; }).join("") + "</div></div>" +
     '<div class="face">' + face(me, "me", res === "l") + face(cpu, "cpu", res === "w") + "</div>" +
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
@@ -817,6 +939,19 @@ function stage4() {
     '<div class="grid27">' + cells + '</div><div class="legend"><span>🟩 내가 이김</span><span>🟥 컴퓨터가 이김</span><span>⬛ 무승부</span></div></div>' +
     '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (여섯 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="again">🎲 같은 대진으로 다시 굴리기</button><button class="btn" type="button" data-act="new">새 대결 →</button></div>';
+}
+
+var FX4 = false;
+function bind4() {
+  if (!FX4) return;                        // 처음 결과를 볼 때만 효과(새로고침 때는 조용히)
+  var f = F(), combo = f.combos[codeOf(S.dice)], res = outcome(combo), me = rankOf(combo, S.me);
+  if (me.rank === 1) {
+    later(function () { flash("rgba(242,196,90,.3)"); confetti(120, true); }, 250);
+    later(function () { popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(S.me, "xl") +
+      '</div><br><div class="stamp good">전장 정복!</div><div class="fxsub"><b>' + S.me + "</b> 6명 중 1위</div></div>", "lead", 2200); }, 400);
+  } else if (res === "w") later(function () { confetti(80, false); }, 250);
+  else if (me.status === "bankrupt") later(function () { flash("rgba(255,30,30,.35)"); shake(true); }, 250);
+  else if (res === "l") later(function () { shake(false); }, 250);
 }
 
 /* ---------- 시작 ---------- */
