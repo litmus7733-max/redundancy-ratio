@@ -151,7 +151,9 @@
   .cutin .who { position: absolute; left: 12px; top: 10px; background: rgba(11,14,24,.8); color: #ffd0d0; font-size: 0.78rem; font-weight: 800;
     padding: 2px 8px; border-radius: 999px; }
   @keyframes slam { 0% { transform: scale(1.6) rotate(-4deg); opacity: 0; } 60% { transform: scale(.96) rotate(1deg); opacity: 1; } 100% { transform: none; } }
-  .roller.big-H { flex-direction: column; align-items: stretch; }
+  .cutin.c-L { box-shadow: 0 0 0 3px #4cd18a, 0 8px 0 #0b0e18; }
+  .cutin.c-L .who { color: #c8ffd8; }
+  .roller.big { flex-direction: column; align-items: stretch; }
   @keyframes party { 0% { background: #12324a; } 100% { background: var(--card); } }
 
   .racehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -230,6 +232,7 @@
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
     .speaker { min-width: 0; }
     .cutin .bubble { position: static; max-width: none; border-radius: 0; box-shadow: none; }
+    .cutin .who { position: static; display: block; border-radius: 0; background: #0b0e18; }
   }
 </style>
 </head>
@@ -454,7 +457,8 @@ var FIELD_DESC = {
 };
 /* 주사위 금리 캐릭터 */
 var RATE = {
-  L: { pct: "1%", name: "저금리", faces: "1·2", who: "선글라스 침팬지", bg: "#123247",
+  L: { pct: "1%", name: "저금리", faces: "1·2", who: "선글라스 침팬지", bg: "#1f7a2a",
+       face: "__ASSET_rate_L_face__", banner: "__ASSET_rate_L_banner__",
        lines: ["전문가? 필요 없다! 레버리지 땡겨!", "빚은 공짜다 우끼끼! 🍌", "바나나도 대출로 산다!"] },
   M: { pct: "5%", name: "중금리", faces: "3·4", who: "영혼 없는 직장냥", bg: "#2a2f40",
        lines: ["적당히 5%로 타협...", "오늘도 무난하게 출근했습니다냥...", "이자도 월급도 그냥저냥..."] },
@@ -463,7 +467,7 @@ var RATE = {
        lines: ["인플레 잡을 때까지 숨 참아라. 10% 빔!", "매파는 웃지 않는다. 금리 빔 발사!", "빚진 자들이여, 참회하라!"] }
 };
 function faceCode(n) { return n <= 2 ? "L" : n <= 4 ? "M" : "H"; }
-/* PM이 준 그림(10% 캐릭터)은 data URI로 들어 있다. SVG 안에 넣어 도트 느낌 그대로(pixelated) 키운다. */
+/* PM이 준 그림(1%·10% 캐릭터)은 data URI로 들어 있다. SVG 안에 넣어 도트 느낌 그대로(pixelated) 키운다. */
 function svgImg(src, w, h) {
   return '<svg class="px" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true"><image class="pximg" href="' + src + '" width="' + w + '" height="' + h + '"/></svg>';
 }
@@ -648,9 +652,9 @@ function bind3() {
 }
 function speak(k) {
   var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0], el = document.getElementById("roller");
-  el.classList.toggle("big-H", c === "H" && !!r.banner);
-  if (c === "H" && r.banner) {
-    el.innerHTML = '<div class="cutin">' + svgImg(r.banner, 436, 236) + '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → 10% 고금리 · " + esc(r.who) + "</span>" +
+  el.classList.toggle("big", !!r.banner);
+  if (r.banner) {
+    el.innerHTML = '<div class="cutin c-' + c + '">' + svgImg(r.banner, 436, 236) + '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>" +
       '<div class="bubble">' + esc(line) + "</div></div>";
     return;
   }
@@ -666,7 +670,7 @@ function showRoller() {
     return;
   }
   var r = segRange(f, k);
-  el.classList.remove("big-H");
+  el.classList.remove("big");
   el.innerHTML = '<span id="bigDie">' + dieHTML(0, "big") + '</span><div><div class="say">' + (k + 1) + "구간 <b>" + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
     "</b>의 금리를 정한다.</div>" + '<div class="cta" style="justify-content:flex-start;margin-top:8px"><button class="btn" type="button" id="rollBtn">🎲 주사위 던지기</button></div></div>';
   cta.innerHTML = "";
