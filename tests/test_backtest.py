@@ -1,11 +1,12 @@
-"""백테스트 엔진 v1.4 시험(v1.0·v1.2 시험 포함).
+"""백테스트 엔진 v1.5 시험(v1.0·v1.2·v1.4 시험 포함).
 
 - 손계산 시험은 가상 자료 6개월(주가 100, 110, 88, 66, 99, 89.1 / 정크 스프레드 2, 6, 9, 7.5, 3, 3)로 한다.
   v1.0(7명) 기대값은 보고서 reports/2026-11-29_backtest_engine_v1.0.md 의 표와 같다.
   v1.2 이자(9명) 기대값은 reports/2026-12-04_backtest_engine_v1.2_and_us_rates.md 5장의 표와,
   이 파일의 분수(Fraction) 독립 계산(reference_run, 엔진 함수를 부르지 않음)이다.
 - 실행(CLI) 시험은 임시 폴더에 가상 데이터 버전과 매니페스트를 만들어 한다. 실제 data/ 에는 쓰지 않는다.
-- 실제 미국 확정 데이터는 v1.0 불변식과 공식 결과 4건의 재현을 읽기 전용으로 확인할 때 쓴다.
+- 기다려전문가의 다중 전장 신호는 서로 다른 날짜와 가격의 가상 확정 데이터로 시험한다.
+- 실제 확정 데이터로 공식 결과의 재현을 읽기 전용으로 확인한다.
 - 실제 니케이225 확정 데이터는 로딩과 기간만 확인한다.
 """
 
@@ -30,11 +31,23 @@ SCRIPT = REPO / "scripts" / "backtest.py"
 SCENARIO = REPO / "scenarios" / "v1.0.json"
 SCENARIO_V14 = REPO / "scenarios" / "v1.4.json"
 NIKKEI_RUN_ID = "20261205T024704Z"
+SP500_RUN_ID = "20261128T050030Z"
+WAITER = {
+    "short": "기다려전문가", "name": "기다려전문가", "style": "patient",
+    "signal": {"type": "sp500_mdd_quadratic", "base_rr": 0.30, "coeff": 3.2, "max_mdd": 0.50,
+               "floor_rr": -0.50, "sp500_data_run_id": SP500_RUN_ID},
+}
 OFFICIAL_RESULTS = (
     "backtest_v1.0_20261129T081320Z",
     "backtest_us_r1_20261204T122542Z",
     "backtest_us_r2_20261204T122542Z",
     "backtest_us_r3_20261204T122543Z",
+    "backtest_nk225_r1_20261205T081734Z",
+    "backtest_nk225_r2_20261205T081735Z",
+    "backtest_nk225_r3_20261205T081735Z",
+    "backtest_amzn_r1_20261206T032341Z",
+    "backtest_amzn_r2_20261206T032341Z",
+    "backtest_amzn_r3_20261206T032342Z",
 )
 
 spec = importlib.util.spec_from_file_location("backtest", SCRIPT)
@@ -130,6 +143,26 @@ class TestTargetRR(unittest.TestCase):
     def test_peak_tracked_from_first_month(self):
         ms = bt.add_drawdowns(months([100, 90, 120, 60, 130], [5] * 5))
         self.assertEqual([round(m["drawdown"], 12) for m in ms], [0.0, -0.1, 0.0, -0.5, 0.0])
+
+    def test_sp500_quadratic_boundaries_and_intermediate_values(self):
+        signal = WAITER["signal"]
+        for drawdown, expected in ((0, 0.30), (-0.10, 0.268), (-0.25, 0.10), (-0.375, -0.15),
+                                   (-0.49, -0.46832), (-0.50, -0.50), (-0.70, -0.50)):
+            with self.subTest(drawdown=drawdown):
+                self.assertAlmostEqual(bt.target_rr(signal, {"sp500_drawdown": drawdown}), expected, places=12)
+        self.assertEqual(bt.target_rr(dict(signal, floor_rr=-0.25), {"sp500_drawdown": -0.50}), -0.25)
+
+    def test_sp500_quadratic_rejects_invalid_computed_target(self):
+        signal = WAITER["signal"]
+        cases = (
+            (dict(signal, coeff=1e308, base_rr=-1e308, floor_rr=-1e308, max_mdd=2), -1.0),
+            (dict(signal, max_mdd=1e200), -1e175),
+            (dict(signal, base_rr=1.0), 0.0),
+            (signal, float("nan")),
+        )
+        for sig, drawdown in cases:
+            with self.subTest(signal=sig, drawdown=drawdown), self.assertRaises(bt.InputError):
+                bt.target_rr(sig, {"sp500_drawdown": drawdown})
 
 
 class TestHandCalculation(unittest.TestCase):
@@ -569,6 +602,40 @@ class TestScenarioValidation(unittest.TestCase):
                 with self.subTest(key=key, val=val), self.assertRaises(bt.InputError):
                     bt.validate_scenario(scenario(**{key: val}))
 
+    def test_sp500_signal_schema(self):
+        valid_signal = WAITER["signal"]
+        bad_values = [
+            ("coeff", -0.01), ("max_mdd", 0), ("max_mdd", -0.1),
+            ("base_rr", 1.0), ("floor_rr", 1.0), ("floor_rr", 0.31),
+            ("sp500_data_run_id", None), ("sp500_data_run_id", 20261128),
+            ("sp500_data_run_id", "20261128T05003Z"), ("sp500_data_run_id", SP500_RUN_ID + "\n"),
+            ("sp500_start_month", None), ("sp500_start_month", 199701),
+            ("sp500_start_month", "1997-1"), ("sp500_start_month", "1997-13"),
+        ]
+        bad_values += [(key, value) for key in ("base_rr", "coeff", "max_mdd", "floor_rr")
+                       for value in (None, True, "0.5", float("nan"), float("inf"), 10 ** 400)]
+        for key, value in bad_values:
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(bt.InputError, key):
+                bt.validate_scenario(v14(participants=[dict(WAITER, signal=dict(valid_signal, **{key: value}))]))
+        for key in ("base_rr", "coeff", "max_mdd", "floor_rr", "sp500_data_run_id"):
+            with self.subTest(missing=key), self.assertRaisesRegex(bt.InputError, key):
+                signal = {k: v for k, v in valid_signal.items() if k != key}
+                bt.validate_scenario(v14(participants=[dict(WAITER, signal=signal)]))
+        bt.validate_scenario(v14(participants=[dict(WAITER, signal=dict(valid_signal, coeff=0, floor_rr=0.30))]))
+
+    def test_sp500_signal_participants_must_share_one_source(self):
+        for source, valid in (({"sp500_start_month": "1997-01"}, True),
+                              ({"sp500_start_month": "1997-02"}, False),
+                              ({"sp500_data_run_id": "20261128T031147Z"}, False)):
+            second = dict(WAITER, short="둘째", signal=dict(WAITER["signal"], **source))
+            sc = v14(participants=[WAITER, second])
+            with self.subTest(source=source):
+                if valid:
+                    bt.validate_scenario(sc)
+                else:
+                    with self.assertRaisesRegex(bt.InputError, "신호 참가자들의 .* 다름"):
+                        bt.validate_scenario(sc)
+
 
 class CliEnv:
     """가상 데이터 버전과 매니페스트를 가진 임시 저장소."""
@@ -581,20 +648,24 @@ class CliEnv:
         shutil.copy2(SCRIPT, self.dir / "scripts" / "backtest.py")
         (self.dir / "results").mkdir()
         sc = dict(base or scenario(), data_run_id=self.RUN, start_month=dates[0][:7], scenario_id="test")
-        asset_subdir = "nikkei225/" if sc["asset"] == "NIKKEI225" else ""
-        price_col = "nikkei225" if asset_subdir else "sp500tr"
-        self.monthly_rel = f"data/processed/{asset_subdir}versions/{self.RUN}/monthly.csv"
-        self.monthly = self.dir / self.monthly_rel
-        self.monthly.parent.mkdir(parents=True)
-        body = f"date,{price_col},junk_spread\n" + "".join(
-            f"{d},{p:.2f},{s:.2f}\n" for d, p, s in zip(dates, prices, spreads))
-        self.monthly.write_text(body)
-        man = {"run_id": self.RUN, "outputs": {self.monthly_rel: {"sha256": hashlib.sha256(body.encode()).hexdigest()}}}
-        self.manifest = self.dir / f"data/manifests/{asset_subdir}{self.RUN}.json"
-        self.manifest.parent.mkdir(parents=True)
-        self.manifest.write_text(json.dumps(man))
+        self.monthly_rel, self.monthly, self.manifest = self.write_monthly(sc["asset"], self.RUN, dates, prices, spreads)
         self.scenario = self.dir / "scenario_test.json"
         self.scenario.write_text(json.dumps(sc, ensure_ascii=False))
+
+    def write_monthly(self, asset, run_id, dates, prices, spreads):
+        config = bt.ASSETS[asset]
+        monthly_rel = config["monthly_rel"].format(run_id=run_id)
+        monthly = self.dir / monthly_rel
+        monthly.parent.mkdir(parents=True, exist_ok=True)
+        price_col = config["price_col"]
+        body = f"date,{price_col},junk_spread\n" + "".join(
+            f"{d},{p:.2f},{s:.2f}\n" for d, p, s in zip(dates, prices, spreads))
+        monthly.write_text(body)
+        man = {"run_id": run_id, "outputs": {monthly_rel: {"sha256": hashlib.sha256(body.encode()).hexdigest()}}}
+        manifest = self.dir / config["manifest_rel"].format(run_id=run_id)
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(json.dumps(man))
+        return monthly_rel, monthly, manifest
 
     def run(self, *args, cwd=None):
         return subprocess.run([sys.executable, "-B", str(self.dir / "scripts" / "backtest.py"), *args],
@@ -947,10 +1018,11 @@ class TestV14HandCalculation(unittest.TestCase):
             self.assertEqual((s["status"], s["cum_income"]), ("alive", 1200.0))
 
     def test_final_net_worth_at_r1_r2_r3(self):
+        rows = [dict(row, sp500_drawdown=row["drawdown"]) for row in bt.add_drawdowns(months(dates=DATES))]
         for index, name in enumerate(("us_r1", "us_r2", "us_r3")):
             with self.subTest(scenario=name):
                 sc = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
-                _, summ = bt.run(sc, months(dates=DATES))
+                _, summ = bt.run(sc, rows)
                 got = {s["participant"]: s["final_net_worth"] for s in summ}
                 for who, values in FINAL_BY_RATE.items():
                     self.assertAlmostEqual(got[who], values[index], delta=ROUND4, msg=who)
@@ -1240,9 +1312,9 @@ class TestV14InvariantsAndNoLookahead(InvariantMixin, unittest.TestCase):
 
 
 class TestV14ScenarioFiles(unittest.TestCase):
-    """참가자 규칙 v1.4를 쓰는 시나리오의 설정을 점검한다."""
+    """역사적 9명 기준선과 미국 공식 시나리오를 점검한다."""
 
-    RATES = {"v1.2": 0, "v1.4": 0, "us_r1": 0.01, "us_r2": 0.05, "us_r3": 0.10}
+    RATES = {"v1.2": 0, "v1.4": 0}
 
     def setUp(self):
         self.sc = {name: bt.load_scenario(REPO / "scenarios" / f"{name}.json") for name in self.RATES}
@@ -1270,6 +1342,19 @@ class TestV14ScenarioFiles(unittest.TestCase):
                 for key in set(base) - differing:
                     self.assertEqual(sc[key], base[key], key)
 
+    def test_official_us_scenarios_keep_the_baseline_and_add_waiter(self):
+        base = self.sc["v1.4"]
+        for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
+            name = f"us_r{number}"
+            with self.subTest(name=name):
+                sc = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
+                description = sc["description"]
+                self.assertEqual(sc, dict(base, scenario_id=name, description=description,
+                                          participant_rules_version="v1.5", borrow_rate=rate, cash_rate=rate,
+                                          participants=base["participants"] + [WAITER]))
+                for phrase in ("v1.5(10명)", "기다려전문가", "SP500TR", "1997-01", "YYYY-MM", "이차함수"):
+                    self.assertIn(phrase, description)
+
     def test_signals_and_names_follow_v10(self):
         old = {p["short"]: p for p in scenario()["participants"]}
         new = {p["short"]: p for p in self.sc["v1.4"]["participants"]}
@@ -1294,8 +1379,7 @@ class TestV14ScenarioFiles(unittest.TestCase):
 
 
 class TestNikkeiScenarioFiles(unittest.TestCase):
-    def test_scenarios_match_v14_and_us_rates(self):
-        base = bt.load_scenario(SCENARIO_V14)
+    def test_scenarios_match_v15_and_us_rates(self):
         for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
             name = f"nk225_r{number}"
             with self.subTest(name=name):
@@ -1306,16 +1390,15 @@ class TestNikkeiScenarioFiles(unittest.TestCase):
                 self.assertEqual((sc["asset"], sc["data_run_id"]), ("NIKKEI225", NIKKEI_RUN_ID))
                 self.assertEqual((sc["start_month"], sc["end_month"]), ("1997-01", None))
                 self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
-                self.assertEqual(sc["participant_rules_version"], "v1.4")
+                self.assertEqual(sc["participant_rules_version"], "v1.5")
                 self.assertEqual((sc["initial_assets"], sc["monthly_income"], sc["transaction_cost"], sc["tax"]),
                                  (0, 200, 0, 0))
-                self.assertEqual([p["short"] for p in sc["participants"]], NINE)
-                self.assertEqual(sc["participants"], base["participants"])
+                self.assertEqual([p["short"] for p in sc["participants"]], NINE + [WAITER["short"]])
                 self.assertEqual(sc["participants"], us["participants"])
                 for phrase in ("무력감의 시대(니케이225)", f"R{number}", f"({rate:.0%})", "공식 니케이225 가격 지수",
                                "JPY, 배당 미포함", "1997-01 ~ 확정 데이터의 마지막 월", "MDD 계열은 1989년 고점을 제외",
                                "1997-01 월말부터", "월말 고점 대비 하락률", "JS 계열", "TSE) 월말 거래일 이전",
-                               "최신 미국 정크 스프레드 관측값"):
+                               "최신 미국 정크 스프레드 관측값", "v1.5(10명)", "기다려전문가", "SP500TR", "이차함수"):
                     self.assertIn(phrase, sc["description"])
 
 
@@ -1338,7 +1421,7 @@ class TestAmznScenarioFiles(unittest.TestCase):
                 sc = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
                 nikkei = bt.load_scenario(REPO / "scenarios" / f"nk225_r{number}.json")
                 self.assertEqual(set(sc), set(nikkei))
-                self.assertEqual((sc["scenario_id"], sc["asset"], sc["participant_rules_version"]), (name, "AMZN", "v1.4"))
+                self.assertEqual((sc["scenario_id"], sc["asset"], sc["participant_rules_version"]), (name, "AMZN", "v1.5"))
                 self.assertEqual((sc["start_month"], sc["end_month"]), ("1997-05", None))
                 self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
                 self.assertEqual((sc["initial_assets"], sc["monthly_income"], sc["transaction_cost"], sc["tax"]),
@@ -1346,6 +1429,8 @@ class TestAmznScenarioFiles(unittest.TestCase):
                 self.assertEqual(sc["participants"], nikkei["participants"])
                 self.assertIn("「베조스의 시대(아마존)」", sc["description"])
                 self.assertIn(f"{rate:.0%} {label} 금리환경", sc["description"])
+                for phrase in ("v1.5(10명)", "기다려전문가", "SP500TR", "1997-01", "YYYY-MM", "이차함수"):
+                    self.assertIn(phrase, sc["description"])
                 manifest = json.loads((REPO / f"data/manifests/amzn/{sc['data_run_id']}.json").read_text())
                 self.assertEqual(sc["data_run_id"], manifest["run_id"])
                 self.assertEqual(manifest["checks"]["start_date"], "1997-05-30")
@@ -1467,7 +1552,7 @@ class TestCliV14(unittest.TestCase):
     """가상 자료 + 참가자 규칙 v1.4의 금리 5% 시나리오."""
 
     def setUp(self):
-        self.env = CliEnv(base=bt.load_scenario(REPO / "scenarios" / "us_r2.json"))
+        self.env = CliEnv(base=v14(0.05, 0.05))
 
     def tearDown(self):
         self.env.close()
@@ -1497,7 +1582,9 @@ class TestCliV14(unittest.TestCase):
             self.assertEqual((da / name).read_bytes(), (db / name).read_bytes(), name)
         ra, rb = (json.loads((d / "run.json").read_text(encoding="utf-8")) for d in dirs)
         self.assertEqual(ra["outputs"], rb["outputs"])
-        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.4", "v1.4"))
+        self.assertEqual((ra["engine_version"], ra["participant_rules_version"]), ("1.5", "v1.4"))
+        self.assertNotIn("sp500_signal_sha256", ra["input"])
+        self.assertNotIn("sp500_signal_file", ra["input"])
         self.assertEqual(ra["asset"], "SP500TR")
         self.assertEqual(ra["assumptions"], bt.assumptions_for("2000-01"))
         js = next(a for a in ra["assumptions"] if a.startswith("JS 계열"))
@@ -1528,6 +1615,19 @@ class TestCliV14(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("재현 실패", r.stdout)
 
+    def test_reproduce_rejects_unexpected_sp500_signal_hash(self):
+        run_id = "20261204T000001Z"
+        result = self.env.run("--scenario", str(self.env.scenario), "--run-id", run_id)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        directory = self.env.dir / "results" / f"backtest_test_{run_id}"
+        run_json = directory / "run.json"
+        metadata = json.loads(run_json.read_text())
+        metadata["input"]["sp500_signal_sha256"] = metadata["input"]["data_sha256"]
+        run_json.write_text(json.dumps(metadata))
+        result = self.env.run("--reproduce", str(directory))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("SP500TR 신호 SHA-256: 기록과 불일치", result.stdout)
+
     def test_extreme_rate_stops_without_result_folder(self):
         env = CliEnv(base=v14(0, 1e308))
         try:
@@ -1537,6 +1637,158 @@ class TestCliV14(unittest.TestCase):
             self.assertEqual(list((env.dir / "results").iterdir()), [])
         finally:
             env.close()
+
+
+class TestSp500Quadratic(unittest.TestCase):
+    SP500_DATES = ("1997-01-31", "1997-02-28", "1997-03-31", "1997-04-30", "1997-05-30", "1997-06-30")
+    SP500_PRICES = (100, 95, 100, 50, 100, 75)
+    TARGET_DATES = ("1997-03-28", "1997-04-29", "1997-05-29", "1997-06-27")
+
+    def fixture(self, asset):
+        base = v14(0.05, 0.05, asset=asset, participant_rules_version="v1.5")
+        base["participants"].append(WAITER)
+        env = CliEnv(prices=(100, 105, 60, 112), dates=self.TARGET_DATES, base=base)
+        self.addCleanup(env.close)
+        source = env.write_monthly("SP500TR", SP500_RUN_ID, self.SP500_DATES, self.SP500_PRICES, (5,) * 6)
+        return env, bt.load_scenario(env.scenario), source
+
+    def test_waiter_never_sells_on_recovery(self):
+        sc = v14(participants=[WAITER])
+        rows = months((100, 100, 300), (5, 5, 5))
+        for row, drawdown in zip(rows, (0.0, -0.5, 0.0)):
+            row["sp500_drawdown"] = drawdown
+        records, _ = bt.run(sc, rows)
+        self.assertEqual([rec["sell"] for rec in records], [0, 0, 0])
+        self.assertEqual([rec["target_rr"] for rec in records], [0.30, -0.50, 0.30])
+        self.assertEqual([rec["debt"] for rec in records], [0, 200, 0])
+        self.assertEqual(records[-1]["stock"], records[-2]["stock"] * 3)
+        self.assertLess(records[-1]["actual_rr"], records[-1]["target_rr"])
+        del rows[-1]["sp500_drawdown"]
+        with self.assertRaisesRegex(bt.InputError, "SP500TR 신호 자료에 대상 월"):
+            bt.run(sc, rows)
+
+    def test_non_us_uses_sp500_drawdown_in_the_same_calendar_month(self):
+        for asset in ("NIKKEI225", "AMZN"):
+            with self.subTest(asset=asset):
+                env, sc, (rel, path, _) = self.fixture(asset)
+                outputs, info, _ = bt.compute(env.dir, sc)
+                records = list(csv.DictReader(io.StringIO(outputs["monthly_records.csv"].decode())))
+                waiter = by(records, WAITER["short"])
+                self.assertEqual([row["date"] for row in waiter], list(self.TARGET_DATES))
+                for row, expected in zip(waiter, (0.30, -0.50, 0.30, 0.10)):
+                    self.assertAlmostEqual(float(row["target_rr"]), expected, places=12)
+                local = by(records, "절제MDD")
+                self.assertEqual(float(local[1]["target_rr"]), 0.30)
+                self.assertEqual(float(local[2]["target_rr"]), -0.30)
+                self.assertEqual(info["sp500_signal_file"], rel)
+                self.assertEqual(info["sp500_signal_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_sp500_uses_the_same_drawdown_on_its_own_battlefield(self):
+        env, sc, _ = self.fixture("SP500TR")
+        sc.update(data_run_id=SP500_RUN_ID, start_month="1997-01")
+        outputs, info, _ = bt.compute(env.dir, sc)
+        records = list(csv.DictReader(io.StringIO(outputs["monthly_records.csv"].decode())))
+        rows, _, _ = bt.load_monthly(env.dir, SP500_RUN_ID)
+        self.assertEqual(info["data_sha256"], info["sp500_signal_sha256"])
+        self.assertEqual(
+            [float(row["target_rr"]) for row in by(records, WAITER["short"])],
+            [bt.target_rr(WAITER["signal"], {"sp500_drawdown": row["drawdown"]})
+             for row in bt.add_drawdowns(rows)],
+        )
+
+    def test_reference_lookback_precedes_trading_period_and_can_be_set(self):
+        env, sc, _ = self.fixture("AMZN")
+        sc["start_month"] = "1997-04"
+        sc["end_month"] = "1997-04"
+        for start, expected in ((None, -0.50), ("1997-04", 0.30)):
+            with self.subTest(start=start):
+                signal = dict(WAITER["signal"])
+                if start is not None:
+                    signal["sp500_start_month"] = start
+                sc["participants"] = [dict(WAITER, signal=signal)]
+                outputs, _, _ = bt.compute(env.dir, bt.validate_scenario(sc))
+                records = list(csv.DictReader(io.StringIO(outputs["monthly_records.csv"].decode())))
+                self.assertEqual(len(records), 1)
+                self.assertEqual(float(records[0]["target_rr"]), expected)
+        for start in ("1997-01", "1997-04"):
+            assumptions = bt.assumptions_for("1997-05", sp500_start_month=start)
+            self.assertEqual(assumptions[:-1], bt.assumptions_for("1997-05"))
+            self.assertIn(f"{start} 월말", assumptions[-1])
+
+    def test_rejects_signal_manifest_sha256_mismatch(self):
+        env, _, (rel, _, manifest) = self.fixture("AMZN")
+        manifest.write_text(json.dumps({"run_id": SP500_RUN_ID, "outputs": {rel: "0" * 64}}))
+        result = env.run("--scenario", str(env.scenario))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f"SHA-256 이 매니페스트와 다름: {rel}", result.stderr)
+        self.assertEqual(list((env.dir / "results").iterdir()), [])
+
+    def test_rejects_missing_signal_month_instead_of_truncating_or_filling(self):
+        env, sc, _ = self.fixture("NIKKEI225")
+        for indices, message in (((0, 1, 2, 3, 4), "끝 월 1997-06"),
+                                 ((0, 1, 2, 4, 5), "월이 연속되지 않음")):
+            with self.subTest(indices=indices):
+                env.write_monthly("SP500TR", SP500_RUN_ID, [self.SP500_DATES[i] for i in indices],
+                                  [self.SP500_PRICES[i] for i in indices], (5,) * len(indices))
+                with self.assertRaisesRegex(bt.InputError, message):
+                    bt.compute(env.dir, sc)
+        sc["participants"] = [dict(WAITER, signal=dict(WAITER["signal"], sp500_start_month="1997-04"))]
+        env.write_monthly("SP500TR", SP500_RUN_ID, self.SP500_DATES, self.SP500_PRICES, (5,) * 6)
+        with self.assertRaisesRegex(bt.InputError, "SP500TR 신호 자료에 대상 월 1997-03"):
+            bt.compute(env.dir, sc)
+
+    def test_reproduce_checks_signal_hash_even_when_outputs_match(self):
+        env, _, (rel, path, manifest) = self.fixture("NIKKEI225")
+        run_id = "20261208T000001Z"
+        result = env.run("--scenario", str(env.scenario), "--run-id", run_id)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        directory = env.dir / "results" / f"backtest_test_{run_id}"
+        run_json = directory / "run.json"
+        saved = run_json.read_text()
+        metadata = json.loads(saved)
+        self.assertEqual(metadata["input"]["sp500_signal_file"], rel)
+        self.assertEqual(metadata["input"]["sp500_signal_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+        for phrase in ("기다려전문가", "1997-01 월말", "YYYY-MM", "낙폭²"):
+            self.assertIn(phrase, metadata["assumptions"][-1])
+        result = env.run("--reproduce", str(directory))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("SP500TR 신호 SHA-256: 기록과 일치", result.stdout)
+
+        del metadata["input"]["sp500_signal_sha256"]
+        run_json.write_text(json.dumps(metadata))
+        result = env.run("--reproduce", str(directory))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("SP500TR 신호 SHA-256: 기록과 불일치", result.stdout)
+
+        run_json.write_text(saved)
+        raw = path.read_bytes() + b"\n"
+        path.write_bytes(raw)
+        manifest.write_text(json.dumps({"run_id": SP500_RUN_ID, "outputs": {rel: hashlib.sha256(raw).hexdigest()}}))
+        result = env.run("--reproduce", str(directory))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("SP500TR 신호 SHA-256: 기록과 불일치", result.stdout)
+        for name in ("monthly_records.csv", "summary.csv"):
+            self.assertIn(f"{name}: 재계산=일치, 저장본=일치", result.stdout)
+
+    def test_v15_preserves_existing_nine_at_all_official_rates(self):
+        for prefix, asset in (("us", "SP500TR"), ("nk225", "NIKKEI225"), ("amzn", "AMZN")):
+            env, sc, _ = self.fixture(asset)
+            rows, _, _ = bt.load_monthly(env.dir, sc["data_run_id"], asset=asset)
+            for number in (1, 2, 3):
+                with self.subTest(battlefield=prefix, rate=number):
+                    official = bt.load_scenario(REPO / "scenarios" / f"{prefix}_r{number}.json")
+                    new_scenario = dict(official, data_run_id=sc["data_run_id"], start_month=sc["start_month"])
+                    baseline = v14(official["borrow_rate"], official["cash_rate"], asset=asset)
+                    old_records, old_summary = bt.run(baseline, rows)
+                    outputs, _, new_summary = bt.compute(env.dir, new_scenario)
+                    self.assertEqual(sorted(p["participant"] for p in new_summary), sorted(NINE + [WAITER["short"]]))
+                    new_records = outputs["monthly_records.csv"].splitlines(keepends=True)
+                    waiter = WAITER["short"].encode()
+                    self.assertEqual(bt.records_csv(old_records),
+                                     b"".join(line for line in new_records if line.split(b",")[1] != waiter))
+                    original_nine = [p for p in new_summary if p["participant"] in NINE]
+                    # 10명 순위에서 새 참가자를 빼면 기존 9명의 상대 순위가 계산된다.
+                    self.assertEqual(bt.summary_csv(old_summary), bt.summary_csv(bt.rank_participants(original_nine)))
 
 
 class TestRateSchedule(unittest.TestCase):
@@ -1720,11 +1972,8 @@ class TestRateSchedule(unittest.TestCase):
                                      {k: v for k, v in base.items() if k not in changed})
 
 
-@unittest.skipUnless((REPO / "data" / "manifests" / "20261128T050030Z.json").is_file()
-                     and (REPO / "data" / "processed" / "versions" / "20261128T050030Z" / "monthly.csv").is_file(),
-                     "확정 데이터가 이 컴퓨터에 없음")
 class TestOfficialReproduce(unittest.TestCase):
-    """공식 결과 4건을 재현하고 각 파일이 그대로인지 확인한다."""
+    """공식 결과 10건을 재현하고 각 파일이 그대로인지 확인한다."""
 
     def test_reproduce_official_results(self):
         def snapshot(directory):
@@ -1736,6 +1985,9 @@ class TestOfficialReproduce(unittest.TestCase):
                 directory = results / name
                 if not (directory / "monthly_records.csv").is_file():
                     self.skipTest(f"{name}의 로컬 월별 기록이 없음")
+                data_file = json.loads((directory / "run.json").read_text(encoding="utf-8"))["input"]["data_file"]
+                if not (REPO / data_file).is_file():
+                    self.skipTest(f"{name}의 확정 데이터가 이 컴퓨터에 없음")
                 before = snapshot(directory)
                 listing = sorted(p.name for p in results.iterdir())
                 r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--reproduce", str(directory)],
@@ -1744,7 +1996,8 @@ class TestOfficialReproduce(unittest.TestCase):
                 self.assertEqual(sorted(p.name for p in results.iterdir()), listing)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertIn("재현 성공", r.stdout)
-                self.assertIn("data/processed/versions/20261128T050030Z/monthly.csv: 기록과 일치", r.stdout)
+                self.assertIn(f"{data_file}: 기록과 일치", r.stdout)
+                self.assertNotIn("SP500TR 신호 SHA-256", r.stdout)
 
 
 if __name__ == "__main__":

@@ -76,7 +76,8 @@ class BuildDashboardTest(unittest.TestCase):
 
     def add_result(self, scen, scenario_id, run_id):
         """엔진으로 가상 결과 폴더(run.json·scenario.json·summary.csv·monthly_records.csv)를 만든다."""
-        records, summary = backtest.run(scen, fake_months())
+        months = [dict(row, sp500_drawdown=row["drawdown"]) for row in backtest.add_drawdowns(fake_months())]
+        records, summary = backtest.run(scen, months)
         d = self.tmp / "results" / f"backtest_{scenario_id}_{run_id}"
         d.mkdir()
         (d / "scenario.json").write_text(json.dumps(scen, ensure_ascii=False), encoding="utf-8")
@@ -237,7 +238,7 @@ class BuildDashboardTest(unittest.TestCase):
         self.assertTrue(res["statusHidden"], res["statusText"])
         self.assertEqual(len(res["runs"]), 1)
         self.assertEqual(res["runs"][0]["months"], 48)
-        self.assertEqual(res["runs"][0]["legend"], 9)
+        self.assertEqual(res["runs"][0]["legend"], 10)
         self.assertTrue(res["runs"][0]["reflect"], "전장 소감 카드가 그려져야 한다")
 
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")
