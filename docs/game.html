@@ -132,10 +132,12 @@
   .die.red span.p { background: #d0342c; }
   .die.big { --s: 92px; }
   .die.sm { --s: 38px; }
+  .die.md { --s: 56px; }
   .die.q { background: var(--bg2); border: 2px dashed var(--line); box-shadow: none; place-items: center; grid-template: 1fr / 1fr; color: var(--muted); font-weight: 800; }
   .die.roll { animation: shake .12s linear infinite; }
   @keyframes shake { 0% { transform: rotate(-12deg) translateY(-2px); } 50% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(-12deg) translateY(-2px); } }
-  .roller { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; min-height: 96px; }
+  .roller { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; min-height: 56px; }
+  .roller .btn { margin-left: auto; }
   .roller .say { font-size: 1.05rem; }
   .roller .say b { color: var(--gold); }
   .speaker { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 260px; }
@@ -270,9 +272,62 @@
   .verdict .stamp { font-size: 1.5rem; margin-top: 12px; }
   .face .card.champ { box-shadow: 0 0 0 3px rgba(242,196,90,.35), 0 0 30px rgba(242,196,90,.25); }
 
+  /* 3단계: 전장 지수 차트 + 컷인 */
+  .chartbox { position: relative; height: 300px; border-radius: 12px; background: #0f1426; border: 1px solid var(--line); overflow: hidden; margin-bottom: 12px; }
+  .chartbox canvas { display: block; width: 100%; height: 100%; }
+  .chartlbl { position: absolute; right: 10px; top: 6px; font-size: .7rem; color: var(--muted); background: rgba(14,18,32,.75); padding: 1px 8px; border-radius: 999px; }
+  #cutinLayer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,10,18,.6); z-index: 3; }
+  .chartbox .cutin { height: 92%; width: auto; max-width: 96%; aspect-ratio: 436 / 236; }
+  .chartbox .cutin svg { width: 100%; height: 100%; }
+  .chartbox .cutin.plain { aspect-ratio: auto; width: min(520px, 92%); height: 88%; background: #2a2f40; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 3px #9aa3b5, 0 8px 0 #0b0e18; }
+  .cutin.plain .por.xl { width: 150px; height: 150px; }
+  .chartbox .cutin .bubble { position: absolute; left: 12px; bottom: 12px; max-width: 62%; }
+  .chartbox .cutin .who { position: absolute; left: 12px; top: 10px; display: inline-block; border-radius: 999px; }
+  .slot.land { animation: land .55s ease-out; }
+  @keyframes land { 0% { transform: scale(1); } 35% { transform: scale(1.08); border-color: var(--gold); box-shadow: 0 0 18px rgba(242,196,90,.5); } 100% { transform: none; } }
+  .chartbox.flash-H { animation: redflash .9s ease-out; } .chartbox.flash-L { animation: party .9s ease-out; }
+  /* 3단계: 나 vs 컴퓨터 중계 카드 */
+  .duel { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; margin-top: 12px; }
+  .dvs { align-self: center; font-weight: 900; color: var(--gold); font-style: italic; font-size: 1.4rem; text-shadow: 2px 2px 0 #a5822a; }
+  .dcard { background: var(--card2); border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    position: relative; transition: box-shadow .4s; min-width: 0; }
+  .dcard.me { border-color: var(--me); } .dcard.cpu { border-color: var(--cpu); }
+  .dtop { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .78rem; font-weight: 800; }
+  .dcard.me .dwho { color: var(--me); } .dcard.cpu .dwho { color: var(--cpu); }
+  .drank { background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .drank.gold { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+  .dmain { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  .dpor { position: relative; display: inline-block; line-height: 0; flex: none; }
+  .dskull, .dcrown { position: absolute; display: none; z-index: 2; }
+  .dskull { right: -12px; bottom: -10px; width: 40px; height: 40px; }
+  .dcrown { left: 50%; top: -17px; width: 34px; height: 34px; margin-left: -17px; animation: bob 1.2s ease-in-out infinite; }
+  .dcard.dead .dskull, .dcard.top .dcrown { display: block; }
+  .dcard.dead .dpor .por { filter: grayscale(1) brightness(.6); }
+  .dname { font-weight: 900; font-size: 1.3rem; letter-spacing: -0.02em; }
+  .dmood { font-size: .85rem; font-weight: 700; color: var(--muted); }
+  .dcard.happy { box-shadow: 0 0 0 3px rgba(242,196,90,.5), 0 0 28px rgba(242,196,90,.45); } .dcard.happy .dmood { color: var(--gold); }
+  .dcard.stress { animation: jitter .22s infinite; } .dcard.stressed .dmood { color: #ff9a9a; }
+  @keyframes jitter { 0%, 100% { transform: none; } 25% { transform: translate(-1px, 1px); } 50% { transform: translate(1px, -1px); } 75% { transform: translate(-1px, -1px); } }
+  .dcard.dead .dmood { color: var(--bad); }
+  .dnw { display: flex; align-items: baseline; gap: 8px; } .dnw b { font-size: 1.55rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .ddelta { font-size: .8rem; font-weight: 800; } .ddelta.up { color: var(--good); } .ddelta.dn { color: var(--bad); }
+  .dgauge { height: 10px; border-radius: 6px; background: var(--bg2); overflow: hidden; display: flex; }
+  .dgauge i { display: block; height: 100%; transition: width .12s linear; }
+  .g-base { background: #5a6688; } .g-gain { background: var(--gold); } .g-loss { background: repeating-linear-gradient(45deg, #ff6b6b 0 4px, #a33 4px 8px); }
+  .dglbl { font-size: .75rem; color: var(--muted); margin-top: -4px; }
+  .dsay { font-size: .86rem; margin-top: 4px; min-height: 2.2em; }
+  .dsay::before { left: 22px; top: -9px; border: 6px solid transparent; border-bottom: 9px solid #fffdf3; border-top: 0; }
+  .rankstrip { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  .rs { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--line);
+    font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rs .por.sm { width: 24px; height: 24px; }
+  .rs.me { border-color: var(--me); color: var(--me); } .rs.cpu { border-color: var(--cpu); color: var(--cpu); } .rs.dead { opacity: .55; }
+  .rs.dead .por { filter: grayscale(1); }
+
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
-    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por { animation: none !important; } .row { transition: none !important; } }
+    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
@@ -283,6 +338,14 @@
     .face { grid-template-columns: 1fr; } .verdict .big { font-size: 2.3rem; }
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
     .speaker { min-width: 0; }
+    .chartbox { height: 230px; } .chartlbl { display: none; }
+    .chartbox .cutin .bubble { position: absolute; left: 6px; bottom: 6px; max-width: 80%; font-size: .78rem; padding: 6px 9px; border-radius: 10px; box-shadow: 0 2px 0 #0b0e18; }
+    .chartbox .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
+    .cutin.plain .por.xl { width: 96px; height: 96px; }
+    .duel { grid-template-columns: 1fr 1fr; gap: 8px; } .dvs { display: none; }
+    .dcard { padding: 10px; } .dname { font-size: 1.05rem; } .dnw b { font-size: 1.15rem; } .dcard .por.lg { width: 52px; height: 52px; }
+    .dmain { gap: 8px; } .dmood { font-size: .75rem; } .dsay { font-size: .78rem; }
+    .roller .btn { margin-left: 0; width: 100%; }
     .cutin .bubble { position: static; max-width: none; border-radius: 0; box-shadow: none; }
     .cutin .who { position: static; display: block; border-radius: 0; background: #0b0e18; }
   }
@@ -774,7 +837,9 @@ function cpuPick() {
   })();
 }
 
-/* ---------- 3. 주사위와 10년 경주 ---------- */
+/* ---------- 3. 주사위와 10년 경주 ----------
+   위: 구간 썸네일 3칸 / 가운데: 전장 지수 차트(풀폭, 로그 눈금) — 주사위가 나오면 금리 캐릭터 컷인을 2초 보여 준 뒤 썸네일로 날려 보낸다
+   아래: 나 vs 컴퓨터 실시간 중계 카드 2장 + 6명 미니 순위 띠 */
 function slotHTML(f, k) {
   var r = segRange(f, k), n = S.dice[k], cls = n ? " done" : (k === S.dice.length ? " on" : "");
   return '<div class="slot' + cls + '">' + (n ? rp(faceCode(n), "sm") : "") + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
@@ -782,52 +847,48 @@ function slotHTML(f, k) {
 }
 function stage3() {
   var f = F();
-  return "<h2>3. 주사위</h2><p class=\"lead\">" + esc(f.title) + "「" + esc(f.era) + "」 · 10년마다 주사위를 던지고 그 10년을 지켜본다.</p>" + vsHTML() +
+  return "<h2>3. 주사위</h2><p class=\"lead\">" + esc(f.title) + "「" + esc(f.era) + "」 · 10년마다 주사위를 던지고 그 10년을 지켜본다.</p>" +
     '<div class="slots" id="slots">' + [0, 1, 2].map(function (k) { return slotHTML(f, k); }).join("") + "</div>" +
     '<div class="card" id="raceCard"><div class="roller" id="roller"></div>' +
+    '<div class="chartbox" id="chartBox"><canvas id="chart"></canvas><span class="chartlbl">전장 지수 · 시작 = 100 · 로그 눈금</span><div id="cutinLayer" hidden></div></div>' +
     '<div class="racehead"><div class="clock" id="clock">' + ym(f.dates[0]) + '<small id="income"></small></div>' +
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
     '<div class="progress">' + [0, 1, 2].map(function (k) { return '<div><i id="pg' + k + '"></i></div>'; }).join("") + "</div>" +
-    '<div class="track" id="track"></div><div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div></div>' +
+    '<div class="duel"><div class="dcard me" id="dc-me"></div><div class="dvs">VS</div><div class="dcard cpu" id="dc-cpu"></div></div>' +
+    '<div class="rankstrip" id="rankStrip"></div>' +
+    '<div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div></div>' +
     '<div class="cta" id="cta3"></div>';
 }
 function bind3() {
   var f = F();
-  race = makeRace(f, document.getElementById("track"));
+  race = makeRace(f);
   document.getElementById("skipBtn").onclick = function () { race.finish(); };
   document.querySelectorAll("[data-sp]").forEach(function (b) {
     b.onclick = function () { race.speed = +b.dataset.sp; document.querySelectorAll("[data-sp]").forEach(function (x) { x.classList.toggle("on", x === b); }); };
   });
   CLICK[3] = function (e) { if (e.target.closest("#rollBtn")) roll(); };
-  /* 이어 보기: 끝난 구간까지는 바로 그리고, 주사위만 던지고 경주를 못 본 구간은 다시 달린다. */
+  /* 이어 보기: 끝난 구간까지는 바로 그리고, 주사위만 던지고 경주를 못 본 구간은 컷인부터 다시 */
   race.jump(S.raced > 0 ? segRange(f, S.raced - 1)[1] : 0);
   if (S.raced > 0) checkpoint(S.raced - 1);
-  if (S.dice.length > S.raced) { speak(S.dice.length - 1); runSeg(S.raced); } else showRoller();
+  if (S.dice.length > S.raced) { var k = S.raced; rollerSay(k); presentRate(k, function () { runSeg(k); }); } else showRoller();
 }
-function speak(k) {
-  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0], el = document.getElementById("roller");
-  el.classList.toggle("big", !!r.banner);
-  if (r.banner) {
-    el.innerHTML = '<div class="cutin c-' + c + '">' + svgImg(r.banner, 436, 236) + '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>" +
-      '<div class="bubble">' + esc(line) + "</div></div>";
-    return;
-  }
-  el.innerHTML = dieHTML(n, "big") +
-    '<div class="speaker">' + rp(c, "lg") + '<div><div class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + rateTag(c) + " · " + r.who + '</div><div class="bubble">' + esc(line) + "</div></div></div>";
+function rollerSay(k) {
+  var n = S.dice[k], c = faceCode(n);
+  document.getElementById("roller").innerHTML = dieHTML(n, "md") + '<div class="say">🎲 <b>' + n + "</b>! " + (k + 1) + "구간은 " + rateTag(c) + "." +
+    (c === "H" ? " 빚이 무거워지고 현금이 든든해진다." : c === "L" ? " 빚이 거의 공짜다." : " 무난하다.") + "</div>";
 }
 function showRoller() {
   var k = S.dice.length, f = F(), cta = document.getElementById("cta3"), el = document.getElementById("roller");
   if (k >= 3) {
-    if (!el.innerHTML) el.innerHTML = '<div class="say">🏁 30년 원정 끝! 승부를 확인하자.</div>';
+    el.innerHTML = '<div class="say">🏁 30년 원정 끝! 승부를 확인하자.</div>';
     cta.innerHTML = '<button class="btn" type="button" data-next="4">승부 결과 보기 →</button>';
     if (S.max < 4) { S.max = 4; save(); renderSteps(); }
     return;
   }
   var r = segRange(f, k);
-  el.classList.remove("big");
-  el.innerHTML = '<span id="bigDie">' + dieHTML(0, "big") + '</span><div><div class="say">' + (k + 1) + "구간 <b>" + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
-    "</b>의 금리를 정한다.</div>" + '<div class="cta" style="justify-content:flex-start;margin-top:8px"><button class="btn" type="button" id="rollBtn">🎲 주사위 던지기</button></div></div>';
+  el.innerHTML = '<span id="bigDie">' + dieHTML(0, "md") + '</span><div class="say">' + (k + 1) + "구간 <b>" + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
+    '</b>의 금리를 정한다.</div><button class="btn" type="button" id="rollBtn">🎲 주사위 던지기</button>';
   cta.innerHTML = "";
 }
 function roll() {
@@ -836,20 +897,45 @@ function roll() {
   document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
   SFX.play("dice");
   var timer = setInterval(function () {
-    box.innerHTML = dieHTML(1 + rnd(6), "big roll");
+    box.innerHTML = dieHTML(1 + rnd(6), "md roll");
     if ((t += 70) < 900) return;
     clearInterval(timer);
     var c = faceCode(n);
     SFX.play("rate" + c);
     S.dice.push(n); S.lines.push(rnd(RATE[c].lines.length)); save();
     var k = S.dice.length - 1;
-    speak(k);
-    var card = document.getElementById("raceCard");
-    card.classList.remove("flash-H", "flash-L"); void card.offsetWidth;
-    if (c !== "M") card.classList.add("flash-" + c);
+    rollerSay(k);
     document.getElementById("slots").innerHTML = [0, 1, 2].map(function (j) { return slotHTML(f, j); }).join("");
-    setTimeout(function () { if (race) runSeg(k); }, 1400);
+    if (race) race.redraw();
+    presentRate(k, function () { if (race) runSeg(k); });
   }, 70);
+}
+/* 금리 캐릭터 컷인: 차트 위에 2초 크게 → 그 구간 썸네일로 날아가 작아진다 */
+function presentRate(k, cb) {
+  var layer = document.getElementById("cutinLayer"), n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
+  var who = '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>";
+  layer.innerHTML = r.banner
+    ? '<div class="cutin c-' + c + '" id="cutin">' + svgImg(r.banner, 436, 236) + who + '<div class="bubble">' + esc(line) + "</div></div>"
+    : '<div class="cutin c-' + c + ' plain" id="cutin"><div class="plainart">' + rp(c, "xl") + "</div>" + who + '<div class="bubble">' + esc(line) + "</div></div>";
+  layer.hidden = false;
+  var box = document.getElementById("chartBox");
+  box.classList.remove("flash-H", "flash-L"); void box.offsetWidth; if (c !== "M") box.classList.add("flash-" + c);
+  later(function () {
+    var el = document.getElementById("cutin"), slots = document.getElementById("slots");
+    function done() {
+      layer.hidden = true; layer.innerHTML = "";
+      var s = slots && slots.children[k]; if (s) { s.classList.remove("land"); void s.offsetWidth; s.classList.add("land"); }
+      cb();
+    }
+    if (!el || !slots || REDUCED) { done(); return; }
+    var target = slots.children[k].querySelector(".por") || slots.children[k];
+    var a = el.getBoundingClientRect(), b = target.getBoundingClientRect();
+    el.style.animation = "none";
+    el.style.transition = "transform .55s cubic-bezier(.55,0,.8,.2), opacity .55s";
+    el.style.transform = "translate(" + (b.left + b.width / 2 - a.left - a.width / 2) + "px," + (b.top + b.height / 2 - a.top - a.height / 2) + "px) scale(" + Math.max(0.04, b.width / a.width) + ")";
+    el.style.opacity = "0.25";
+    later(done, 580);
+  }, REDUCED ? 1200 : 2000);
 }
 function checkpoint(k) {
   var f = F(), i = segRange(f, k)[1], me = race.posAt(i, S.me), cpu = race.posAt(i, S.cpu);
@@ -865,6 +951,7 @@ function runSeg(k) {
     S.raced = k + 1; save(); checkpoint(k); showRoller();
   });
 }
+
 var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "계좌가 영혼째 털렸다.", "마진콜 없이도 알아서 무너졌다.", "남은 건 빚과 추억뿐."];
 var CROWN = ["모두 내 발아래!", "이 구역의 대장은 나다.", "왕관이 생각보다 무겁다…"];
 var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -906,21 +993,56 @@ function leadFX(id, d) {
   flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
   return 1300;
 }
-function makeRace(f, track) {
-  var ROW = window.matchMedia && window.matchMedia("(max-width:560px)").matches ? 40 : 44;
-  var rows = {}, R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [],
-    holdUntil: 0, leader: null, leadFxAt: -99 };
+/* 용사 혼잣말: 급등·폭락·금리 바뀜·1위·파산·한동안 조용할 때 */
+var TALK = {
+  성실: { up: ["월급 넣었을 뿐인데… 이게 되네?", "야근 수당보다 많이 벌었다 멍!"], down: ["괜찮아… 다음 달 월급 또 넣으면 돼…", "눈물 닦고 출근한다 멍…"],
+    L: ["금리가 뭐든 난 그냥 산다 멍"], M: ["5%? 난 빚이 없어서 몰라 멍"], H: ["10%라도 난 빚이 없다 멍. 출근이나 하자"],
+    top: ["어… 내가 1등? 그냥 출근만 했는데?"], idle: ["오늘도 적립 완료. 퇴근하고 싶다…", "적립은 배신하지 않는다 멍"], dead: ["멍…"] },
+  용기: { up: ["봤냐! 이게 레버리지다 어흥!!", "더! 더! 더 땡겨!!"], down: ["안 판다! 절대 안 판다!!", "이건 할인이다… 할인이라고…"],
+    L: ["빚이 공짜? 더 땡겨!!"], M: ["5%? 그 정도는 껌이지"], H: ["이…이자가 왜 이렇게 많아?!"],
+    top: ["왕은 나다 어흥!"], idle: ["몽둥이 손질 중", "심장이 뛴다 어흥"], dead: ["어흥… (전사)"] },
+  신중: { up: ["오른다… 조금 덜어 둬야지…", "무서울 만큼 오르네요…"], down: ["방패 뒤라서 덜 아파요…", "제 현금이 저를 지켜 줘요…"],
+    L: ["현금 이자가 너무 짜요…"], M: ["현금 이자 5%면 나쁘지 않네요"], H: ["현금 10%! 방패가 돈을 번다!"],
+    top: ["제가요…? 저 여기 없는데요…"], idle: ["(방패 뒤에서 눈치 보는 중)"], dead: ["…"] },
+  인내: { up: ["옴… 오르든 말든 명상 중", "평정심. 평정심."], down: ["폭락은 수행이다…", "화살이 쏟아져도 눈을 감는다…"],
+    L: ["빚이 싸면… 더 깊이 수행한다"], M: ["5%. 마음의 평화."], H: ["이자는 고행이다… 버틴다…"],
+    top: ["깨달음을 얻었다(1위)"], idle: ["옴마니반메훔…"], dead: ["열반에 들었다…"] },
+  절제: { up: ["계산대로. 감정 없음.", "고점 갱신. 기록해 둔다."], down: ["낙폭 계산 중…", "숫자는 거짓말을 안 한다. 아마도."],
+    L: ["대출 이자 1%. 계산 끝."], M: ["5%. 변수 갱신."], H: ["10%. 계산 다시."],
+    top: ["예상 범위 안이다."], idle: ["(계산기 두드리는 소리)"], dead: ["계산 오류…?"] },
+  유연: { up: ["분위기 좋다! 창 들고 돌격 쉬익!", "흐름 탔다 쉬익~"], down: ["분위기 싸하다… 방패 들자 쉬익", "눈치 보며 후퇴 쉬익…"],
+    L: ["돈이 싸다! 창 모드!"], M: ["애매하네… 눈치 모드 쉬익"], H: ["무서워… 방패 모드…"],
+    top: ["분위기 타고 1등 쉬익~"], idle: ["(눈치 보며 스르륵)"], dead: ["쉬익… (탈피 실패)"] }
+};
+/* 전장 지수(시작 = 100): 성실은 늘 주식 100%·빚 0이라 순자산 변화가 곧 전장 수익률이다.
+   (공개된 성실의 월별 순자산으로만 계산한다. 원래 지수 값은 쓰지 않는다.) */
+function indexSeries(f) {
+  var nw = f.combos.LLL.nw["성실"], out = [100];
+  for (var i = 1; i < nw.length; i++) out.push(nw[i - 1] > 0 && nw[i] !== null ? out[i - 1] * (nw[i] - 200) / nw[i - 1] : out[i - 1]);
+  return out;
+}
+function makeRace(f) {
+  var R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [],
+    holdUntil: 0, leader: null, leadFxAt: -99, talk: {}, stats: null };
   R.hold = function (ms) { R.holdUntil = performance.now() + ms; };
-  track.style.height = (HEROES.length * ROW) + "px";
-  HEROES.forEach(function (h) {
-    var el = document.createElement("div");
-    el.className = "row" + (h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : ""); el.style.height = ROW + "px";
-    el.innerHTML = '<span class="rk"></span><span class="pw"><span class="rcrown">' + pix("crown") + "</span>" + hp(h.id, "sm") + '</span><span class="who">' + h.id + '</span><div class="lane"><div class="bar" style="background:' + h.col + '"></div><span class="val"></span></div>';
-    track.appendChild(el); rows[h.id] = { el: el, rk: el.querySelector(".rk"), bar: el.querySelector(".bar"), val: el.querySelector(".val") };
-  });
-  var tick = document.getElementById("ticker");
+  var IDX = indexSeries(f), N = f.dates.length, tick = document.getElementById("ticker");
   function say(t) { R.log.unshift(t); R.log = R.log.slice(0, 3); tick.innerHTML = R.log.map(function (x) { return "<div>" + x + "</div>"; }).join(""); }
   function bk(id) { var x = rankOf(R.combo, id); return x && x.bankrupt; }
+  function bkIndex(id) { var b = bk(id); if (!b) return -1; for (var j = 0; j < N; j++) if (f.dates[j].slice(0, 7) === b) return j; return -1; }
+  /* 용사별 수익률 지수와 고점 대비 낙폭(월급 효과 뺌) */
+  function computeStats() {
+    var st = {};
+    HEROES.forEach(function (h) {
+      var nw = R.combo.nw[h.id], bj = bkIndex(h.id), ri = [1], dd = [0], peak = 1;
+      for (var i = 1; i < N; i++) {
+        var p = nw[i - 1], v = nw[i], r = null;
+        if (p !== null && p > 0 && v !== null) r = i === bj ? v / p : (v - 200) / p;
+        var x = r === null ? ri[i - 1] : ri[i - 1] * r; ri.push(x); peak = Math.max(peak, x); dd.push(peak > 0 ? x / peak - 1 : 0);
+      }
+      st[h.id] = { ri: ri, dd: dd, bj: bj };
+    });
+    R.stats = st;
+  }
   function order(i) {
     var d = f.dates[i];
     var vals = HEROES.map(function (h) { var b = bk(h.id); return { id: h.id, v: R.combo.nw[h.id][i], dead: !!(b && b <= d), b: b }; });
@@ -934,38 +1056,159 @@ function makeRace(f, track) {
     for (var k = 0; k < o.length; k++) if (o[k].id === id) return { pos: o[k].dead ? 100 + k : k, label: o[k].dead ? "💀 파산" : (k + 1) + "위" };
     return { pos: 99, label: "?" };
   };
-  function draw(i, quiet) {
-    var d = f.dates[i], o = order(i), mx = Math.max.apply(null, o.alive.map(function (x) { return x.v || 0; }).concat([1]));
-    o.list.forEach(function (x, k) {
-      var r = rows[x.id]; r.el.style.transform = "translateY(" + (k * ROW) + "px)"; r.rk.textContent = k + 1;
-      var w = x.dead ? 0 : Math.max(0, (x.v || 0) / mx * 100);
-      r.bar.style.width = w + "%";
-      if (w > 72) { r.val.style.left = "auto"; r.val.style.right = (100 - w) + "%"; r.val.style.paddingRight = "8px"; r.val.style.color = "#10131d"; }
-      else { r.val.style.left = w + "%"; r.val.style.right = "auto"; r.val.style.paddingRight = "0"; r.val.style.color = ""; }
-      r.val.textContent = x.dead ? "💀 파산 (" + ym(x.b) + ")" : fmt(x.v || 0);
-      if (x.dead && !r.el.classList.contains("dead")) {
-        r.el.classList.add("dead");
-        if (!quiet) {
-          var line = DEATH[rnd(DEATH.length)];
-          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
-          r.el.classList.remove("boom"); void r.el.offsetWidth; r.el.classList.add("boom");
-          R.hold(bankruptFX(x.id, d, line));
-        }
+
+  /* ---- 중계 카드 ---- */
+  function cardShell(id, who) {
+    return '<div class="dtop"><span class="dwho">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</span><span class="drank"></span></div>' +
+      '<div class="dmain"><span class="dpor">' + hp(id, "lg") + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + "</span></span>" +
+      '<div style="min-width:0"><div class="dname">' + id + '</div><div class="dmood"></div></div></div>' +
+      '<div class="dnw"><b>0</b><span class="ddelta"></span></div>' +
+      '<div class="dgauge"><i class="g-base"></i><i class="g-gain"></i><i class="g-loss"></i></div><div class="dglbl"></div>' +
+      '<div class="bubble dsay"></div>';
+  }
+  var cards = { me: document.getElementById("dc-me"), cpu: document.getElementById("dc-cpu") };
+  cards.me.innerHTML = cardShell(S.me, "me"); cards.cpu.innerHTML = cardShell(S.cpu, "cpu");
+  var lastTalk = {}; lastTalk[S.me] = -99; lastTalk[S.cpu] = -99;
+  function talk(id, kind) {
+    var pool = (TALK[id] || {})[kind]; if (!pool) return;
+    R.talk[id] = pool[rnd(pool.length)];
+  }
+  function segAt(i) { for (var k = 0; k < 3; k++) if (i <= f.seg_end[k]) return k; return 2; }
+  function updateCard(el, id, i, o, quiet) {
+    var pos = 0; for (var k = 0; k < o.list.length; k++) if (o.list[k].id === id) pos = k;
+    var me = o.list[pos], st = R.stats[id], nw = R.combo.nw[id][i], cum = 200 * (i + 1);
+    var rank = el.querySelector(".drank");
+    rank.textContent = me.dead ? "💀 파산" : (pos + 1) + "위 / " + HEROES.length + "명";
+    rank.classList.toggle("gold", !me.dead && pos === 0);
+    /* 기분 */
+    var seg = segAt(i), rateNow = S.dice[seg] ? faceCode(S.dice[seg]) : null;
+    var dd = st.dd[i], dead = me.dead, top = !dead && pos === 0;
+    var stress = !dead && (dd <= -0.2 || (rateNow === "H" && id === "용기"));
+    var happy = !dead && !stress && (top || (nw > cum && dd > -0.05));
+    el.classList.toggle("dead", dead); el.classList.toggle("top", top);
+    el.classList.toggle("stress", stress && !REDUCED); el.classList.toggle("stressed", stress); el.classList.toggle("happy", happy);
+    el.querySelector(".dmood").textContent = dead ? "🪦 파산" : happy ? "😎 기분 최고" : stress ? "😰 멘탈 흔들림" + (dd <= -0.2 ? " (고점 대비 " + Math.round(dd * 100) + "%)" : " (고금리 빚 압박)") : "🙂 덤덤";
+    /* 순자산·전월 대비 */
+    var prev = i > 0 ? R.combo.nw[id][i - 1] : null, b = el.querySelector(".dnw b"), dl = el.querySelector(".ddelta");
+    b.textContent = dead ? "💀" : fmt(nw || 0);
+    if (!dead && i > 0 && st.ri[i - 1] > 0) {
+      var ch = st.ri[i] / st.ri[i - 1] - 1;
+      dl.textContent = (ch >= 0 ? "▲ " : "▼ ") + Math.abs(ch * 100).toFixed(1) + "%"; dl.className = "ddelta " + (ch >= 0 ? "up" : "dn");
+    } else { dl.textContent = ""; dl.className = "ddelta"; }
+    /* 원금(누적 월급) 대비 게이지 */
+    var v = dead ? 0 : Math.max(0, nw || 0), mx = Math.max(v, cum, 1);
+    el.querySelector(".g-base").style.width = (Math.min(v, cum) / mx * 100) + "%";
+    el.querySelector(".g-gain").style.width = (Math.max(0, v - cum) / mx * 100) + "%";
+    el.querySelector(".g-loss").style.width = (Math.max(0, cum - v) / mx * 100) + "%";
+    el.querySelector(".dglbl").textContent = dead ? "넣은 월급 " + fmt(200 * (bkIndex(id) + 1)) + " 전부 잃음" :
+      "넣은 월급 " + fmt(cum) + " · " + (v >= cum ? "수익 +" : "손실 ") + Math.round((v / cum - 1) * 100) + "%";
+    /* 혼잣말 */
+    if (!quiet) {
+      var r = i > 0 && st.ri[i - 1] > 0 ? st.ri[i] / st.ri[i - 1] - 1 : 0, segStart = segRange(f, seg)[0];
+      if (dead && R.talk[id + ":dead"] !== true) { talk(id, "dead"); R.talk[id + ":dead"] = true; lastTalk[id] = i; }
+      else if (!dead) {
+        if (i === segStart && rateNow) { talk(id, rateNow); lastTalk[id] = i; }
+        else if (top && R.talk[id + ":top"] !== true) { talk(id, "top"); R.talk[id + ":top"] = true; lastTalk[id] = i; }
+        else if (i - lastTalk[id] >= 3 && r >= 0.07) { talk(id, "up"); lastTalk[id] = i; }
+        else if (i - lastTalk[id] >= 3 && r <= -0.08) { talk(id, "down"); lastTalk[id] = i; }
+        else if (i - lastTalk[id] >= 30) { talk(id, "idle"); lastTalk[id] = i; }
+        if (!top) R.talk[id + ":top"] = false;
       }
-      if (!x.dead) r.el.classList.remove("dead");
-      r.el.classList.toggle("lead", k === 0 && !x.dead);
+    }
+    if (!R.talk[id]) talk(id, "idle");
+    el.querySelector(".dsay").textContent = R.talk[id];
+  }
+  function updateStrip(o) {
+    document.getElementById("rankStrip").innerHTML = o.list.map(function (x, k) {
+      var cls = (x.id === S.me ? " me" : x.id === S.cpu ? " cpu" : "") + (x.dead ? " dead" : "");
+      return '<span class="rs' + cls + '">' + hp(x.id, "sm") + (x.dead ? "💀" : (k + 1) + "위") + "</span>";
+    }).join("");
+  }
+
+  /* ---- 전장 지수 차트(캔버스, 로그 눈금) ---- */
+  var cv = document.getElementById("chart"), cx = cv.getContext("2d");
+  var TINT = { L: "rgba(76,209,138,.16)", M: "rgba(154,163,181,.14)", H: "rgba(255,70,70,.18)" };
+  var TLINE = { L: "#4cd18a", M: "#9aa3b5", H: "#ff6b6b" };
+  function fmtIdx(v) { return v >= 10000 ? Math.round(v / 1000) + "k" : v >= 1000 ? (v / 1000).toFixed(v >= 2000 ? 0 : 1) + "k" : String(Math.round(v)); }
+  function drawChart(i) {
+    var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
+    var L = 44, Rr = 12, T = 30, B = 22, pw = W - L - Rr, ph = H - T - B;
+    function X(j) { return L + j / (N - 1) * pw; }
+    var lo = Infinity, hi = -Infinity; for (var j = 0; j <= i; j++) { lo = Math.min(lo, IDX[j]); hi = Math.max(hi, IDX[j]); }
+    var llo = Math.log(lo), lhi = Math.log(hi); if (lhi - llo < Math.log(2)) { var m = (lhi + llo) / 2; llo = m - Math.log(2) / 2; lhi = m + Math.log(2) / 2; }
+    var pad = (lhi - llo) * 0.12; llo -= pad; lhi += pad;
+    function Y(v) { return T + (lhi - Math.log(v)) / (lhi - llo) * ph; }
+    /* 구간 틴트 */
+    for (var k = 0; k < 3; k++) {
+      var sr = segRange(f, k), x0 = X(Math.max(0, sr[0] - (k ? 0.5 : 0))), x1 = X(Math.min(N - 1, sr[1] + (k < 2 ? 0.5 : 0)));
+      var c = S.dice[k] ? faceCode(S.dice[k]) : null;
+      cx.fillStyle = c ? TINT[c] : "rgba(255,255,255,.025)"; cx.fillRect(x0, T - 22, x1 - x0, ph + 22);
+      cx.fillStyle = c ? TLINE[c] : "#5a6280"; cx.font = "700 11px sans-serif"; cx.textAlign = "left";
+      cx.fillText((k + 1) + "구간 · " + (c ? RATE[c].pct + " " + RATE[c].name : "?"), x0 + 6, T - 8);
+      if (!c) { cx.fillStyle = "rgba(255,255,255,.08)"; cx.font = "800 42px sans-serif"; cx.textAlign = "center"; cx.fillText("?", (x0 + x1) / 2, T + ph / 2 + 14); }
+      if (k > 0) { cx.strokeStyle = "rgba(255,255,255,.18)"; cx.setLineDash([3, 4]); cx.beginPath(); cx.moveTo(x0, T - 22); cx.lineTo(x0, T + ph); cx.stroke(); cx.setLineDash([]); }
+    }
+    /* 눈금(로그) */
+    cx.font = "11px sans-serif"; cx.textAlign = "right"; cx.fillStyle = "#7d86a3"; cx.strokeStyle = "rgba(255,255,255,.07)";
+    for (var p = Math.floor(llo / Math.LN10) - 1; p <= Math.ceil(lhi / Math.LN10); p++) {
+      [1, 2, 5].forEach(function (mul) {
+        var v = mul * Math.pow(10, p), lv = Math.log(v); if (lv < llo || lv > lhi) return;
+        var y = Y(v); cx.beginPath(); cx.moveTo(L, y); cx.lineTo(L + pw, y); cx.stroke(); cx.fillText(fmtIdx(v), L - 6, y + 4);
+      });
+    }
+    cx.textAlign = "center"; cx.fillStyle = "#7d86a3";
+    for (var j2 = 0; j2 < N; j2++) { var d = f.dates[j2]; if (d.slice(5, 7) === "01" && +d.slice(0, 4) % 5 === 0) cx.fillText(d.slice(0, 4), X(j2), H - 6); }
+    /* 지수 선(지금까지) */
+    var grad = cx.createLinearGradient(0, T, 0, T + ph); grad.addColorStop(0, "rgba(242,196,90,.22)"); grad.addColorStop(1, "rgba(242,196,90,0)");
+    cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (var a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
+    cx.lineTo(X(i), T + ph); cx.lineTo(X(0), T + ph); cx.closePath(); cx.fillStyle = grad; cx.fill();
+    cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
+    cx.strokeStyle = "#f2e6c4"; cx.lineWidth = 2; cx.lineJoin = "round"; cx.stroke(); cx.lineWidth = 1;
+    /* 파산 해골(가까이 붙으면 이름표를 한 칸씩 위로) */
+    var placed = [];
+    HEROES.forEach(function (h) {
+      var bj = R.stats[h.id].bj; if (bj < 0 || bj > i) return;
+      var x = X(bj), y0 = Y(IDX[bj]), mine = h.id === S.me, cpu = h.id === S.cpu, lift = 0;
+      placed.forEach(function (q) { if (Math.abs(q - x) < 44) lift++; }); placed.push(x);
+      var y = y0 - lift * 42;
+      cx.strokeStyle = mine ? "#4cc3ff" : cpu ? "#ff8a5b" : "rgba(255,107,107,.6)"; cx.setLineDash([2, 3]);
+      cx.beginPath(); cx.moveTo(x, y0); cx.lineTo(x, T + ph); cx.stroke(); cx.setLineDash([]);
+      cx.font = (mine || cpu ? "22px" : "17px") + " sans-serif"; cx.textAlign = "center"; cx.fillText("💀", x, y - 6);
+      cx.font = "700 11px sans-serif"; cx.fillStyle = mine ? "#4cc3ff" : cpu ? "#ff8a5b" : "#ff9a9a"; cx.fillText(h.id, x, y - 28);
+    });
+    /* 현재 점 */
+    var cxp = X(i), cyp = Y(IDX[i]);
+    cx.fillStyle = "#f2c45a"; cx.beginPath(); cx.arc(cxp, cyp, 4.5, 0, Math.PI * 2); cx.fill();
+    cx.strokeStyle = "rgba(242,196,90,.35)"; cx.lineWidth = 6; cx.beginPath(); cx.arc(cxp, cyp, 8, 0, Math.PI * 2); cx.stroke(); cx.lineWidth = 1;
+    cx.font = "800 12px sans-serif"; cx.fillStyle = "#f2c45a"; cx.textAlign = cxp > L + pw - 70 ? "right" : "left";
+    cx.fillText("×" + (IDX[i] / 100).toFixed(IDX[i] >= 1000 ? 0 : 1), cxp + (cx.textAlign === "right" ? -12 : 12), cyp - 10);
+  }
+
+  function draw(i, quiet) {
+    var d = f.dates[i], o = order(i);
+    o.list.forEach(function (x) {
+      if (x.dead && !R.talk[x.id + ":fx"]) {
+        R.talk[x.id + ":fx"] = true;
+        if (!quiet) { var line = DEATH[rnd(DEATH.length)];
+          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
+          R.hold(bankruptFX(x.id, d, line)); }
+      }
+      if (!x.dead) R.talk[x.id + ":fx"] = false;
     });
     var top = o.alive.length ? o.alive[0].id : null;
     if (!quiet && top && R.leader && top !== R.leader && i >= 6) {
       say("👑 " + ym(d) + " — 1위 교체: <b>" + top + "</b>" + (top === S.me ? " (내 용사!)" : top === S.cpu ? " (컴퓨터 용사)" : ""));
-      var rr = rows[top].el; rr.classList.remove("crowned"); void rr.offsetWidth; rr.classList.add("crowned");
       if ((top === S.me || top === S.cpu) && i - R.leadFxAt >= 12 && R.holdUntil < performance.now()) { R.leadFxAt = i; R.hold(leadFX(top, d)); }
     }
-    R.leader = top;
     if (!quiet && i > 0) {
       var pm = R.posAt(i, S.me).pos, pc = R.posAt(i, S.cpu).pos, pm0 = R.posAt(i - 1, S.me).pos, pc0 = R.posAt(i - 1, S.cpu).pos;
       if ((pm < pc) !== (pm0 < pc0) && pm < 100 && pc < 100) say(pm < pc ? "🧑 " + ym(d) + " — 역전! <b>" + S.me + "</b>가 앞섰다" : "🤖 " + ym(d) + " — 역전당했다! <b>" + S.cpu + "</b>가 앞선다");
     }
+    R.leader = top;
+    updateCard(cards.me, S.me, i, o, quiet); updateCard(cards.cpu, S.cpu, i, o, quiet); updateStrip(o);
+    drawChart(i);
     document.getElementById("clock").firstChild.nodeValue = ym(d);
     document.getElementById("income").textContent = "누적 월급 " + fmt(200 * (i + 1));
     for (var k = 0; k < 3; k++) {
@@ -982,17 +1225,21 @@ function makeRace(f, track) {
     if (R.i >= R.end) { R.finish(); return; }
     R.raf = requestAnimationFrame(frame);
   }
-  R.setCombo = function (c) { R.combo = c; };
+  R.setCombo = function (c) { R.combo = c; computeStats(); };
+  R.redraw = function () { drawChart(R.i); };
   R.jump = function (i) { R.i = i; draw(i, true); };
   R.run = function (a, b, cb) {
     R.i = a; R.end = b; R.done = cb; draw(a, true); R.playing = true; R.last = 0; R.acc = 0;
     document.getElementById("skipBtn").disabled = false; R.raf = requestAnimationFrame(frame);
   };
-  R.stop = function () { R.playing = false; cancelAnimationFrame(R.raf); };
+  R.stop = function () { R.playing = false; cancelAnimationFrame(R.raf); window.removeEventListener("resize", onResize); };
   R.finish = function () {
-    if (!R.done) return; R.stop(); R.holdUntil = 0; R.i = R.end; draw(R.i, true);
+    if (!R.done) return; R.playing = false; cancelAnimationFrame(R.raf); R.holdUntil = 0; R.i = R.end; draw(R.i, true);
     var cb = R.done; R.done = null; document.getElementById("skipBtn").disabled = true; cb();
   };
+  function onResize() { drawChart(R.i); }
+  window.addEventListener("resize", onResize);
+  computeStats();
   document.getElementById("skipBtn").disabled = true;
   return R;
 }
