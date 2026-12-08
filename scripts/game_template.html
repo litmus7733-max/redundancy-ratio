@@ -307,15 +307,9 @@
   .dname { font-weight: 900; font-size: 1.3rem; letter-spacing: -0.02em; }
   .dmood { font-size: .85rem; font-weight: 700; color: var(--muted); }
   .dcard.happy { box-shadow: 0 0 0 3px rgba(242,196,90,.5), 0 0 28px rgba(242,196,90,.45); } .dcard.happy .dmood { color: var(--gold); }
-  .dcard.stress { animation: jitter .22s infinite; } .dcard.stressed .dmood { color: #ff9a9a; }
-  @keyframes jitter { 0%, 100% { transform: none; } 25% { transform: translate(-1px, 1px); } 50% { transform: translate(1px, -1px); } 75% { transform: translate(-1px, -1px); } }
+  .dcard.stressed { border-style: dashed; } .dcard.stressed .dmood { color: #ff9a9a; }
   .dcard.dead .dmood { color: var(--bad); }
   .dnw { display: flex; align-items: baseline; gap: 8px; } .dnw b { font-size: 1.55rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-  .ddelta { font-size: .8rem; font-weight: 800; } .ddelta.up { color: var(--good); } .ddelta.dn { color: var(--bad); }
-  .dgauge { height: 10px; border-radius: 6px; background: var(--bg2); overflow: hidden; display: flex; }
-  .dgauge i { display: block; height: 100%; transition: width .12s linear; }
-  .g-base { background: #5a6688; } .g-gain { background: var(--gold); } .g-loss { background: repeating-linear-gradient(45deg, #ff6b6b 0 4px, #a33 4px 8px); }
-  .dglbl { font-size: .75rem; color: var(--muted); margin-top: -4px; }
   .dsay { font-size: .86rem; margin-top: 4px; min-height: 2.2em; }
   .dsay::before { left: 22px; top: -9px; border: 6px solid transparent; border-bottom: 9px solid #fffdf3; border-top: 0; }
   .dact { align-self: flex-start; font-size: .78rem; font-weight: 800; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--line); background: var(--bg2); }
@@ -323,11 +317,27 @@
   .dact.a-s { color: #ffaaaa; border-color: rgba(255,107,107,.6); background: rgba(255,107,107,.12); }
   .dact.a-r { color: #ffe08a; border-color: rgba(242,196,90,.6); background: rgba(242,196,90,.12); }
   .dact.a-h { color: #bfe6ff; border-color: rgba(143,184,255,.45); background: rgba(143,184,255,.08); }
-  .dmix { display: flex; flex-direction: column; gap: 3px; }
-  .mbar { height: 8px; border-radius: 5px; overflow: hidden; display: flex; background: var(--bg2); }
-  .mbar i { display: block; height: 100%; transition: width .12s linear; }
-  .m-own { background: #6fa0ff; } .m-debt { background: repeating-linear-gradient(45deg, #ff6b6b 0 4px, #a33 4px 8px); } .m-cash { background: #3fc1b0; }
-  .mlbl { font-size: .72rem; color: var(--muted); }
+  /* 힐·데미지 숫자: 초상화 머리 위로 떠오른다 */
+  .dmg { position: absolute; left: 50%; top: 40%; width: 0; height: 0; pointer-events: none; z-index: 4; }
+  .fnum { position: absolute; left: 0; top: 0; transform: translateX(-50%); font-weight: 900; font-size: 1.05rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+    line-height: 1; text-shadow: 2px 2px 0 #0b0e18, -1px -1px 0 #0b0e18, 1px -1px 0 #0b0e18, -1px 1px 0 #0b0e18; animation: floatup 1.1s ease-out forwards; }
+  .fnum.heal { color: #4cd18a; } .fnum.hurt { color: #ff5a5a; }
+  .fnum.crit { font-size: 1.5rem; }
+  @keyframes floatup { 0% { transform: translate(-50%, 6px) scale(.7); opacity: 0; } 15% { transform: translate(-50%, 0) scale(1.15); opacity: 1; }
+    100% { transform: translate(-50%, -46px) scale(1); opacity: 0; } }
+  .dchips { display: flex; gap: 6px; flex-wrap: wrap; min-height: 24px; }
+  .dmix { font-size: .78rem; font-weight: 800; border-radius: 999px; padding: 2px 10px; border: 1px solid rgba(63,193,176,.5); color: #8fe3d8; background: rgba(63,193,176,.1); }
+  .dmix.debt { border-color: rgba(255,107,107,.55); color: #ffaaaa; background: rgba(255,107,107,.1); }
+  /* 줄다리기 바 */
+  .tug { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: 12px; }
+  .tside { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: .88rem; white-space: nowrap; }
+  .tside b { font-size: 1.15rem; font-variant-numeric: tabular-nums; min-width: 3.2em; }
+  .tside.me { color: var(--me); } .tside.cpu { color: var(--cpu); } .tside.cpu b { text-align: right; }
+  .tugbar { position: relative; height: 18px; border-radius: 999px; background: var(--cpu); overflow: hidden; border: 2px solid #0b0e18; box-shadow: 0 3px 0 #0b0e18; }
+  .tugbar .tme { position: absolute; left: 0; top: 0; bottom: 0; background: var(--me); transition: width .15s linear; }
+  .tugbar .tme::after { content: ""; position: absolute; right: -2px; top: -2px; bottom: -2px; width: 4px; background: #fffdf3; box-shadow: 0 0 8px #fffdf3; }
+  .tugbar .tmid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: rgba(11,14,24,.55); }
+  .tug.lead-me .tside.me b, .tug.lead-cpu .tside.cpu b { text-shadow: 0 0 10px currentColor; }
   .rankstrip { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
   .rs { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--line);
     font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -353,6 +363,7 @@
     .chartbox .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
     .cutin.plain .por.xl { width: 96px; height: 96px; }
     .duel { grid-template-columns: 1fr 1fr; gap: 8px; } .dvs { display: none; }
+    .tug { gap: 6px; } .tside span { display: none; } .tside b { font-size: 1rem; min-width: 2.6em; } .fnum { font-size: .82rem; } .fnum.crit { font-size: 1.05rem; }
     .dcard { padding: 10px; } .dname { font-size: 1.05rem; } .dnw b { font-size: 1.15rem; } .dcard .por.lg { width: 52px; height: 52px; }
     .dmain { gap: 8px; } .dmood { font-size: .75rem; } .dsay { font-size: .78rem; }
     .roller .btn { margin-left: 0; width: 100%; }
@@ -865,10 +876,17 @@ function stage3() {
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
     '<div class="progress">' + [0, 1, 2].map(function (k) { return '<div><i id="pg' + k + '"></i></div>'; }).join("") + "</div>" +
+    tugHTML("tug") +
     '<div class="duel"><div class="dcard me" id="dc-me"></div><div class="dvs">VS</div><div class="dcard cpu" id="dc-cpu"></div></div>' +
     '<div class="rankstrip" id="rankStrip"></div>' +
     '<div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div></div>' +
     '<div class="cta" id="cta3"></div>';
+}
+function tugHTML(id, share) {
+  var p = share === undefined ? 50 : Math.round(share * 100);
+  return '<div class="tug" id="' + id + '"><div class="tside me">' + hp(S.me, "sm") + "<span>" + S.me + '</span><b id="tugL">' + p + '%</b></div>' +
+    '<div class="tugbar"><i class="tme" id="tugMe" style="width:' + p + '%"></i><span class="tmid"></span></div>' +
+    '<div class="tside cpu"><b id="tugR">' + (100 - p) + "%</b><span>" + S.cpu + "</span>" + hp(S.cpu, "sm") + "</div></div>";
 }
 function bind3() {
   var f = F();
@@ -1071,17 +1089,25 @@ function makeRace(f) {
   /* ---- 중계 카드 ---- */
   function cardShell(id, who) {
     return '<div class="dtop"><span class="dwho">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</span><span class="drank"></span></div>' +
-      '<div class="dmain"><span class="dpor">' + hp(id, "lg") + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + "</span></span>" +
+      '<div class="dmain"><span class="dpor">' + hp(id, "lg") + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + '</span><span class="dmg"></span></span>' +
       '<div style="min-width:0"><div class="dname">' + id + '</div><div class="dmood"></div></div></div>' +
-      '<div class="dact" hidden></div>' +
-      '<div class="dnw"><b>0</b><span class="ddelta"></span></div>' +
-      '<div class="dmix" hidden><div class="mbar"><i class="m-own"></i><i class="m-debt"></i><i class="m-cash"></i></div><div class="mlbl"></div></div>' +
-      '<div class="dgauge"><i class="g-base"></i><i class="g-gain"></i><i class="g-loss"></i></div><div class="dglbl"></div>' +
+      '<div class="dnw"><b>0</b></div>' +
+      '<div class="dchips"><span class="dact" hidden></span><span class="dmix" hidden></span></div>' +
       '<div class="bubble dsay"></div>';
   }
   var cards = { me: document.getElementById("dc-me"), cpu: document.getElementById("dc-cpu") };
   cards.me.innerHTML = cardShell(S.me, "me"); cards.cpu.innerHTML = cardShell(S.cpu, "cpu");
   var lastTalk = {}; lastTalk[S.me] = -99; lastTalk[S.cpu] = -99;
+  /* 힐·데미지 숫자: 순자산 변화를 모아 두었다가 0.4초마다 한 번씩 띄운다(매달 띄우면 너무 정신없음) */
+  var dmgAcc = {}, dmgAt = {}, dmgBase = {};
+  function floatNum(el, amount, crit) {
+    if (!amount) return;
+    var box = el.querySelector(".dmg"), n = document.createElement("span");
+    n.className = "fnum " + (amount > 0 ? "heal" : "hurt") + (crit ? " crit" : "");
+    n.textContent = (amount > 0 ? "+" : "-") + fmt(Math.abs(amount));
+    n.style.marginLeft = (rnd(30) - 15) + "px";
+    box.appendChild(n); later(function () { n.remove(); }, 1100);
+  }
   function talk(id, kind) {
     var pool = (TALK[id] || {})[kind]; if (!pool) return;
     R.talk[id] = pool[rnd(pool.length)];
@@ -1101,15 +1127,24 @@ function makeRace(f) {
     var stress = !dead && (dd <= -0.2 || (rateNow === "H" && inDebt));
     var happy = !dead && !stress && (top || (nw > cum && dd > -0.05));
     el.classList.toggle("dead", dead); el.classList.toggle("top", top);
-    el.classList.toggle("stress", stress && !REDUCED); el.classList.toggle("stressed", stress); el.classList.toggle("happy", happy);
-    el.querySelector(".dmood").textContent = dead ? "🪦 파산" : happy ? "😎 기분 최고" : stress ? "😰 멘탈 흔들림" + (dd <= -0.2 ? " (고점 대비 " + Math.round(dd * 100) + "%)" : " (고금리 빚 압박)") : "🙂 덤덤";
-    /* 순자산·전월 대비 */
-    var prev = i > 0 ? R.combo.nw[id][i - 1] : null, b = el.querySelector(".dnw b"), dl = el.querySelector(".ddelta");
+    el.classList.toggle("stressed", stress); el.classList.toggle("happy", happy);
+    el.querySelector(".dmood").textContent = dead ? "🪦 파산" : happy ? "😎 기분 최고" : stress ? "😰 멘탈 흔들림" : "🙂 덤덤";
+    /* 순자산 + 힐/데미지 숫자 */
+    var prev = i > 0 ? R.combo.nw[id][i - 1] : null, b = el.querySelector(".dnw b");
     b.textContent = dead ? "💀" : fmt(nw || 0);
-    if (!dead && i > 0 && st.ri[i - 1] > 0) {
-      var ch = st.ri[i] / st.ri[i - 1] - 1;
-      dl.textContent = (ch >= 0 ? "▲ " : "▼ ") + Math.abs(ch * 100).toFixed(1) + "%"; dl.className = "ddelta " + (ch >= 0 ? "up" : "dn");
-    } else { dl.textContent = ""; dl.className = "ddelta"; }
+    if (quiet) { dmgAcc[id] = 0; dmgAt[id] = performance.now(); dmgBase[id] = Math.max(1, prev || nw || 1); }
+    else if (prev !== null && prev > 0 && nw !== null && !R.talk[id + ":gone"]) {
+      if (dead) {                                                             /* 파산한 달: 남은 걸 한 번에 잃는다 */
+        floatNum(el, -prev, true); dmgAcc[id] = 0; R.talk[id + ":gone"] = true;
+      } else {
+        if (!dmgAcc[id]) { dmgAcc[id] = 0; dmgBase[id] = prev; }
+        dmgAcc[id] += nw - prev;
+        if (performance.now() - (dmgAt[id] || 0) >= 400) {
+          floatNum(el, dmgAcc[id], Math.abs(dmgAcc[id]) >= 0.1 * (dmgBase[id] || 1));
+          dmgAcc[id] = 0; dmgAt[id] = performance.now();
+        }
+      }
+    }
     /* 매매 액션 뱃지·주식/현금/빚 비율(공식 결과의 대략적인 포지션이 있을 때만) */
     var actEl = el.querySelector(".dact"), mixEl = el.querySelector(".dmix");
     var ac = R.combo.act && R.combo.act[id] ? R.combo.act[id].charAt(i) : null;
@@ -1117,21 +1152,10 @@ function makeRace(f) {
       actEl.hidden = false; actEl.className = "dact a-" + ac; actEl.textContent = ACT_LABEL[ac] || "";
     } else actEl.hidden = true;
     if (stockPct !== null && !dead) {
-      var tot = Math.max(stockPct, 100);
-      mixEl.hidden = false;
-      mixEl.querySelector(".m-own").style.width = (Math.min(stockPct, 100) / tot * 100) + "%";
-      mixEl.querySelector(".m-debt").style.width = (Math.max(stockPct - 100, 0) / tot * 100) + "%";
-      mixEl.querySelector(".m-cash").style.width = (Math.max(100 - stockPct, 0) / tot * 100) + "%";
-      mixEl.querySelector(".mlbl").textContent = "≈ 주식 " + stockPct + "%" + (stockPct > 100 ? " · 빚 " + (stockPct - 100) + "%" : stockPct < 100 ? " · 현금 " + (100 - stockPct) + "%" : "");
-      mixEl.title = "리밸런싱 직후 비율을 10% 단위로 반올림한 값";
+      mixEl.hidden = false; mixEl.className = "dmix" + (stockPct > 100 ? " debt" : "");
+      mixEl.textContent = stockPct > 100 ? "빚 " + (stockPct - 100) + "%" : stockPct < 100 ? "현금 " + (100 - stockPct) + "%" : "주식 100%";
+      mixEl.title = "≈ 주식 " + stockPct + "% (리밸런싱 직후, 10% 단위)";
     } else mixEl.hidden = true;
-    /* 원금(누적 월급) 대비 게이지 */
-    var v = dead ? 0 : Math.max(0, nw || 0), mx = Math.max(v, cum, 1);
-    el.querySelector(".g-base").style.width = (Math.min(v, cum) / mx * 100) + "%";
-    el.querySelector(".g-gain").style.width = (Math.max(0, v - cum) / mx * 100) + "%";
-    el.querySelector(".g-loss").style.width = (Math.max(0, cum - v) / mx * 100) + "%";
-    el.querySelector(".dglbl").textContent = dead ? "넣은 월급 " + fmt(200 * (bkIndex(id) + 1)) + " 전부 잃음" :
-      "넣은 월급 " + fmt(cum) + " · " + (v >= cum ? "수익 +" : "손실 ") + Math.round((v / cum - 1) * 100) + "%";
     /* 혼잣말 */
     if (!quiet) {
       var r = i > 0 && st.ri[i - 1] > 0 ? st.ri[i] / st.ri[i - 1] - 1 : 0, segStart = segRange(f, seg)[0];
@@ -1147,6 +1171,17 @@ function makeRace(f) {
     }
     if (!R.talk[id]) talk(id, "idle");
     el.querySelector(".dsay").textContent = R.talk[id];
+  }
+  /* 줄다리기 바: 두 용사의 순자산 몫(파산하면 0). 50:50에서 시작한다. */
+  function tugShare(i) {
+    function v(id) { var b = bk(id), x = R.combo.nw[id][i]; return (b && b <= f.dates[i]) || x === null ? 0 : Math.max(0, x); }
+    var a = v(S.me), c = v(S.cpu); return a + c > 0 ? a / (a + c) : 0.5;
+  }
+  function updateTug(i) {
+    var p = tugShare(i), pm = Math.round(p * 100);
+    document.getElementById("tugMe").style.width = (p * 100) + "%";
+    document.getElementById("tugL").textContent = pm + "%"; document.getElementById("tugR").textContent = (100 - pm) + "%";
+    document.getElementById("tug").classList.toggle("lead-me", p > 0.5); document.getElementById("tug").classList.toggle("lead-cpu", p < 0.5);
   }
   function updateStrip(o) {
     document.getElementById("rankStrip").innerHTML = o.list.map(function (x, k) {
@@ -1218,19 +1253,20 @@ function makeRace(f) {
 
   function draw(i, quiet) {
     var d = f.dates[i], o = order(i);
+    /* 효과(팝업·소리·멈춤·소식)는 나와 컴퓨터의 용사에게만. 다른 용사의 파산은 차트의 해골로만 보인다. */
     o.list.forEach(function (x) {
       if (x.dead && !R.talk[x.id + ":fx"]) {
         R.talk[x.id + ":fx"] = true;
-        if (!quiet) { var line = DEATH[rnd(DEATH.length)];
-          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : x.id === S.cpu ? " 컴퓨터 용사가 쓰러졌다!" : ""));
+        if (!quiet && (x.id === S.me || x.id === S.cpu)) { var line = DEATH[rnd(DEATH.length)];
+          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : " 컴퓨터 용사가 쓰러졌다!"));
           R.hold(bankruptFX(x.id, d, line)); }
       }
       if (!x.dead) R.talk[x.id + ":fx"] = false;
     });
     var top = o.alive.length ? o.alive[0].id : null;
-    if (!quiet && top && R.leader && top !== R.leader && i >= 6) {
-      say("👑 " + ym(d) + " — 1위 교체: <b>" + top + "</b>" + (top === S.me ? " (내 용사!)" : top === S.cpu ? " (컴퓨터 용사)" : ""));
-      if ((top === S.me || top === S.cpu) && i - R.leadFxAt >= 12 && R.holdUntil < performance.now()) { R.leadFxAt = i; R.hold(leadFX(top, d)); }
+    if (!quiet && top && R.leader && top !== R.leader && i >= 6 && (top === S.me || top === S.cpu)) {
+      say("👑 " + ym(d) + " — <b>" + top + "</b> 1위 등극!" + (top === S.me ? " (내 용사!)" : " (컴퓨터 용사)"));
+      if (i - R.leadFxAt >= 12 && R.holdUntil < performance.now()) { R.leadFxAt = i; R.hold(leadFX(top, d)); }
     }
     if (!quiet && i > 0) {
       var pm = R.posAt(i, S.me).pos, pc = R.posAt(i, S.cpu).pos, pm0 = R.posAt(i - 1, S.me).pos, pc0 = R.posAt(i - 1, S.cpu).pos;
@@ -1238,6 +1274,7 @@ function makeRace(f) {
     }
     R.leader = top;
     updateCard(cards.me, S.me, i, o, quiet); updateCard(cards.cpu, S.cpu, i, o, quiet); updateStrip(o);
+    updateTug(i);
     drawChart(i);
     document.getElementById("clock").firstChild.nodeValue = ym(d);
     document.getElementById("income").textContent = "누적 월급 " + fmt(200 * (i + 1));
@@ -1306,6 +1343,7 @@ function stage4() {
     '<div class="card verdict ' + V.cls + '"><div class="big pop">' + V.t + '</div><div class="tagline">' + esc(V.lines[S.vline || 0] || V.lines[0]) + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
     (me.rank === 1 ? '<div class="stamp good">👑 전장 정복! 6명 중 1위</div>' : me.status === "bankrupt" ? '<div class="stamp bad">💀 내 용사 파산</div>' : "") +
     '<div class="path">' + S.dice.map(function (n, k) { var c = faceCode(n); return "<span>" + rp(c, "sm") + (k + 1) + "구간 🎲" + n + " " + rateTag(c) + "</span>"; }).join("") + "</div></div>" +
+    '<div class="card" style="margin-top:12px"><h3>⚖️ 최종 줄다리기</h3><div class="note">두 용사의 마지막 달 순자산 몫. 50:50에서 시작했다.</div>' + tugHTML("tugEnd", endShare(combo)) + "</div>" +
     '<div class="face">' + face(me, "me", res === "l") + face(cpu, "cpu", res === "w") + "</div>" +
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
     "승</b> " + tally.l + "패 " + tally.d + "무. 칸 이름은 구간 순서대로 L=1%, M=5%, H=10%이고, 노란 테두리가 이번 판이다.</div>" +
@@ -1314,6 +1352,10 @@ function stage4() {
     '<div class="cta"><button class="btn sub" type="button" data-act="again">🎲 같은 대진으로 다시 굴리기</button><button class="btn" type="button" data-act="new">새 대결 →</button></div>';
 }
 
+function endShare(combo) {
+  function v(id) { var x = rankOf(combo, id); return x.status === "bankrupt" ? 0 : Math.max(0, x.final_nw); }
+  var a = v(S.me), c = v(S.cpu); return a + c > 0 ? a / (a + c) : 0.5;
+}
 var FX4 = false;
 function bind4() {
   if (!FX4) return;                        // 처음 결과를 볼 때만 효과(새로고침 때는 조용히)
