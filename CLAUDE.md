@@ -252,6 +252,10 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - PM(사용자)·Planner(제미나이)의 1%·5%·10% 금리환경 사전 예측을 실행 전 선행 봉인 커밋(`ffca5e8`)했다.
    - 공식 시뮬레이션 3건 실행(`results/backtest_amzn_r1_20261206T032341Z/`, `amzn_r2_20261206T032341Z/`, `amzn_r3_20261206T032342Z/`), 3건 모두 `--reproduce` 재현 일치 확인(3개 금리환경 공통: 용기 `2000-12-29` 파산, 인내MDD `2001-02-28` 파산 / 1%·5% 1위 인내JS, 10% 1위 유연MDD).
    - 대시보드(`scripts/build_dashboard.py` → `docs/index.html`)에 `3전장 아마존` 탭과 사전 예측·월별 추이 차트 반영 완료(총 9건 체제).
+16. **게임 중계 카드에 대략적인 포지션 공개**(2026-12-08, `reports/2026-12-08_game_coarse_positions_work_order.md`).
+   - 게임 페이지(`docs/game.html`)에 대결 결과의 **월별 매매 구분 4종**(매수 확대·비중 축소/매도·빚 상환·홀딩)과 **리밸런싱 직후 주식 비율을 10%p 단위로 반올림한 값**만 넣는다. 현금·빚 비율은 이 주식 비율에서 거꾸로 나온다(현금과 빚을 동시에 갖지 않음).
+   - 주식평가액·현금·부채·매수액·매도액·목표 RR의 원래 값과 `monthly_records.csv`는 여전히 올리지 않는다(9번·14번 유지).
+   - 알고 내린 결정: 게임의 `유연`(유연JS)은 절제형이라 실제 비율 = 목표 비율이므로, 10%p 단위 주식 비율로 미국 정크 스프레드를 **약 1%p 단위**로(3~9% 구간 안에서) 대략 되돌려 알 수 있다. 매매 구분으로 그 달 스프레드가 오르내린 방향도 짐작할 수 있다. `절제`(절제MDD)의 비율로는 전장 지수의 고점 대비 낙폭을 약 5%p 단위로 알 수 있으나, 지수 변화는 이미 14번 결정으로 공개된 순자산에서 나온다.
 
 ## 5. 작업 원칙
 
@@ -291,11 +295,11 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (22건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 81건과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 시험: `python3 -m unittest tests.test_build_game -v` 10건)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 81건과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 12건)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·아마존 데이터·대시보드 22건·대결 게임 10건 포함 199건, 약 2분 40초)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·아마존 데이터·대시보드 22건·대결 게임 12건 포함 201건, 약 2분 30초)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

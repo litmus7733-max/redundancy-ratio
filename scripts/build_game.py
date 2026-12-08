@@ -79,9 +79,10 @@ def to_game(combo):
 #        h = 홀딩(월급만큼만 사거나 안 삼), - = 파산 이후
 #   mix: 월마다 한 글자. 리밸런싱 직후 주식 ÷ 순자산을 10%p 단위로 반올림한 n(0~40)을 chr(48 + n)으로 적는다. '.' = 파산 이후
 #        현금·부채는 따로 적지 않는다(현금과 부채를 동시에 갖지 않으므로 주식 비율에서 거꾸로 나온다: 100% 미만 = 현금, 초과 = 빚).
-ACT_RE = re.compile(r"^[bshr\-]*$")
-MIX_RE = re.compile(r"^[0-X.]*$")
+ACT_RE = re.compile(r"\A[bshr\-]*\Z")
+MIX_RE = re.compile(r"\A[0-X.]*\Z")
 INCOME = 200.0
+RANKING_KEYS = {"hero", "rank", "status", "final_nw", "bankrupt"}
 
 
 def coarse_positions(path, dates):
@@ -96,11 +97,21 @@ def coarse_positions(path, dates):
             by.setdefault(row["participant"], []).append(row)
     act, mix = {}, {}
     for who, rows in by.items():
-        if len(rows) != len(dates):
+        if not rows or len(rows) > len(dates) or [r["date"][:7] for r in rows] != dates[:len(rows)]:
             raise GameBuildError(f"{path.parent.name}: {who} 월별 기록 개월 수가 다름")
-        a, m, prev_debt = [], [], 0.0
+        if len(rows) < len(dates) and rows[-1]["status"] != "bankrupt":
+            raise GameBuildError(f"{path.parent.name}: {who} 월별 기록 개월 수가 다름")
+        a, m, prev_debt, dead = [], [], 0.0, False
         for i, row in enumerate(rows):
-            if row["status"] != "alive":
+            st = row["status"]
+            if st not in ("alive", "bankrupt"):
+                raise GameBuildError(f"{path.parent.name}: {who} 알 수 없는 상태 '{st}'")
+            if dead:
+                raise GameBuildError(f"{path.parent.name}: {who} 파산 이후 추가 기록이 있음")
+            if st == "bankrupt":
+                if i == 0:
+                    raise GameBuildError(f"{path.parent.name}: {who} 첫 달 파산 기록은 허용하지 않음")
+                dead = True
                 a.append("-"); m.append("."); continue
             stock, debt, nw = float(row["stock"]), float(row["debt"]), float(row["net_worth"])
             buy, sell = float(row["buy"] or 0), float(row["sell"] or 0)
@@ -110,13 +121,17 @@ def coarse_positions(path, dates):
                 a.append("s")
             elif buy > INCOME * 1.001:
                 a.append("b")
-            elif buy <= 1e-9 and prev_debt > 0:
+            elif buy == 0.0 and prev_debt > 0:
                 a.append("r")
             else:
                 a.append("h")
             n = int(round(stock / nw * 10)) if nw > 0 else 0
             m.append(chr(48 + max(0, min(40, n))))
             prev_debt = debt
+        pad = len(dates) - len(rows)
+        if pad > 0:
+            a.extend("-" * pad)
+            m.extend("." * pad)
         act[bd.DISPLAY_NAME.get(who, who)] = "".join(a)
         mix[bd.DISPLAY_NAME.get(who, who)] = "".join(m)
     return {"act": act, "mix": mix}
@@ -125,16 +140,42 @@ def coarse_positions(path, dates):
 def check_public(game):
     """게임 파일에 넣는 자료가 정해진 항목뿐인지 확인한다(원래 포지션 값이 섞여 들어가지 않게)."""
     allowed = {"ranking", "nw", "act", "mix"}
+    expected_heroes = set(GAME_HEROES.values())
     for f in game["battlefields"]:
         n = len(f["dates"])
         for code, c in f["combos"].items():
             extra = set(c) - allowed
             if extra:
                 raise GameBuildError(f"{f['code']} {code}: 공개하지 않는 항목이 들어감 {sorted(extra)}")
-            for key, pat in (("act", ACT_RE), ("mix", MIX_RE)):
-                for hero, v in (c.get(key) or {}).items():
-                    if not isinstance(v, str) or len(v) != n or not pat.match(v):
-                        raise GameBuildError(f"{f['code']} {code} {hero}: {key} 형식이 정해진 글자·길이가 아님")
+            ranking = c.get("ranking")
+            if not isinstance(ranking, list):
+                raise GameBuildError(f"{f['code']} {code}: ranking 형식 오류")
+            for row in ranking:
+                if not isinstance(row, dict) or set(row) - RANKING_KEYS:
+                    raise GameBuildError(f"{f['code']} {code}: ranking 에 허용하지 않는 항목이 들어감")
+            nw = c.get("nw")
+            if not isinstance(nw, dict) or set(nw) != expected_heroes:
+                raise GameBuildError(f"{f['code']} {code}: nw 참가자 구성이 다름")
+            for hero, vals in nw.items():
+                if not isinstance(vals, list) or len(vals) != n or any(
+                    v is not None and (isinstance(v, bool) or not isinstance(v, int)) for v in vals
+                ):
+                    raise GameBuildError(f"{f['code']} {code} {hero}: nw 형식이 정해진 정수 배열이 아님")
+            has_act, has_mix = "act" in c, "mix" in c
+            if has_act != has_mix:
+                raise GameBuildError(f"{f['code']} {code}: act 와 mix 는 함께 있어야 함")
+            if has_act:
+                for key, pat in (("act", ACT_RE), ("mix", MIX_RE)):
+                    block = c.get(key)
+                    if not isinstance(block, dict) or set(block) != expected_heroes:
+                        raise GameBuildError(f"{f['code']} {code}: {key} 참가자 구성이 다름")
+                    for hero, v in block.items():
+                        if not isinstance(v, str) or len(v) != n or not pat.fullmatch(v):
+                            raise GameBuildError(f"{f['code']} {code} {hero}: {key} 형식이 정해진 글자·길이가 아님")
+                for hero in expected_heroes:
+                    a, m = c["act"][hero], c["mix"][hero]
+                    if any((ca == "-") != (cm == ".") for ca, cm in zip(a, m)):
+                        raise GameBuildError(f"{f['code']} {code} {hero}: act 와 mix 의 파산 표시 위치가 다름")
 
 
 def segment_of(month):

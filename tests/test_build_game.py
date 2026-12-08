@@ -154,21 +154,67 @@ class BuildGameTest(unittest.TestCase):
         pos = bg.coarse_positions(path, [r[0][:7] for r in rows])
         self.assertEqual(pos["act"]["용기"], "hbrsh-")
         self.assertEqual(pos["mix"]["용기"], chr(48 + 13) + chr(48 + 13) + chr(48 + 12) + chr(48 + 7) + chr(48 + 10) + ".")
+        # 실제 엔진은 파산 월 이후 행을 쓰지 않는다: 파산 이후 달은 '-' / '.' 로 채워야 한다.
+        pos_early = bg.coarse_positions(path, [r[0][:7] for r in rows] + ["1997-07", "1997-08"])
+        self.assertEqual(pos_early["act"]["용기"], "hbrsh---")
+        self.assertEqual(pos_early["mix"]["용기"], chr(48 + 13) + chr(48 + 13) + chr(48 + 12) + chr(48 + 7) + chr(48 + 10) + "...")
+        # 생존 상태에서 개월 수가 부족하면 멈춰야 한다.
+        path_short = self.tmp / "m_short.csv"
+        with path_short.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh); w.writerow(["date", "participant", "status", "stock", "cash", "debt", "net_worth", "buy", "sell"])
+            for d, st, stock, debt, nw, buy, sell in rows[:-1]:
+                w.writerow([d, "용기", st, stock, max(nw - stock + debt, 0), debt, nw, buy, sell])
+        with self.assertRaises(bg.GameBuildError):
+            bg.coarse_positions(path_short, [r[0][:7] for r in rows])
+        # 첫 달 파산, 알 수 없는 상태, 파산 이후 중복 행은 멈춰야 한다.
+        for bad_name, bad_rows, bad_dates in (
+            ("m_first_bk.csv", [("1997-01-31", "bankrupt", 0.0, 1.0, -1.0, 0.0, 0.0)], ["1997-01"]),
+            ("m_unknown.csv", [("1997-01-31", "other", 200.0, 0.0, 200.0, 200.0, 0.0)], ["1997-01"]),
+            ("m_dup_bk.csv", rows + [("1997-07-31", "bankrupt", 1.0, 9.0, -8.0, 0.0, 0.0)], [r[0][:7] for r in rows] + ["1997-07"]),
+        ):
+            p = self.tmp / bad_name
+            with p.open("w", encoding="utf-8", newline="") as fh:
+                w = csv.writer(fh); w.writerow(["date", "participant", "status", "stock", "cash", "debt", "net_worth", "buy", "sell"])
+                for d, st, stock, debt, nw, buy, sell in bad_rows:
+                    w.writerow([d, "용기", st, stock, max(nw - stock + debt, 0), debt, nw, buy, sell])
+            with self.assertRaises(bg.GameBuildError):
+                bg.coarse_positions(p, bad_dates)
 
     def test_check_public_rejects_raw_values(self):
         for c in bg.COMBOS:
             write_fake_run(self.duel, "SP500TR", c)
         dash = bg.read_dashboard_data(self.tmp / "docs" / "index.html")
         game = bg.build_game(dash, bg.load_official(self.duel))
-        game["battlefields"][0]["combos"]["LLL"]["stock"] = {"성실": [1.0]}
+        lll = game["battlefields"][0]["combos"]["LLL"]
+        lll["stock"] = {"성실": [1.0]}
         with self.assertRaises(bg.GameBuildError):
             bg.render(game)
-        del game["battlefields"][0]["combos"]["LLL"]["stock"]
+        del lll["stock"]
+        # ranking 내부 금지 필드·nw 비정수 원소 차단
+        lll["ranking"][0]["debt"] = 12.3
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
+        del lll["ranking"][0]["debt"]
+        orig_nw0 = lll["nw"]["성실"][0]
+        lll["nw"]["성실"][0] = {"stock": 1.0}
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
+        lll["nw"]["성실"][0] = orig_nw0
         n = len(game["battlefields"][0]["dates"])
-        for bad in ("1" * (n - 1), "z" * n):                       # 길이가 다르거나 정해진 글자가 아님
-            game["battlefields"][0]["combos"]["LLL"]["mix"] = {"성실": bad}
+        heroes = list(bg.GAME_HEROES.values())
+        for bad in ("1" * (n - 1), "z" * n, "1" * (n - 1) + "\n"):   # 길이·허용 문자·끝 줄바꿈
+            lll["act"] = {h: "h" * n for h in heroes}
+            lll["mix"] = {h: (bad if h == "성실" else ":" * n) for h in heroes}
             with self.assertRaises(bg.GameBuildError):
                 bg.render(game)
+        # act 와 mix 의 파산 표시 불일치·한쪽 누락 차단
+        lll["act"] = {h: ("-" + "h" * (n - 1) if h == "성실" else "h" * n) for h in heroes}
+        lll["mix"] = {h: ":" * n for h in heroes}
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
+        del lll["act"]
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
 
     def test_missing_combo_stops(self):
         for c in bg.COMBOS[:-1]:
