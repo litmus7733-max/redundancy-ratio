@@ -136,6 +136,40 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("근사", msg)
 
+    def test_coarse_positions(self):
+        """act·mix 는 정해진 규칙의 글자만 남기고 원래 값은 남기지 않는다."""
+        path = self.tmp / "m.csv"
+        rows = [  # 날짜, 상태, 주식, 부채, 순자산, 매수, 매도
+            ("1997-01-31", "alive", 260.0, 60.0, 200.0, 260.0, 0.0),     # 첫 달 → h, 130%
+            ("1997-02-28", "alive", 700.0, 160.0, 540.0, 400.0, 0.0),    # 월급(200)보다 많이 삼 → b
+            ("1997-03-31", "alive", 650.0, 100.0, 550.0, 0.0, 0.0),      # 안 사고 빚이 있었음 → r
+            ("1997-04-30", "alive", 400.0, 0.0, 570.0, 0.0, 120.0),      # 팖 → s, 70%
+            ("1997-05-30", "alive", 570.0, 0.0, 570.0, 150.0, 0.0),      # 월급 이하로 삼 → h
+            ("1997-06-30", "bankrupt", 1.0, 9.0, -8.0, 0.0, 0.0),        # 파산 → -, .
+        ]
+        with path.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh); w.writerow(["date", "participant", "status", "stock", "cash", "debt", "net_worth", "buy", "sell"])
+            for d, st, stock, debt, nw, buy, sell in rows:
+                w.writerow([d, "용기", st, stock, max(nw - stock + debt, 0), debt, nw, buy, sell])
+        pos = bg.coarse_positions(path, [r[0][:7] for r in rows])
+        self.assertEqual(pos["act"]["용기"], "hbrsh-")
+        self.assertEqual(pos["mix"]["용기"], chr(48 + 13) + chr(48 + 13) + chr(48 + 12) + chr(48 + 7) + chr(48 + 10) + ".")
+
+    def test_check_public_rejects_raw_values(self):
+        for c in bg.COMBOS:
+            write_fake_run(self.duel, "SP500TR", c)
+        dash = bg.read_dashboard_data(self.tmp / "docs" / "index.html")
+        game = bg.build_game(dash, bg.load_official(self.duel))
+        game["battlefields"][0]["combos"]["LLL"]["stock"] = {"성실": [1.0]}
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
+        del game["battlefields"][0]["combos"]["LLL"]["stock"]
+        n = len(game["battlefields"][0]["dates"])
+        for bad in ("1" * (n - 1), "z" * n):                       # 길이가 다르거나 정해진 글자가 아님
+            game["battlefields"][0]["combos"]["LLL"]["mix"] = {"성실": bad}
+            with self.assertRaises(bg.GameBuildError):
+                bg.render(game)
+
     def test_missing_combo_stops(self):
         for c in bg.COMBOS[:-1]:
             write_fake_run(self.duel, "SP500TR", c)

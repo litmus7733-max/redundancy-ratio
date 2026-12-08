@@ -318,6 +318,16 @@
   .dglbl { font-size: .75rem; color: var(--muted); margin-top: -4px; }
   .dsay { font-size: .86rem; margin-top: 4px; min-height: 2.2em; }
   .dsay::before { left: 22px; top: -9px; border: 6px solid transparent; border-bottom: 9px solid #fffdf3; border-top: 0; }
+  .dact { align-self: flex-start; font-size: .78rem; font-weight: 800; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--line); background: var(--bg2); }
+  .dact.a-b { color: #8ff0bd; border-color: rgba(76,209,138,.6); background: rgba(76,209,138,.12); }
+  .dact.a-s { color: #ffaaaa; border-color: rgba(255,107,107,.6); background: rgba(255,107,107,.12); }
+  .dact.a-r { color: #ffe08a; border-color: rgba(242,196,90,.6); background: rgba(242,196,90,.12); }
+  .dact.a-h { color: #bfe6ff; border-color: rgba(143,184,255,.45); background: rgba(143,184,255,.08); }
+  .dmix { display: flex; flex-direction: column; gap: 3px; }
+  .mbar { height: 8px; border-radius: 5px; overflow: hidden; display: flex; background: var(--bg2); }
+  .mbar i { display: block; height: 100%; transition: width .12s linear; }
+  .m-own { background: #6fa0ff; } .m-debt { background: repeating-linear-gradient(45deg, #ff6b6b 0 4px, #a33 4px 8px); } .m-cash { background: #3fc1b0; }
+  .mlbl { font-size: .72rem; color: var(--muted); }
   .rankstrip { display: flex; gap: 6px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
   .rs { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--bg2); border: 1px solid var(--line);
     font-size: .78rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -993,6 +1003,7 @@ function leadFX(id, d) {
   flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
   return 1300;
 }
+var ACT_LABEL = { b: "🟢 매수 확대", s: "🔴 비중 축소/매도", r: "💸 빚 상환 중", h: "🧊 홀딩" };
 /* 용사 혼잣말: 급등·폭락·금리 바뀜·1위·파산·한동안 조용할 때 */
 var TALK = {
   성실: { up: ["월급 넣었을 뿐인데… 이게 되네?", "야근 수당보다 많이 벌었다 멍!"], down: ["괜찮아… 다음 달 월급 또 넣으면 돼…", "눈물 닦고 출근한다 멍…"],
@@ -1062,7 +1073,9 @@ function makeRace(f) {
     return '<div class="dtop"><span class="dwho">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</span><span class="drank"></span></div>' +
       '<div class="dmain"><span class="dpor">' + hp(id, "lg") + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + "</span></span>" +
       '<div style="min-width:0"><div class="dname">' + id + '</div><div class="dmood"></div></div></div>' +
+      '<div class="dact" hidden></div>' +
       '<div class="dnw"><b>0</b><span class="ddelta"></span></div>' +
+      '<div class="dmix" hidden><div class="mbar"><i class="m-own"></i><i class="m-debt"></i><i class="m-cash"></i></div><div class="mlbl"></div></div>' +
       '<div class="dgauge"><i class="g-base"></i><i class="g-gain"></i><i class="g-loss"></i></div><div class="dglbl"></div>' +
       '<div class="bubble dsay"></div>';
   }
@@ -1083,7 +1096,9 @@ function makeRace(f) {
     /* 기분 */
     var seg = segAt(i), rateNow = S.dice[seg] ? faceCode(S.dice[seg]) : null;
     var dd = st.dd[i], dead = me.dead, top = !dead && pos === 0;
-    var stress = !dead && (dd <= -0.2 || (rateNow === "H" && id === "용기"));
+    var mixc = R.combo.mix && R.combo.mix[id] ? R.combo.mix[id].charAt(i) : null, stockPct = mixc && mixc !== "." ? (mixc.charCodeAt(0) - 48) * 10 : null;
+    var inDebt = stockPct !== null ? stockPct > 100 : id === "용기";      /* 대략 포지션이 없으면 늘 빚을 지는 용기만 */
+    var stress = !dead && (dd <= -0.2 || (rateNow === "H" && inDebt));
     var happy = !dead && !stress && (top || (nw > cum && dd > -0.05));
     el.classList.toggle("dead", dead); el.classList.toggle("top", top);
     el.classList.toggle("stress", stress && !REDUCED); el.classList.toggle("stressed", stress); el.classList.toggle("happy", happy);
@@ -1095,6 +1110,21 @@ function makeRace(f) {
       var ch = st.ri[i] / st.ri[i - 1] - 1;
       dl.textContent = (ch >= 0 ? "▲ " : "▼ ") + Math.abs(ch * 100).toFixed(1) + "%"; dl.className = "ddelta " + (ch >= 0 ? "up" : "dn");
     } else { dl.textContent = ""; dl.className = "ddelta"; }
+    /* 매매 액션 뱃지·주식/현금/빚 비율(공식 결과의 대략적인 포지션이 있을 때만) */
+    var actEl = el.querySelector(".dact"), mixEl = el.querySelector(".dmix");
+    var ac = R.combo.act && R.combo.act[id] ? R.combo.act[id].charAt(i) : null;
+    if (ac && ac !== "-" && !dead) {
+      actEl.hidden = false; actEl.className = "dact a-" + ac; actEl.textContent = ACT_LABEL[ac] || "";
+    } else actEl.hidden = true;
+    if (stockPct !== null && !dead) {
+      var tot = Math.max(stockPct, 100);
+      mixEl.hidden = false;
+      mixEl.querySelector(".m-own").style.width = (Math.min(stockPct, 100) / tot * 100) + "%";
+      mixEl.querySelector(".m-debt").style.width = (Math.max(stockPct - 100, 0) / tot * 100) + "%";
+      mixEl.querySelector(".m-cash").style.width = (Math.max(100 - stockPct, 0) / tot * 100) + "%";
+      mixEl.querySelector(".mlbl").textContent = "≈ 주식 " + stockPct + "%" + (stockPct > 100 ? " · 빚 " + (stockPct - 100) + "%" : stockPct < 100 ? " · 현금 " + (100 - stockPct) + "%" : "");
+      mixEl.title = "리밸런싱 직후 비율을 10% 단위로 반올림한 값";
+    } else mixEl.hidden = true;
     /* 원금(누적 월급) 대비 게이지 */
     var v = dead ? 0 : Math.max(0, nw || 0), mx = Math.max(v, cum, 1);
     el.querySelector(".g-base").style.width = (Math.min(v, cum) / mx * 100) + "%";

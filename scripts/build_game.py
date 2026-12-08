@@ -30,6 +30,7 @@ Python 표준 라이브러리만 쓴다.
 """
 import argparse
 import base64
+import csv
 import itertools
 import json
 import re
@@ -65,7 +66,75 @@ def to_game(combo):
     """9명 결과를 게임 6명으로 줄이고 화면 이름으로 바꾼 뒤 6명 안에서 순위를 다시 매긴다."""
     rows = [{"hero": GAME_HEROES[r["hero"]], "status": r["status"], "final_nw": r["final_nw"], "bankrupt": r["bankrupt"]}
             for r in combo["ranking"] if r["hero"] in GAME_HEROES]
-    return {"ranking": assign_ranks(rows), "nw": {GAME_HEROES[h]: v for h, v in combo["nw"].items() if h in GAME_HEROES}}
+    out = {"ranking": assign_ranks(rows), "nw": {GAME_HEROES[h]: v for h, v in combo["nw"].items() if h in GAME_HEROES}}
+    for key in ("act", "mix"):
+        if combo.get(key):
+            out[key] = {GAME_HEROES[h]: v for h, v in combo[key].items() if h in GAME_HEROES}
+    return out
+
+
+# ---------------------------------------------------------------- 대략적인 포지션(PM 결정 16번, 2026-12-08)
+# 공개하는 것은 아래 두 가지뿐이다. 주식평가액·현금·부채·매수액·매도액·목표 RR의 원래 값은 게임 파일에 넣지 않는다.
+#   act: 월마다 한 글자. b = 매수 확대(그 달 월급보다 많이 삼), s = 비중 축소/매도, r = 빚 상환(안 사고 월급으로 빚을 갚음),
+#        h = 홀딩(월급만큼만 사거나 안 삼), - = 파산 이후
+#   mix: 월마다 한 글자. 리밸런싱 직후 주식 ÷ 순자산을 10%p 단위로 반올림한 n(0~40)을 chr(48 + n)으로 적는다. '.' = 파산 이후
+#        현금·부채는 따로 적지 않는다(현금과 부채를 동시에 갖지 않으므로 주식 비율에서 거꾸로 나온다: 100% 미만 = 현금, 초과 = 빚).
+ACT_RE = re.compile(r"^[bshr\-]*$")
+MIX_RE = re.compile(r"^[0-X.]*$")
+INCOME = 200.0
+
+
+def coarse_positions(path, dates):
+    """월별 기록에서 참가자별 act·mix 문자열을 만든다. 필요한 열이 없으면 None."""
+    with path.open(encoding="utf-8", newline="") as fh:
+        rd = csv.DictReader(fh)
+        need = {"date", "participant", "status", "stock", "debt", "net_worth", "buy", "sell"}
+        if not need <= set(rd.fieldnames or []):
+            return None
+        by = {}
+        for row in rd:
+            by.setdefault(row["participant"], []).append(row)
+    act, mix = {}, {}
+    for who, rows in by.items():
+        if len(rows) != len(dates):
+            raise GameBuildError(f"{path.parent.name}: {who} 월별 기록 개월 수가 다름")
+        a, m, prev_debt = [], [], 0.0
+        for i, row in enumerate(rows):
+            if row["status"] != "alive":
+                a.append("-"); m.append("."); continue
+            stock, debt, nw = float(row["stock"]), float(row["debt"]), float(row["net_worth"])
+            buy, sell = float(row["buy"] or 0), float(row["sell"] or 0)
+            if i == 0:
+                a.append("h")
+            elif sell > 0:
+                a.append("s")
+            elif buy > INCOME * 1.001:
+                a.append("b")
+            elif buy <= 1e-9 and prev_debt > 0:
+                a.append("r")
+            else:
+                a.append("h")
+            n = int(round(stock / nw * 10)) if nw > 0 else 0
+            m.append(chr(48 + max(0, min(40, n))))
+            prev_debt = debt
+        act[bd.DISPLAY_NAME.get(who, who)] = "".join(a)
+        mix[bd.DISPLAY_NAME.get(who, who)] = "".join(m)
+    return {"act": act, "mix": mix}
+
+
+def check_public(game):
+    """게임 파일에 넣는 자료가 정해진 항목뿐인지 확인한다(원래 포지션 값이 섞여 들어가지 않게)."""
+    allowed = {"ranking", "nw", "act", "mix"}
+    for f in game["battlefields"]:
+        n = len(f["dates"])
+        for code, c in f["combos"].items():
+            extra = set(c) - allowed
+            if extra:
+                raise GameBuildError(f"{f['code']} {code}: 공개하지 않는 항목이 들어감 {sorted(extra)}")
+            for key, pat in (("act", ACT_RE), ("mix", MIX_RE)):
+                for hero, v in (c.get(key) or {}).items():
+                    if not isinstance(v, str) or len(v) != n or not pat.match(v):
+                        raise GameBuildError(f"{f['code']} {code} {hero}: {key} 형식이 정해진 글자·길이가 아님")
 
 
 def segment_of(month):
@@ -148,11 +217,12 @@ def load_official(duel_dir):
         if sorted(x["hero"] for x in rows) != sorted(HEROES):
             raise GameBuildError(f"{d.name}: 9명 참가자 구성이 다름")
         nw = {bd.DISPLAY_NAME.get(k, k): [None if v is None else int(round(v)) for v in s["nw"]] for k, s in series.items()}
+        pos = coarse_positions(mpath, dates)
         key = (asset, code)
         if key in picked and picked[key] > (run.get("run_id") or ""):
             continue                                   # 같은 조합을 다시 돌린 경우 가장 최근 실행을 쓴다
         picked[key] = run.get("run_id") or ""
-        found.setdefault(asset, {})[code] = {"dates": dates, "ranking": rows, "nw": nw}
+        found.setdefault(asset, {})[code] = {"dates": dates, "ranking": rows, "nw": nw, **(pos or {})}
     return found
 
 
@@ -227,6 +297,7 @@ def build_game(dash, official, approx=False):
 
 
 def render(game):
+    check_public(game)
     template = (Path(__file__).resolve().parent / "game_template.html").read_text(encoding="utf-8")
     if template.count(PLACEHOLDER) != 1:
         raise GameBuildError("템플릿 자리표시자가 정확히 한 번 있어야 함")
@@ -296,7 +367,8 @@ def main(argv=None, root=None):
     print(f"생성: {out if approx else args.out} ({len(html):,} bytes){'  ※ 근사 미리보기(공식 결과 아님)' if approx else ''}")
     for f in game["battlefields"]:
         n = sum(1 for c in COMBOS if c in official.get(f["code"], {}))
-        print(f"  {f['title']:<12} 공식 {n}/27" + (f", 근사 {27 - n}" if approx else ""))
+        has_pos = all("act" in c for c in f["combos"].values())
+        print(f"  {f['title']:<12} 공식 {n}/27" + (f", 근사 {27 - n}" if approx else "") + f", 대략 포지션 {'있음' if has_pos else '없음'}")
     return 0
 
 
