@@ -276,14 +276,18 @@
   .chartbox { position: relative; height: 300px; border-radius: 12px; background: #0f1426; border: 1px solid var(--line); overflow: hidden; margin-bottom: 12px; }
   .chartbox canvas { display: block; width: 100%; height: 100%; }
   .chartlbl { position: absolute; right: 10px; top: 6px; font-size: .7rem; color: var(--muted); background: rgba(14,18,32,.75); padding: 1px 8px; border-radius: 999px; }
-  #cutinLayer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,10,18,.6); z-index: 3; }
-  .chartbox .cutin { height: 92%; width: auto; max-width: 96%; aspect-ratio: 436 / 236; }
-  .chartbox .cutin svg { width: 100%; height: 100%; }
-  .chartbox .cutin.plain { aspect-ratio: auto; width: min(520px, 92%); height: 88%; background: #2a2f40; display: flex; align-items: center; justify-content: center;
+  /* 주사위 결과 컷인: 화면 한가운데(효과 레이어) */
+  .fxdim { position: absolute; inset: 0; background: rgba(6,8,16,.55); animation: fxin .25s ease-out; transition: opacity .5s; }
+  .fxdim.out { opacity: 0; }
+  @keyframes fxin { from { opacity: 0; } to { opacity: 1; } }
+  .fxcut { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); width: min(640px, 92vw); }
+  .fxcut .cutin { width: 100%; max-width: none; aspect-ratio: 436 / 236; }
+  .fxcut .cutin svg { width: 100%; height: 100%; }
+  .fxcut .cutin.plain { aspect-ratio: auto; height: min(300px, 60vw); background: #2a2f40; display: flex; align-items: center; justify-content: center;
     box-shadow: 0 0 0 3px #9aa3b5, 0 8px 0 #0b0e18; }
   .cutin.plain .por.xl { width: 150px; height: 150px; }
-  .chartbox .cutin .bubble { position: absolute; left: 12px; bottom: 12px; max-width: 62%; }
-  .chartbox .cutin .who { position: absolute; left: 12px; top: 10px; display: inline-block; border-radius: 999px; }
+  .fxcut .cutin .bubble { position: absolute; left: 12px; bottom: 12px; max-width: 62%; }
+  .fxcut .cutin .who { position: absolute; left: 12px; top: 10px; display: inline-block; border-radius: 999px; }
   .slot.land { animation: land .55s ease-out; }
   @keyframes land { 0% { transform: scale(1); } 35% { transform: scale(1.08); border-color: var(--gold); box-shadow: 0 0 18px rgba(242,196,90,.5); } 100% { transform: none; } }
   .chartbox.flash-H { animation: redflash .9s ease-out; } .chartbox.flash-L { animation: party .9s ease-out; }
@@ -347,7 +351,7 @@
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
-    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land { animation: none !important; } .row { transition: none !important; } }
+    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
@@ -359,8 +363,8 @@
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
     .speaker { min-width: 0; }
     .chartbox { height: 230px; } .chartlbl { display: none; }
-    .chartbox .cutin .bubble { position: absolute; left: 6px; bottom: 6px; max-width: 80%; font-size: .78rem; padding: 6px 9px; border-radius: 10px; box-shadow: 0 2px 0 #0b0e18; }
-    .chartbox .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
+    .fxcut .cutin .bubble { position: absolute; left: 6px; bottom: 6px; max-width: 80%; font-size: .8rem; padding: 6px 9px; border-radius: 10px; box-shadow: 0 2px 0 #0b0e18; }
+    .fxcut .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
     .cutin.plain .por.xl { width: 96px; height: 96px; }
     .duel { grid-template-columns: 1fr 1fr; gap: 8px; } .dvs { display: none; }
     .tug { gap: 6px; } .tside span { display: none; } .tside b { font-size: 1rem; min-width: 2.6em; } .fnum { font-size: .82rem; } .fnum.crit { font-size: 1.05rem; }
@@ -900,7 +904,7 @@ function stage3() {
     '<div class="rankstrip" id="rankStrip"></div>' +
     '<div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div>' +
     '<div class="roller" id="roller"></div>' +
-    '<div class="chartbox" id="chartBox"><canvas id="chart"></canvas><span class="chartlbl">전장 지수 · 시작 = 100 · 로그 눈금</span><div id="cutinLayer" hidden></div></div>' +
+    '<div class="chartbox" id="chartBox"><canvas id="chart"></canvas><span class="chartlbl">전장 지수 · 시작 = 100 · 로그 눈금</span></div>' +
     '<div class="racehead"><div class="clock" id="clock">' + ym(f.dates[0]) + '<small id="income"></small></div>' +
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
@@ -964,19 +968,22 @@ function roll() {
   }, 70);
 }
 /* 금리 캐릭터 컷인: 차트 위에 2초 크게 → 그 구간 썸네일로 날아가 작아진다 */
+/* 금리 캐릭터 컷인: 「1위 등극」 팝업처럼 화면 한가운데 크게 띄운다(차트 밖) → 2초 뒤 그 구간 썸네일로 날아간다 */
 function presentRate(k, cb) {
-  var layer = document.getElementById("cutinLayer"), n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
+  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
   var who = '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>";
+  var L = fxLayer(); L.querySelectorAll(".fxcut, .fxdim").forEach(function (x) { x.remove(); });
+  var dim = document.createElement("div"); dim.className = "fxdim"; L.appendChild(dim);
+  var layer = document.createElement("div"); layer.className = "fxcut"; L.appendChild(layer);
   layer.innerHTML = r.banner
     ? '<div class="cutin c-' + c + '" id="cutin">' + svgImg(r.banner, 436, 236) + who + '<div class="bubble">' + esc(line) + "</div></div>"
     : '<div class="cutin c-' + c + ' plain" id="cutin"><div class="plainart">' + rp(c, "xl") + "</div>" + who + '<div class="bubble">' + esc(line) + "</div></div>";
-  layer.hidden = false;
   var box = document.getElementById("chartBox");
   box.classList.remove("flash-H", "flash-L"); void box.offsetWidth; if (c !== "M") box.classList.add("flash-" + c);
   later(function () {
     var el = document.getElementById("cutin"), slots = document.getElementById("slots");
     function done() {
-      layer.hidden = true; layer.innerHTML = "";
+      layer.remove(); dim.remove();
       var s = slots && slots.children[k]; if (s) { s.classList.remove("land"); void s.offsetWidth; s.classList.add("land"); }
       cb();
     }
@@ -986,7 +993,7 @@ function presentRate(k, cb) {
     el.style.animation = "none";
     el.style.transition = "transform .55s cubic-bezier(.55,0,.8,.2), opacity .55s";
     el.style.transform = "translate(" + (b.left + b.width / 2 - a.left - a.width / 2) + "px," + (b.top + b.height / 2 - a.top - a.height / 2) + "px) scale(" + Math.max(0.04, b.width / a.width) + ")";
-    el.style.opacity = "0.25";
+    el.style.opacity = "0.25"; dim.classList.add("out");
     later(done, 580);
   }, REDUCED ? 1200 : 2000);
 }
