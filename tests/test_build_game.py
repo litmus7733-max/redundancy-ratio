@@ -115,6 +115,27 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(hhh, {"유연": 1, "절제": 2, "신중": 3, "성실": 4, "인내": 5, "용기": 6})   # 인내(MDD)가 용기보다 늦게 파산
         self.assertEqual(sorted(f["combos"]["LLL"]["nw"]), sorted(bg.GAME_HEROES.values()))
 
+    def test_reskin_keeps_data(self):
+        for c in bg.COMBOS:
+            write_fake_run(self.duel, "SP500TR", c)
+        self.assertEqual(self.run_main()[0], 0)
+        page = self.tmp / "docs" / "game.html"
+        before = bg.GAME_RE.search(page.read_text(encoding="utf-8")).group(1)
+        shutil.rmtree(self.duel)                                  # 결과 폴더가 없어도 화면만 다시 입힐 수 있어야 한다
+        code, msg = self.run_main("--reskin", "docs/game.html")
+        self.assertEqual(code, 0, msg)
+        html = page.read_text(encoding="utf-8")
+        self.assertEqual(bg.GAME_RE.search(html).group(1), before)
+        self.assertNotIn("__ASSET_", html)
+
+    def test_reskin_refuses_approx(self):
+        out = self.tmp / "preview.html"
+        self.assertEqual(self.run_main("--approx-preview", str(out))[0], 0)
+        shutil.copy(out, self.tmp / "docs" / "game.html")
+        code, msg = self.run_main("--reskin", "docs/game.html")
+        self.assertEqual(code, 1)
+        self.assertIn("근사", msg)
+
     def test_missing_combo_stops(self):
         for c in bg.COMBOS[:-1]:
             write_fake_run(self.duel, "SP500TR", c)

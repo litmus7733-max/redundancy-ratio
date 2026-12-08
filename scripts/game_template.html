@@ -494,21 +494,26 @@ function por(key, size, bg) { return '<span class="por' + (size ? " " + size : "
 /* ---------- 용사 6명 (화면 이름 = 게임 자료의 이름) ---------- */
 var STEPS = ["전장 소개", "용사 선택", "주사위", "승부"];
 var HEROES = [
-  { id: "성실", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
+  { id: "성실", img: "__ASSET_hero_diligence__", ani: "강아지", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
     q: "오늘도 야근, 내일도 적립.", d: "월급을 전부 주식에 넣는다. 빚도 현금도 없다. 산 주식은 끝까지 들고 간다." },
-  { id: "용기", t: "레버리지맨", cls: "인내형 · 주식 130%", col: "#ff6b6b", bg: "#4a1c22", lo: 130, hi: 130,
+  { id: "용기", img: "__ASSET_hero_courage__", ani: "호랑이", t: "레버리지맨", cls: "인내형 · 주식 130%", col: "#ff6b6b", bg: "#4a1c22", lo: 130, hi: 130,
     q: "브레이크? 그런 건 겁쟁이나 다는 거다!", d: "순자산의 30%를 빌려 주식 130%로 돌격. 폭락에도 팔지 않는다. 빚에는 이자가 붙는다." },
-  { id: "신중", t: "자산배분맨", cls: "절제형 · 주식 70%", col: "#5aa9ff", bg: "#1c2e4a", lo: 70, hi: 70,
+  { id: "신중", img: "__ASSET_hero_prudence__", ani: "토끼", t: "자산배분맨", cls: "절제형 · 주식 70%", col: "#5aa9ff", bg: "#1c2e4a", lo: 70, hi: 70,
     q: "(방패 뒤에서) 저 여기 없어요…", d: "주식 70, 현금 30을 지킨다. 오르면 덜어 내고 내리면 채운다. 현금에는 이자가 붙는다." },
-  { id: "인내", t: "주식순환맨", cls: "인내형 · 역발상", col: "#93d057", bg: "#2a3a1c", lo: 70, hi: 130,
+  { id: "인내", img: "__ASSET_hero_patience__", ani: "황소", t: "주식순환맨", cls: "인내형 · 역발상", col: "#93d057", bg: "#2a3a1c", lo: 70, hi: 130,
     q: "폭락? 지금 명상 중입니다.", d: "전장이 고점에서 30% 넘게 빠지면 빚을 내 130%로 돌격한다. 주식은 절대 팔지 않고, 줄여야 할 때는 월급으로 빚을 갚는다." },
-  { id: "절제", t: "주식순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", bg: "#173a36", lo: 70, hi: 130,
+  { id: "절제", img: "__ASSET_hero_temperance__", ani: "생쥐", t: "주식순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", bg: "#173a36", lo: 70, hi: 130,
     q: "계산 끝. 감정 없음.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 70%, 30% 넘게 빠지면 130%. 매달 저울처럼 비중을 맞춘다." },
-  { id: "유연", t: "채권추세맨", cls: "유연형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
+  { id: "유연", img: "__ASSET_hero_flexibility__", ani: "뱀", t: "채권추세맨", cls: "유연형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
     q: "창이냐 방패냐, 그건 분위기가 정한다.", d: "채권시장의 공포 지표를 본다. 태평하면 빚을 내 130%로 찌르고, 공포가 커지면 70%로 방패를 든다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
-function hp(id, size) { return por(id, size, HERO[id].bg); }
+/* 용사 초상화: PM이 준 그림이 있으면 그 그림, 없으면 도트 지도 */
+function hp(id, size) {
+  var h = HERO[id];
+  if (h.img) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + h.bg + ';padding:0;overflow:hidden">' + svgImg(h.img, 120, 120) + "</span>";
+  return por(id, size, h.bg);
+}
 
 /* 전장 소개 문구. 나중에 전장 이름을 가릴 때 여기에 별칭(alias)을 넣는다. */
 var FIELD_DESC = {
@@ -638,7 +643,7 @@ function stage2() {
       var l = (h.lo - 60) / 80 * 100, w = (h.hi - h.lo) / 80 * 100, cls = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
       return '<button type="button" class="hero' + cls + '" data-h="' + h.id + '"' + (locked ? " disabled" : "") + ">" +
         (h.id === S.me ? '<span class="who-badge me">🧑 나</span>' : h.id === S.cpu ? '<span class="who-badge cpu">🤖 컴퓨터</span>' : "") +
-        '<div class="head">' + hp(h.id, "md") + '<div><div class="nm">' + h.id + "<span>" + h.t + '</span></div><span class="tag">' + h.cls + '</span><div class="quote">“' + h.q + "”</div></div></div>" +
+        '<div class="head">' + hp(h.id, "md") + '<div><div class="nm">' + h.id + "<span>" + h.ani + " · " + h.t + '</span></div><span class="tag">' + h.cls + '</span><div class="quote">“' + h.q + "”</div></div></div>" +
         "<p>" + h.d + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
         '<span class="fill" style="left:' + l + "%;width:" + w + "%;background:" + h.col + '"></span></div></button>';
     }).join("") + "</div>" +

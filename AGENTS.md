@@ -291,10 +291,11 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (22건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 81건과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 시험: `python3 -m unittest tests.test_build_game -v` 8건)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 81건과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 시험: `python3 -m unittest tests.test_build_game -v` 10건)
+  - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·아마존 데이터·대시보드 22건·대결 게임 8건 포함 197건, 약 2분 40초)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·금리 손계산·불변식·공식 결과 4건 재현·니케이225 데이터·아마존 데이터·대시보드 22건·대결 게임 10건 포함 199건, 약 2분 40초)
 - Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

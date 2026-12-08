@@ -17,8 +17,14 @@
 - 대결 결과가 아직 없을 때 화면 흐름만 확인하려고 쓴다. 대시보드에 공개된 고정 금리 결과(R1~R3)의
   월별 순자산 변화율을 구간마다 이어 붙인 가짜 경로다. 화면에 경고를 띄우며 docs/ 안에는 저장하지 않는다.
 
+화면만 다시 입히기(--reskin <기존 game.html>)
+- 이미 만든 게임 페이지에 들어 있는 자료(rr-game)를 그대로 꺼내 지금 템플릿·그림으로 다시 만든다.
+  결과 자료는 한 글자도 바꾸지 않으므로 월별 기록이 없는 컴퓨터에서도 화면(그림·문구·연출)만 고칠 수 있다.
+  결과 자체가 바뀌었을 때(새 실행·새 전장)는 쓰지 않고, 작업 컴퓨터에서 기본 빌드를 한다.
+
 사용법: python3 scripts/build_game.py [--out docs/game.html]
         python3 scripts/build_game.py --approx-preview /tmp/game_preview.html
+        python3 scripts/build_game.py --reskin docs/game.html
 종료 코드: 0 = 성공, 1 = 입력 오류·검산 불일치·결과 부족
 Python 표준 라이브러리만 쓴다.
 """
@@ -39,6 +45,7 @@ PLACEHOLDER = "__RR_GAME_JSON__"
 ASSET_DIR = Path(__file__).resolve().parent / "game_assets"
 ASSET_RE = re.compile(r"__ASSET_([A-Za-z0-9_]+)__")
 DATA_RE = re.compile(r'<script type="application/json" id="rr-data">(.*?)</script>', re.S)
+GAME_RE = re.compile(r'<script type="application/json" id="rr-game">(.*?)</script>', re.S)
 HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD"]
 RATE_CODE = {0.01: "L", 0.05: "M", 0.10: "H"}
 CODE_RATE = {v: k for k, v in RATE_CODE.items()}
@@ -248,7 +255,29 @@ def main(argv=None, root=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="docs/game.html", help="출력 파일(저장소 기준 상대 경로)")
     ap.add_argument("--approx-preview", metavar="FILE", help="근사 미리보기 파일 경로(docs/ 밖)")
+    ap.add_argument("--reskin", metavar="FILE", help="기존 게임 페이지의 자료를 그대로 쓰고 화면만 다시 만든다(저장소 기준 상대 경로)")
     args = ap.parse_args(argv)
+    if args.reskin:
+        if args.approx_preview:
+            print("오류: --reskin 과 --approx-preview 는 함께 쓰지 않는다", file=sys.stderr)
+            return 1
+        try:
+            m = GAME_RE.search((root / args.reskin).read_text(encoding="utf-8"))
+            if not m:
+                raise GameBuildError(f"{args.reskin} 에서 게임 자료(rr-game)를 찾지 못함")
+            game = json.loads(m.group(1))
+            if game.get("approx"):
+                raise GameBuildError("근사 미리보기 자료로는 다시 입히지 않는다")
+            if len(game.get("battlefields", [])) == 0 or any(sorted(f["combos"]) != sorted(COMBOS) for f in game["battlefields"]):
+                raise GameBuildError("게임 자료의 조합 구성이 27개가 아님")
+            html = render(game)
+        except (GameBuildError, OSError, ValueError, KeyError) as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 1
+        out = root / args.out
+        out.write_text(html, encoding="utf-8")
+        print(f"다시 입힘: {args.reskin} → {args.out} ({len(html):,} bytes, 자료 그대로)")
+        return 0
     approx = bool(args.approx_preview)
     out = Path(args.approx_preview).resolve() if approx else (root / args.out)
     if approx and (root / "docs").resolve() in out.parents:
