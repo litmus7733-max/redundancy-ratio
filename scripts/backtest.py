@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.4.
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.5.
 
 시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
 참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
@@ -27,6 +27,8 @@ v1.2 변경(v1.0 대비): 시나리오의 borrow_rate(차입 연이율)·cash_ra
 v1.3은 SP500TR, NIKKEI225, AMZN 전장을 지원한다. v1.0의 핵심 시뮬레이션 수식과
 v1.2에서 추가한 이자 정산 수식은 동일하다. 초기 자산·거래비용·세금은 0만 받는다.
 v1.4는 해당 월의 연이율을 지정하는 rate_schedule 과 결과 위치를 지정하는 --results-dir 를 지원한다.
+v1.5는 확정 SP500TR 월말 낙폭을 전장에 관계없이 같은 YYYY-MM에 맞춰 쓰는 기다려전문가 신호를 추가한다.
+목표 RR은 낙폭의 이차함수로 계산하며, 재현 시 신호 자료의 SHA-256도 대조한다.
 """
 
 import argparse
@@ -42,7 +44,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unicodedata import east_asian_width
 
-ENGINE_VERSION = "1.4"
+ENGINE_VERSION = "1.5"
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
 
@@ -65,7 +67,8 @@ ASSETS = {
 }
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
-SIGNALS = ("fixed", "junk_spread", "drawdown")
+SIGNALS = ("fixed", "junk_spread", "drawdown", "sp500_mdd_quadratic")
+SP500_START_MONTH = "1997-01"
 
 RECORD_COLUMNS = [
     "date", "participant", "status", "cum_income", "net_worth_before_income",
@@ -90,12 +93,19 @@ ASSUMPTIONS = [
 ]
 
 
-def assumptions_for(start_month, has_rate_schedule=False):
+def assumptions_for(start_month, has_rate_schedule=False, sp500_start_month=None):
     assumptions = [text.replace("시작 월(1997-01) 말", f"시작 월({start_month}) 말") for text in ASSUMPTIONS]
     if has_rate_schedule:
         assumptions.append(
             "구간별 금리(rate_schedule)는 월 t의 1-b 이자 정산에 월 t가 속한 구간의 연이율 ÷ 12를 사용한다. "
             "전월 말 현금·부채에 적용하며 첫 달은 정산하지 않는다."
+        )
+    if sp500_start_month is not None:
+        assumptions.append(
+            f"기다려전문가는 미국 S&P 500 총수익 지수(SP500TR) 확정본의 {sp500_start_month} 월말부터 "
+            "추적한 고점 대비 낙폭을 전장 자료와 YYYY-MM 기준으로 맞춘다. "
+            "목표 RR은 임계 낙폭 미만에서 base_rr − coeff × 낙폭², 임계 이상에서 floor_rr이다. "
+            "두 전장의 월말 거래일과 마감 시각이 달라도 같은 달의 종가가 확정된 것으로 가정한다."
         )
     return assumptions
 
@@ -200,6 +210,18 @@ def _validate_rates(sc):
         raise InputError("시나리오: rate_schedule 마지막 구간의 to 가 end_month 보다 앞섬")
 
 
+def _sp500_signal_source(signal):
+    return signal.get("sp500_data_run_id"), signal.get("sp500_start_month", SP500_START_MONTH)
+
+
+def _scenario_sp500_source(scenario):
+    for participant in scenario["participants"]:
+        signal = participant["signal"]
+        if signal["type"] == "sp500_mdd_quadratic":
+            return _sp500_signal_source(signal)
+    return None
+
+
 def validate_scenario(sc):
     if not isinstance(sc, dict):
         raise InputError("시나리오: JSON 객체가 아님")
@@ -236,6 +258,7 @@ def validate_scenario(sc):
     if not isinstance(ps, list) or not ps:
         raise InputError("시나리오: participants 가 비어 있음")
     seen = set()
+    sp500_source = None
     for p in ps:
         if not isinstance(p, dict):
             raise InputError("시나리오: participants 의 각 항목은 JSON 객체여야 함")
@@ -256,6 +279,23 @@ def validate_scenario(sc):
         if t == "fixed":
             if _finite_number(sig.get("rr"), f"{short}.rr") >= 1:
                 raise InputError(f"시나리오: {short} 의 rr 은 1(100%)보다 작아야 함")
+        elif t == "sp500_mdd_quadratic":
+            base, coeff, limit, floor = (
+                _finite_number(sig.get(key), f"{short}.{key}")
+                for key in ("base_rr", "coeff", "max_mdd", "floor_rr")
+            )
+            if coeff < 0 or limit <= 0:
+                raise InputError(f"시나리오: {short} 의 coeff 는 0 이상, max_mdd 는 0보다 커야 함")
+            if not floor <= base < 1:
+                raise InputError(f"시나리오: {short} 의 floor_rr <= base_rr < 1 이어야 함")
+            run_id, start = _sp500_signal_source(sig)
+            if not isinstance(run_id, str) or not RUN_ID_RE.fullmatch(run_id):
+                raise InputError(f"시나리오: {short} 의 sp500_data_run_id 형식 오류")
+            if not isinstance(start, str) or not MONTH_RE.fullmatch(start):
+                raise InputError(f"시나리오: {short} 의 sp500_start_month 형식 오류(문자열 YYYY-MM)")
+            if sp500_source is not None and sp500_source != (run_id, start):
+                raise InputError("시나리오: SP500TR 신호 참가자들의 sp500_data_run_id·sp500_start_month 가 다름")
+            sp500_source = (run_id, start)
         else:
             vals = [_finite_number(sig.get(k), f"{short}.{k}")
                     for k in ("x_low", "rr_at_low", "x_high", "rr_at_high")]
@@ -371,6 +411,17 @@ def target_rr(signal, month):
     t = signal["type"]
     if t == "fixed":
         return float(signal["rr"])
+    if t == "sp500_mdd_quadratic":
+        drawdown = _finite_number(month.get("sp500_drawdown"), "sp500_drawdown")
+        magnitude = max(0.0, -drawdown)
+        try:
+            rr = (float(signal["floor_rr"]) if magnitude >= signal["max_mdd"]
+                  else signal["base_rr"] - signal["coeff"] * (magnitude ** 2))
+        except OverflowError:
+            raise InputError("SP500TR 목표 RR 계산 중 유한하지 않은 값 발생") from None
+        if not math.isfinite(rr) or rr >= 1.0:
+            raise InputError("SP500TR 목표 RR 은 유한하고 1(100%)보다 작아야 함")
+        return rr
     x = month["spread"] if t == "junk_spread" else month["drawdown"]
     return clamped_linear(x, signal["x_low"], signal["rr_at_low"], signal["x_high"], signal["rr_at_high"])
 
@@ -523,8 +574,15 @@ def rank_participants(results):
 # ---------------------------------------------------------------- 실행
 
 def run(scenario, months):
-    """months: 시나리오 기간의 월말 자료 [{date, price, spread}] (시간순). 반환: (records, summary)"""
+    """시간순 월말 자료 [{date, price, spread}]로 (records, summary)를 계산한다.
+
+    SP500TR 신호를 쓰면 각 행에 검증된 sp500_drawdown이 있어야 한다.
+    """
     months = add_drawdowns(months)
+    if _scenario_sp500_source(scenario) is not None:
+        for month in months:
+            if "sp500_drawdown" not in month:
+                raise InputError(f"SP500TR 신호 자료에 대상 월 {month['date'][:7]} 이 없음")
     income = float(scenario["monthly_income"])
     schedule = scenario.get("rate_schedule")
     if schedule is None:
@@ -605,10 +663,24 @@ def compute(root, scenario):
     """시나리오를 실행해 출력 파일 바이트와 입력 정보를 돌려준다(아무것도 쓰지 않음)."""
     rows, data_sha, data_rel = load_monthly(root, scenario["data_run_id"], asset=scenario["asset"])
     months = select_period(rows, scenario["start_month"], scenario.get("end_month"))
-    records, summary = run(scenario, months)
-    outputs = {"monthly_records.csv": records_csv(records), "summary.csv": summary_csv(summary)}
     info = {"data_file": data_rel, "data_sha256": data_sha,
             "first_month": months[0]["date"], "last_month": months[-1]["date"], "months": len(months)}
+    sp500_source = _scenario_sp500_source(scenario)
+    if sp500_source is not None:
+        run_id, start_month = sp500_source
+        sp500_rows, sp500_sha, sp500_rel = load_monthly(root, run_id, asset="SP500TR")
+        sp500_period = select_period(sp500_rows, start_month, months[-1]["date"][:7])
+        drawdowns = {row["date"][:7]: row["drawdown"] for row in add_drawdowns(sp500_period)}
+        matched = []
+        for month in months:
+            ym = month["date"][:7]
+            if ym not in drawdowns:
+                raise InputError(f"SP500TR 신호 자료에 대상 월 {ym} 이 없음")
+            matched.append(dict(month, sp500_drawdown=drawdowns[ym]))
+        months = matched
+        info.update(sp500_signal_file=sp500_rel, sp500_signal_sha256=sp500_sha)
+    records, summary = run(scenario, months)
+    outputs = {"monthly_records.csv": records_csv(records), "summary.csv": summary_csv(summary)}
     return outputs, info, summary
 
 
@@ -632,6 +704,7 @@ def write_result(root, scenario_bytes, scenario, run_id, results_dir=None):
     files["scenario.json"] = scenario_bytes
     for name, data in files.items():
         (staging / name).write_bytes(data)
+    sp500_source = _scenario_sp500_source(scenario)
     run_info = {
         "run_id": run_id,
         "engine_version": ENGINE_VERSION,
@@ -645,7 +718,10 @@ def write_result(root, scenario_bytes, scenario, run_id, results_dir=None):
         "outputs": {name: sha256_bytes(data) for name, data in outputs.items()},
         "bankrupt": [{"participant": s["participant"], "date": s["bankrupt_date"]}
                      for s in summary if s["status"] == "bankrupt"],
-        "assumptions": assumptions_for(scenario["start_month"], scenario.get("rate_schedule") is not None),
+        "assumptions": assumptions_for(
+            scenario["start_month"], scenario.get("rate_schedule") is not None,
+            sp500_start_month=sp500_source[1] if sp500_source is not None else None,
+        ),
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     with open(staging / "run.json", "w", encoding="utf-8") as f:
@@ -675,10 +751,16 @@ def reproduce(root, result_dir):
     outputs, info, _ = compute(root, scenario)
     # 원래 실행에 기록된 입력 해시와도 대조한다(출력이 같아도 입력이 다르면 재현이 아님).
     recorded_input = run_info.get("input")
-    recorded_data_sha = recorded_input.get("data_sha256") if isinstance(recorded_input, dict) else None
-    same_input = info["data_sha256"] == recorded_data_sha
+    if not isinstance(recorded_input, dict):
+        recorded_input = {}
+    same_input = info["data_sha256"] == recorded_input.get("data_sha256")
     ok = ok and same_input
     print(f"  입력 {info['data_file']}: 기록과 {'일치' if same_input else '불일치'}")
+    if "sp500_signal_sha256" in recorded_input or "sp500_signal_sha256" in info:
+        same_sp500 = ("sp500_signal_sha256" in info
+                      and info["sp500_signal_sha256"] == recorded_input.get("sp500_signal_sha256"))
+        ok = ok and same_sp500
+        print(f"  SP500TR 신호 SHA-256: 기록과 {'일치' if same_sp500 else '불일치'}")
     for name, data in outputs.items():
         recorded = run_info.get("outputs", {}).get(name)
         stored = result_dir / name

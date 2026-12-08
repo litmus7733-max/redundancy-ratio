@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 아홉 용사</title>
+<title>Redundancy Ratio: 열 용사</title>
 <!-- 외부 파일·CDN·웹 글꼴을 쓰지 않는다. 이 한 파일만으로 오프라인·file://·로컬 서버에서 열린다. -->
 <script>
 /* 오류 안전장치: 어떤 오류가 나도 '불러오는 중' 표시에 멈춰 있지 않고 원인을 화면에 보인다. */
@@ -144,7 +144,7 @@ window.addEventListener("error", function (ev) {
 <div class="wrap">
   <header>
     <div>
-      <h1>Redundancy Ratio: 아홉 용사</h1>
+      <h1>Redundancy Ratio: 열 용사</h1>
       <p class="sub">미덕은 그대로 두고 환경을 바꾼다. 순위는 우열이 아니라 그 환경에서 받은 보상의 기록이다.</p>
     </div>
     <button class="ghost" id="themeBtn" type="button" aria-label="화면 밝기 전환">다크</button>
@@ -224,7 +224,8 @@ const DATA = (function () {
 
 const VIRTUE_COLORS = {
   "성실": "#4C78A8", "용기": "#E45756", "신중": "#54A24B",
-  "절제": "#F58518", "인내": "#1F9E9E", "유연": "#8E6CC4"
+  "절제": "#F58518", "인내": "#1F9E9E", "유연": "#8E6CC4",
+  "기다려전문가": "#D9468F"
 };
 function virtueOf(s) { return Object.keys(VIRTUE_COLORS).find(v => String(s).startsWith(v)) || s; }
 function colorOf(s) { return VIRTUE_COLORS[virtueOf(s)] || "#888888"; }
@@ -854,10 +855,10 @@ function renderFooter() {
     "CAGR: 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 ÷ 전월 최종 순자산 − 1)을 누적해 연환산한 시간가중 수익률. 월별 기록이 있어야 계산된다.",
     "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
     "MDD: 노동소득 효과를 뺀 수익률 지수의 최대 낙폭(엔진 공식 값). 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균.",
-    "선 색은 미덕(성실·용기·신중·절제·인내·유연), 점선은 MDD 신호 계열이다. 범례를 누르면 그 용사의 선을 숨기거나 다시 보인다. " + esc(DATA.rename_note || "") + ".",
+    "선 색은 용사 계열(성실·용기·신중·절제·인내·유연·기다려전문가), 점선은 전장 자체 MDD 신호 계열이다. 범례를 누르면 그 용사의 선을 숨기거나 다시 보인다. " + esc(DATA.rename_note || "") + ".",
     esc("전장 소감: 전장·금리환경별로 이 브라우저(localStorage)에 자동 저장된다. 영구 보관은 docs/reflections.json 에 " +
         '{"SP500TR:1%": "소감", "NIKKEI225:10%": "소감"} 처럼 "전장 코드:차입 연이율%" 키로 적고 scripts/build_dashboard.py 를 다시 실행한다.'),
-    "금리환경: 공식 9명 기준 1%·5%·10% 결과를 싣는다.",
+    "금리환경: 공식 10명 기준 1%·5%·10% 결과를 싣는다.",
     `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록 · 외부 파일 없이 이 한 파일로 동작`,
   ].map(t => `<p>${t}</p>`).join("");
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""게임 「아홉 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
+"""게임 「일곱 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
 
 규칙(reports/2026-12-07_duel_mode_work_order.md):
-  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 6명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
+  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 7명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
   → 마지막 달 순위가 높은 쪽이 승리.
   주사위 1·2 = 1%(L), 3·4 = 5%(M), 5·6 = 10%(H). 구간: ~2006-12 / 2007-01~2016-12 / 2017-01~끝.
 
@@ -47,15 +47,15 @@ ASSET_DIR = Path(__file__).resolve().parent / "game_assets"
 ASSET_RE = re.compile(r"__ASSET_([A-Za-z0-9_]+)__")
 DATA_RE = re.compile(r'<script type="application/json" id="rr-data">(.*?)</script>', re.S)
 GAME_RE = re.compile(r'<script type="application/json" id="rr-game">(.*?)</script>', re.S)
-HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD"]
+HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD", "기다려전문가"]
 RATE_CODE = {0.01: "L", 0.05: "M", 0.10: "H"}
 CODE_RATE = {v: k for k, v in RATE_CODE.items()}
 SEG_FROM = [None, "2007-01", "2017-01"]          # 1구간 시작은 전장 시작 월
 SEG_TO = ["2006-12", "2016-12", None]            # 3구간 끝은 마지막 월
 COMBOS = ["".join(c) for c in itertools.product("LMH", repeat=3)]
-# 게임에 나오는 용사 6명(공식 이름 → 화면 이름). 나머지 3명(인내JS·절제JS·유연MDD)은 게임에서 뺀다.
-# 순위는 이 6명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 9명 순위와 같다).
-GAME_HEROES = {"성실": "성실", "용기": "용기", "신중": "신중", "인내MDD": "인내", "절제MDD": "절제", "유연JS": "유연"}
+# 게임에 나오는 용사 7명(공식 이름 → 화면 이름). 나머지 3명(인내JS·절제JS·유연MDD)은 게임에서 뺀다.
+# 순위는 이 7명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 10명 순위와 같다).
+GAME_HEROES = {"성실": "성실", "용기": "용기", "신중": "신중", "인내MDD": "인내", "절제MDD": "절제", "유연JS": "유연", "기다려전문가": "기다려전문가"}
 
 
 class GameBuildError(Exception):
@@ -222,7 +222,8 @@ def schedule_code(scen, name):
 
 def load_official(duel_dir):
     """{전장 코드: {조합: {"dates", "ranking", "nw"}}}"""
-    found, picked = {}, {}
+    # 같은 (전장, 조합)을 여러 번 실행한 경우(예: 옛 v1.4 9명 기록 보존 후 v1.5 10명 재실행) 가장 최근 run_id 를 선택한다.
+    latest = {}
     for d in sorted(duel_dir.glob("backtest_*")):
         need = [d / "run.json", d / "scenario.json", d / "summary.csv"]
         if not d.is_dir() or not all(p.exists() for p in need):
@@ -231,6 +232,13 @@ def load_official(duel_dir):
         scen = json.loads((d / "scenario.json").read_text(encoding="utf-8"))
         asset = scen.get("asset") or run.get("asset")
         code = schedule_code(scen, d.name)
+        run_id = run.get("run_id") or ""
+        key = (asset, code)
+        if key not in latest or run_id >= latest[key][0]:
+            latest[key] = (run_id, d, run, scen)
+
+    found = {}
+    for (asset, code), (_, d, run, scen) in sorted(latest.items()):
         recorded = run.get("outputs") or {}
         for name in ("summary.csv", "monthly_records.csv"):
             p = d / name
@@ -256,13 +264,9 @@ def load_official(duel_dir):
             rows.append({"hero": hero, "rank": r["rank"], "status": r["status"], "final_nw": round(r["final_nw"], 2),
                          "bankrupt": (r["bankrupt_date"] or "")[:7] or None})
         if sorted(x["hero"] for x in rows) != sorted(HEROES):
-            raise GameBuildError(f"{d.name}: 9명 참가자 구성이 다름")
+            raise GameBuildError(f"{d.name}: {len(HEROES)}명 참가자 구성이 다름")
         nw = {bd.DISPLAY_NAME.get(k, k): [None if v is None else int(round(v)) for v in s["nw"]] for k, s in series.items()}
         pos = coarse_positions(mpath, dates)
-        key = (asset, code)
-        if key in picked and picked[key] > (run.get("run_id") or ""):
-            continue                                   # 같은 조합을 다시 돌린 경우 가장 최근 실행을 쓴다
-        picked[key] = run.get("run_id") or ""
         found.setdefault(asset, {})[code] = {"dates": dates, "ranking": rows, "nw": nw, **(pos or {})}
     return found
 
