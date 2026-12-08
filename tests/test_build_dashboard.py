@@ -238,7 +238,7 @@ class BuildDashboardTest(unittest.TestCase):
         self.assertTrue(res["statusHidden"], res["statusText"])
         self.assertEqual(len(res["runs"]), 1)
         self.assertEqual(res["runs"][0]["months"], 48)
-        self.assertEqual(res["runs"][0]["legend"], 10)
+        self.assertEqual(res["runs"][0]["legend"], 11)
         self.assertTrue(res["runs"][0]["reflect"], "전장 소감 카드가 그려져야 한다")
 
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")

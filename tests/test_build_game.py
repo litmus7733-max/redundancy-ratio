@@ -1,4 +1,4 @@
-"""게임 「일곱 용사의 대결」 빌드(scripts/build_game.py) 시험.
+"""게임 「여덟 용사의 대결」 빌드(scripts/build_game.py) 시험.
 
 실제 대결 결과(results/duel/)가 아직 없으므로 임시 폴더에 가짜 결과를 만들어 읽기·검산·조립을 확인한다.
 가짜 결과는 이 시험 안에서만 쓰고 저장소에는 남기지 않는다.
@@ -111,8 +111,8 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS))
         self.assertEqual(f["seg_end"], [1, 3, 5])
         hhh = {r["hero"]: r["rank"] for r in f["combos"]["HHH"]["ranking"]}
-        # 게임 7명만, 화면 이름으로, 7명 안에서 다시 매긴 순위(가짜 최종 순자산: 기다려전문가 10000 > 유연JS 8000 > 절제MDD 5000 > 신중 3000 > 성실 1000)
-        self.assertEqual(hhh, {"기다려전문가": 1, "유연": 2, "절제": 3, "신중": 4, "성실": 5, "인내": 6, "용기": 7})   # 인내(MDD)가 용기보다 늦게 파산
+        # 게임 8명만, 화면 이름으로, 8명 안에서 다시 매긴 순위(공식 11명의 가짜 최종 순자산: 눈치가백단 11000 > 기다려전문가 10000 > 유연JS 8000 > 절제MDD 5000 > 신중 3000 > 성실 1000)
+        self.assertEqual(hhh, {"눈치가백단": 1, "기다려전문가": 2, "유연": 3, "절제": 4, "신중": 5, "성실": 6, "인내": 7, "용기": 8})   # 인내(MDD)가 용기보다 늦게 파산
         self.assertEqual(sorted(f["combos"]["LLL"]["nw"]), sorted(bg.GAME_HEROES.values()))
 
     def test_reskin_keeps_data(self):
@@ -255,7 +255,7 @@ class BuildGameTest(unittest.TestCase):
         for f in data["battlefields"]:
             for code_, rate in (("LLL", 0.01), ("MMM", 0.05), ("HHH", 0.10)):
                 official = next(r for r in dash["runs"] if r["asset"] == f["code"] and r["borrow_rate"] == rate)
-                # 공식 10명 순위에서 게임 7명의 앞뒤 순서가 그대로 유지되는지
+                # 공식 11명 순위에서 게임 8명의 앞뒤 순서가 그대로 유지되는지
                 want = [bg.GAME_HEROES[x["short"]] for x in sorted(official["ranking"], key=lambda x: x["rank"])
                         if x["short"] in bg.GAME_HEROES]
                 got = [x["hero"] for x in sorted(f["combos"][code_]["ranking"], key=lambda x: x["rank"])]

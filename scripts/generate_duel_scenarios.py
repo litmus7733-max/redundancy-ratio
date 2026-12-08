@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""기존 R1 시나리오(참가자 규칙 v1.5, 10명)를 바탕으로 대결 모드 시나리오 81개를 생성한다."""
+"""공식 R1 시나리오(참가자 규칙 v1.6, 11명)를 바탕으로 대결 모드 시나리오 81개를 생성한다."""
 
 import itertools
 import json
@@ -29,7 +29,12 @@ def main():
             scenario = dict(
                 base,
                 scenario_id=scenario_id,
-                description=f"{name} 전장 대결 조합 {combo}. 차입·저축 공통 금리 3구간은 {', '.join(labels)}이다.",
+                description=(
+                    f"{name} 전장 대결 조합 {combo}. 차입·저축 공통 금리 3구간은 {', '.join(labels)}이다. "
+                    f"참가자 규칙 {base['participant_rules_version']}({len(base['participants'])}명). "
+                    "눈치가백단은 미국 정크 스프레드가 3% 이하일 때 목표 RR −50%, 9% 이상일 때 +30%를 "
+                    "적용하고 사이는 직선 보간한다. 매수·매도 모두 허용한다."
+                ),
                 borrow_rate=None,
                 cash_rate=None,
                 rate_schedule=schedule,

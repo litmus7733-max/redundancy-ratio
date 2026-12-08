@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""「Redundancy Ratio: 열 용사」 결과 대시보드 빌드 스크립트.
+"""「Redundancy Ratio: 열한 용사」 결과 대시보드 빌드 스크립트.
 
 results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 읽어,
 데이터를 JSON으로 내장한 단일 파일 docs/index.html 을 만든다(GitHub Pages용).
@@ -10,7 +10,7 @@ results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 
 - 월별 기록(monthly_records.csv)은 GitHub에 올리지 않으므로 이 파일이 있는 컴퓨터에서만
   순자산 추이·낙폭 추이·평균 실제 RR·시간가중 CAGR이 채워진다. 없으면 그 부분은 비워 둔다.
 - 사전 예측: reports/*pre_simulation_predictions*.md
-- 대시보드에는 공식 10명(v1.5) 기준 금리환경(1%·5%·10% 등 금리가 있는 결과)만 싣는다.
+- 대시보드에는 공식 11명(v1.6) 기준 금리환경(1%·5%·10% 등 금리가 있는 결과)만 싣는다.
   금리 0%(차입·저축 이자 모두 0) 결과와 옛 v1.0 기록(scenario_id 또는 참가자 규칙 "v1.0")은 제외한다
   (results/ 의 파일은 그대로 보존된다).
 - 전장 소감 기본값: docs/reflections.json 이 있으면 읽어 내장한다(없으면 빈 객체).
@@ -65,7 +65,7 @@ class BuildError(Exception):
 
 def excluded_reason(run, scen, borrow, cash):
     """대시보드에서 뺄 결과면 이유 문구를, 실을 결과면 None 을 돌려준다.
-    공식 10명 기준 금리환경만 싣는다: 옛 v1.0 기록과 금리 0%(차입·저축 모두 0) 결과는 제외."""
+    공식 11명(v1.6) 기준 금리환경만 싣는다: 옛 v1.0 기록과 금리 0%(차입·저축 모두 0) 결과는 제외."""
     ids = {run.get("scenario_id"), scen.get("scenario_id")}
     rules = {run.get("participant_rules_version"), scen.get("participant_rules_version")}
     if "v1.0" in ids or "v1.0" in rules:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.5.
+"""여분비율(Redundancy Ratio, RR) 백테스트 엔진 v1.6.
 
 시나리오(scenarios/*.json)에 적힌 조건과 참가자 규칙으로, 확정된 데이터 버전의 monthly.csv 를 읽어
 참가자별 월별 재무 상태와 최종 평가를 계산한다. 계산 엔진(이 파일)과 시나리오(조건·참가자)는 분리돼 있다.
@@ -29,6 +29,9 @@ v1.2에서 추가한 이자 정산 수식은 동일하다. 초기 자산·거래
 v1.4는 해당 월의 연이율을 지정하는 rate_schedule 과 결과 위치를 지정하는 --results-dir 를 지원한다.
 v1.5는 확정 SP500TR 월말 낙폭을 전장에 관계없이 같은 YYYY-MM에 맞춰 쓰는 기다려전문가 신호를 추가한다.
 목표 RR은 낙폭의 이차함수로 계산하며, 재현 시 신호 자료의 SHA-256도 대조한다.
+v1.6 공식 시나리오는 기존 junk_spread 신호와 매수·매도가 가능한 restrained 방식으로 눈치가백단을 추가한다.
+미국 정크 스프레드 3% 이하에서 목표 RR은 −50%, 9% 이상에서 +30%다. 사이를 직선 보간하면
+스프레드를 소수 비율 js_ratio 로 표기할 때 −0.50 + (40/3) × (js_ratio − 0.03)과 같다.
 """
 
 import argparse
@@ -44,7 +47,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unicodedata import east_asian_width
 
-ENGINE_VERSION = "1.5"
+ENGINE_VERSION = "1.6"
 ROOT = Path(__file__).resolve().parent.parent
 RUN_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
 

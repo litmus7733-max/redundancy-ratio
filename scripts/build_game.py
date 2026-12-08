@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""게임 「일곱 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
+"""게임 「여덟 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
 
 규칙(reports/2026-12-07_duel_mode_work_order.md):
-  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 7명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
+  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 8명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
   → 마지막 달 순위가 높은 쪽이 승리.
   주사위 1·2 = 1%(L), 3·4 = 5%(M), 5·6 = 10%(H). 구간: ~2006-12 / 2007-01~2016-12 / 2017-01~끝.
 
@@ -47,15 +47,16 @@ ASSET_DIR = Path(__file__).resolve().parent / "game_assets"
 ASSET_RE = re.compile(r"__ASSET_([A-Za-z0-9_]+)__")
 DATA_RE = re.compile(r'<script type="application/json" id="rr-data">(.*?)</script>', re.S)
 GAME_RE = re.compile(r'<script type="application/json" id="rr-game">(.*?)</script>', re.S)
-HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD", "기다려전문가"]
+HEROES = ["성실", "용기", "신중", "절제JS", "절제MDD", "인내JS", "인내MDD", "유연JS", "유연MDD", "기다려전문가", "눈치가백단"]
 RATE_CODE = {0.01: "L", 0.05: "M", 0.10: "H"}
 CODE_RATE = {v: k for k, v in RATE_CODE.items()}
 SEG_FROM = [None, "2007-01", "2017-01"]          # 1구간 시작은 전장 시작 월
 SEG_TO = ["2006-12", "2016-12", None]            # 3구간 끝은 마지막 월
 COMBOS = ["".join(c) for c in itertools.product("LMH", repeat=3)]
-# 게임에 나오는 용사 7명(공식 이름 → 화면 이름). 나머지 3명(인내JS·절제JS·유연MDD)은 게임에서 뺀다.
-# 순위는 이 7명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 10명 순위와 같다).
-GAME_HEROES = {"성실": "성실", "용기": "용기", "신중": "신중", "인내MDD": "인내", "절제MDD": "절제", "유연JS": "유연", "기다려전문가": "기다려전문가"}
+# 게임에 나오는 용사 8명(공식 이름 → 화면 이름). 나머지 3명(인내JS·절제JS·유연MDD)은 게임에서 뺀다.
+# 순위는 이 8명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 11명 순위와 같다).
+GAME_HEROES = {"성실": "성실", "용기": "용기", "신중": "신중", "인내MDD": "인내", "절제MDD": "절제", "유연JS": "유연",
+               "기다려전문가": "기다려전문가", "눈치가백단": "눈치가백단"}
 
 
 class GameBuildError(Exception):
@@ -63,7 +64,7 @@ class GameBuildError(Exception):
 
 
 def to_game(combo):
-    """9명 결과를 게임 6명으로 줄이고 화면 이름으로 바꾼 뒤 6명 안에서 순위를 다시 매긴다."""
+    """11명 결과를 게임 8명으로 줄이고 화면 이름으로 바꾼 뒤 8명 안에서 순위를 다시 매긴다."""
     rows = [{"hero": GAME_HEROES[r["hero"]], "status": r["status"], "final_nw": r["final_nw"], "bankrupt": r["bankrupt"]}
             for r in combo["ranking"] if r["hero"] in GAME_HEROES]
     out = {"ranking": assign_ranks(rows), "nw": {GAME_HEROES[h]: v for h, v in combo["nw"].items() if h in GAME_HEROES}}
@@ -222,7 +223,7 @@ def schedule_code(scen, name):
 
 def load_official(duel_dir):
     """{전장 코드: {조합: {"dates", "ranking", "nw"}}}"""
-    # 같은 (전장, 조합)을 여러 번 실행한 경우(예: 옛 v1.4 9명 기록 보존 후 v1.5 10명 재실행) 가장 최근 run_id 를 선택한다.
+    # 같은 (전장, 조합)을 여러 번 실행한 경우(예: 옛 v1.5 10명 기록 보존 후 v1.6 11명 재실행) 가장 최근 run_id 를 선택한다.
     latest = {}
     for d in sorted(duel_dir.glob("backtest_*")):
         need = [d / "run.json", d / "scenario.json", d / "summary.csv"]

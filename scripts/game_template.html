@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 일곱 용사의 대결</title>
+<title>Redundancy Ratio: 여덟 용사의 대결</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -379,7 +379,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 일곱 용사의 대결<small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여덟 용사의 대결<small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
@@ -520,6 +520,23 @@ var SPR = {
       ".........gG.....",
       "................",
       "................"] },
+  "눈치가백단": { pal: {"o": "#f28c28", "O": "#a8521a", "w": "#fff6e6", "k": "#1b1426", "y": "#ffe14d"},
+    rows: ["................",
+      ".k............k.",
+      ".kk..........kk.",
+      ".kOk........kOk.",
+      ".oOOo......oOOo.",
+      ".oOOooooooooOOo.",
+      ".oooooooooooooo.",
+      ".ookkkooookkkoo.",
+      ".oooykooookyooo.",
+      ".wwooooooooooww.",
+      ".wwwwwoooowwwww.",
+      "..wwwwwkkwwwww..",
+      "...wwwwkkwwww...",
+      ".....wkwwkw.....",
+      "......wkkw......",
+      "................"] },
   "L": { pal: {"f": "#6b4226", "t": "#d9a77a", "k": "#111111", "w": "#9fd8ff", "m": "#4a1a10", "T": "#ffffff", "y": "#f2c45a"},
     rows: ["................",
       ".....ffffff.....",
@@ -599,7 +616,7 @@ function pix(key) {
 }
 function por(key, size, bg) { return '<span class="por' + (size ? " " + size : "") + '" style="background:' + (bg || "#2a3150") + '">' + pix(key) + "</span>"; }
 
-/* ---------- 용사 7명 (화면 이름 = 게임 자료의 이름) ---------- */
+/* ---------- 용사 8명 (화면 이름 = 게임 자료의 이름) ---------- */
 var STEPS = ["전장 소개", "용사 선택", "주사위", "승부"];
 var HEROES = [
   { id: "성실", img: "__ASSET_hero_diligence__", ani: "강아지", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
@@ -615,7 +632,9 @@ var HEROES = [
   { id: "유연", img: "__ASSET_hero_flexibility__", ani: "뱀", t: "채권추세맨", cls: "유연형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
     q: "창이냐 방패냐, 그건 분위기가 정한다.", d: "채권시장의 공포 지표를 본다. 태평하면 빚을 내 130%로 찌르고, 공포가 커지면 70%로 방패를 든다." },
   { id: "기다려전문가", ani: "코끼리", t: "S&P500 곡선형", cls: "인내형 · 미국 MDD²", col: "#f06292", bg: "#4a1c36", lo: 70, hi: 150,
-    q: "때가 올 때까지, 조용히 기다린다.", d: "어느 전장이든 미국 S&P 500의 고점 대비 낙폭만 본다. 얕은 조정엔 느긋하게 버티다, 50% 폭락에 가까워질수록 빚을 내 최대 150%까지 깊게 들어가며 절대 팔지 않는다." }
+    q: "때가 올 때까지, 조용히 기다린다.", d: "어느 전장이든 미국 S&P 500의 고점 대비 낙폭만 본다. 얕은 조정엔 느긋하게 버티다, 50% 폭락에 가까워질수록 빚을 내 최대 150%까지 깊게 들어가며 절대 팔지 않는다." },
+  { id: "눈치가백단", ani: "여우", t: "채권추세 풀베팅", cls: "유연형 · 추세 150%", col: "#ff9f1c", bg: "#4a2c0e", lo: 70, hi: 150,
+    q: "분위기 파악 끝. 남들보다 반 박자 빠르게!", d: "미국 채권시장의 공포 지표를 읽는다. 태평하면 순자산의 절반을 빌려 150%까지 올라타고, 공포가 커지면 팔아서 70%까지 몸을 뺀다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
 /* 용사 초상화: PM이 준 그림이 있으면 그 그림, 없으면 도트 지도 */
@@ -823,7 +842,7 @@ function stage1() {
     '<div class="card field"><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(f.title.replace(/^\S+\s/, "")) +
     '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
     '<div class="timeline">' + seg(0) + seg(1) + seg(2) + "</div></div>" +
-    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">일곱 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
+    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">여덟 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
     "10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자). 마지막 달에 순위가 더 높은 쪽이 이긴다. 순자산이 0 아래로 떨어진 용사는 파산해 맨 아래로 간다.</div>" +
     '<div class="cast">' + ["L", "M", "H"].map(function (k) {
       return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + RATE[k].faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + RATE[k].who + "</span></div></div>" +
@@ -838,7 +857,7 @@ function stage2() {
   return "<h2>2. 용사 선택</h2><p class=\"lead\">" + (locked ? "대진이 정해졌다. 물러설 곳은 없다." : "응원할 용사를 고른다. 그다음 컴퓨터가 남은 용사 중 하나를 고른다.") + "</p>" +
     (locked ? vsHTML() : "") +
     '<div class="heroes" id="heroes">' + HEROES.map(function (h) {
-      var l = (h.lo - 60) / 80 * 100, w = (h.hi - h.lo) / 80 * 100, cls = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
+      var l = h.lo - 50, w = h.hi - h.lo, cls   /* 막대 눈금: 주식 50~150%, 가운데 = 100% */ = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
       return '<button type="button" class="hero' + cls + '" data-h="' + h.id + '"' + (locked ? " disabled" : "") + ">" +
         (h.id === S.me ? '<span class="who-badge me">🧑 나</span>' : h.id === S.cpu ? '<span class="who-badge cpu">🤖 컴퓨터</span>' : "") +
         '<div class="head">' + hp(h.id, "md") + '<div><div class="nm">' + h.id + "<span>" + h.ani + " · " + h.t + '</span></div><span class="tag">' + h.cls + '</span><div class="quote">“' + h.q + "”</div></div></div>" +
@@ -888,7 +907,7 @@ function cpuPick() {
 
 /* ---------- 3. 주사위와 10년 경주 ----------
    위: 구간 썸네일 3칸 / 가운데: 전장 지수 차트(풀폭, 로그 눈금) — 주사위가 나오면 금리 캐릭터 컷인을 2초 보여 준 뒤 썸네일로 날려 보낸다
-   아래: 나 vs 컴퓨터 실시간 중계 카드 2장 + 6명 미니 순위 띠 */
+   아래: 나 vs 컴퓨터 실시간 중계 카드 2장 + 8명 미니 순위 띠 */
 function slotHTML(f, k) {
   var r = segRange(f, k), n = S.dice[k], cls = n ? " done" : (k === S.dice.length ? " on" : "");
   return '<div class="slot' + cls + '">' + (n ? rp(faceCode(n), "sm") : "") + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
@@ -1077,7 +1096,10 @@ var TALK = {
     top: ["분위기 타고 1등 쉬익~"], idle: ["(눈치 보며 스르륵)"], dead: ["쉬익… (탈피 실패)"] },
   기다려전문가: { up: ["기다린 보람이 있군.", "조급한 자는 이 수익을 못 본다."], down: ["아직 덜 빠졌다… 더 기다린다.", "미국 시장 낙폭을 지켜보고 있다."],
     L: ["1%? 기다리는 비용이 가볍군."], M: ["5%. 조급해질 이유 없다."], H: ["10%라도 내 기준이 올 때까지 기다린다."],
-    top: ["결국 기다리는 자가 이긴다."], idle: ["모래시계를 뒤집는 중…", "S&P 500 낙폭 확인 중…"], dead: ["너무 깊었군…"] }
+    top: ["결국 기다리는 자가 이긴다."], idle: ["모래시계를 뒤집는 중…", "S&P 500 낙폭 확인 중…"], dead: ["너무 깊었군…"] },
+  눈치가백단: { up: ["거봐, 내 눈치가 맞았지 캥!", "분위기 좋을 때 크게 먹는 거야."], down: ["어라, 눈치가 한 박자 늦었나…", "공기가 싸하다. 슬슬 발 뺄 준비 캥."],
+    L: ["1%? 빚내기 딱 좋은 분위기네!"], M: ["5%라… 이자값은 하는지 봐야지."], H: ["10%?! 눈치껏 해야겠는데…"],
+    top: ["눈치 백단이 괜히 백단이겠어?"], idle: ["(귀를 쫑긋 세우는 중)", "채권시장 표정 살피는 중…"], dead: ["눈치챘을 땐 늦었다 캥…"] }
 };
 /* 전장 지수(시작 = 100): 성실은 늘 주식 100%·빚 0이라 순자산 변화가 곧 전장 수익률이다.
    (공개된 성실의 월별 순자산으로만 계산한다. 원래 지수 값은 쓰지 않는다.) */
@@ -1384,7 +1406,7 @@ function stage4() {
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
     "승</b> " + tally.l + "패 " + tally.d + "무. 칸 이름은 구간 순서대로 L=1%, M=5%, H=10%이고, 노란 테두리가 이번 판이다.</div>" +
     '<div class="grid27">' + cells + '</div><div class="legend"><span>🟩 내가 이김</span><span>🟥 컴퓨터가 이김</span><span>⬛ 무승부</span></div></div>' +
-    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (일곱 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
+    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (여덟 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="again">🎲 같은 대진으로 다시 굴리기</button><button class="btn" type="button" data-act="new">새 대결 →</button></div>';
 }
 
@@ -1408,7 +1430,7 @@ function bind4() {
 /* ---------- 시작 ---------- */
 document.getElementById("approxWarn").hidden = !DATA.approx;
 document.getElementById("footer").textContent = (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
-  "순위는 게임에 나오는 일곱 용사 안에서 매긴다. 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
+  "순위는 게임에 나오는 여덟 용사 안에서 매긴다. 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
   "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
 (function start() {
   if (!S.record) S.record = { w: 0, l: 0, d: 0 };

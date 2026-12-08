@@ -1,7 +1,7 @@
 {
  "scenario_id": "duel_us_MLM",
- "description": "미국 전장 대결 조합 MLM. 차입·저축 공통 금리 3구간은 1997-01~2006-12 연 5%, 2007-01~2016-12 연 1%, 2017-01~마지막 월 연 5%이다.",
- "participant_rules_version": "v1.5",
+ "description": "미국 전장 대결 조합 MLM. 차입·저축 공통 금리 3구간은 1997-01~2006-12 연 5%, 2007-01~2016-12 연 1%, 2017-01~마지막 월 연 5%이다. 참가자 규칙 v1.6(11명). 눈치가백단은 미국 정크 스프레드가 3% 이하일 때 목표 RR −50%, 9% 이상일 때 +30%를 적용하고 사이는 직선 보간한다. 매수·매도 모두 허용한다.",
+ "participant_rules_version": "v1.6",
  "data_run_id": "20261128T050030Z",
  "asset": "SP500TR",
  "start_month": "1997-01",
@@ -123,6 +123,18 @@
     "max_mdd": 0.5,
     "floor_rr": -0.5,
     "sp500_data_run_id": "20261128T050030Z"
+   }
+  },
+  {
+   "short": "눈치가백단",
+   "name": "눈치가백단",
+   "style": "restrained",
+   "signal": {
+    "type": "junk_spread",
+    "x_low": 3.0,
+    "rr_at_low": -0.5,
+    "x_high": 9.0,
+    "rr_at_high": 0.3
    }
   }
  ],
