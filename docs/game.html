@@ -31,6 +31,8 @@
   .ghost:hover { color: var(--ink); border-color: var(--muted); }
   .tally { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tally b { color: var(--ink); }
+  .ghost.sound { font-size: 1.05rem; padding: 4px 11px; line-height: 1.4; }
+  .ghost.sound[aria-pressed="false"] { opacity: .6; }
   .warn { background: #3a1820; border: 1px solid #7a2d3a; color: #ffc9cf; border-radius: 12px; padding: 10px 14px; margin-top: 14px; font-size: 0.88rem; }
 
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 18px 0 22px; padding: 0; list-style: none; }
@@ -294,6 +296,7 @@
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
       <button class="ghost" id="resetBtn" type="button">새 대결</button>
+      <button class="ghost sound" id="soundBtn" type="button" aria-pressed="true" title="효과음 켜기/끄기">🔊</button>
     </div>
   </header>
   <div class="warn" id="approxWarn" hidden>⚠️ <b>근사 미리보기</b>: 공식 대결 결과가 나오기 전 화면 확인용이다. 금리가 섞인 경로는 고정 금리 결과를 이어 붙인 가짜 값이라 실제 결과와 다를 수 있다. 공개·해석에 쓰지 않는다.</div>
@@ -557,6 +560,91 @@ try { var sv = JSON.parse(getStored(STORE_KEY) || "null"); if (sv && typeof sv =
 if (!S.lines) S.lines = [];
 function save() { setStored(STORE_KEY, JSON.stringify(S)); }
 
+/* ---------- 8비트 효과음: Web Audio API로 그때그때 합성한다(음원 파일 없음) ----------
+   브라우저는 사용자가 한 번 누르기 전에는 소리를 막으므로, 첫 클릭·터치 때 오디오를 깨운다.
+   켜기/끄기는 이 브라우저에 기억한다(rr-sound). 기본은 켜짐. */
+var SFX = (function () {
+  var ctx = null, master = null, noiseBuf = null;
+  var on = getStored("rr-sound") !== "off";
+  function ready() {
+    if (!on) return null;
+    try {
+      if (!ctx) {
+        var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+        ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.16; master.connect(ctx.destination);
+      }
+      if (ctx.state === "suspended") ctx.resume();
+      return ctx;
+    } catch (e) { return null; }
+  }
+  /* 네모·세모·톱니파 한 음. at: 지금부터 몇 초 뒤, to: 끝 주파수(미끄러지기) */
+  function tone(freq, at, dur, type, vol, to) {
+    var c = ready(); if (!c) return;
+    var t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+    o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.4, t + 0.006);
+    g.gain.setValueAtTime(vol || 0.4, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.03);
+  }
+  /* 잡음(쿵·틱 소리용) */
+  function noise(at, dur, vol, lowpass) {
+    var c = ready(); if (!c) return;
+    if (!noiseBuf) {
+      noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.6), c.sampleRate);
+      var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    var t = c.currentTime + at, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = noiseBuf; f.type = "lowpass"; f.frequency.value = lowpass || 2000;
+    g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t + dur + 0.03);
+  }
+  function seq(notes, step, type, vol, start) { notes.forEach(function (n, i) { if (n) tone(n, (start || 0) + i * step, step * 0.92, type, vol); }); }
+  var SOUNDS = {
+    click: function () { tone(988, 0, 0.045, "square", 0.3); tone(1480, 0.045, 0.06, "square", 0.28); },           // 삐빅
+    select: function () { tone(1175, 0, 0.045, "square", 0.32); tone(1760, 0.05, 0.08, "square", 0.3); },
+    tick: function () { tone(1400, 0, 0.022, "square", 0.12); },                                                     // 컴퓨터 고르는 룰렛
+    dice: function () {                                                                                               // 따다다닥-
+      for (var i = 0; i < 13; i++) { tone(500 + Math.random() * 500, i * 0.068, 0.025, "square", 0.22); noise(i * 0.068, 0.02, 0.12, 4000); }
+      tone(330, 0.9, 0.06, "square", 0.3); noise(0.9, 0.08, 0.25, 1500);
+    },
+    rateL: function () { tone(1047, 0, 0.07, "square", 0.32); tone(1568, 0.07, 0.42, "square", 0.3); },            // 띠링!
+    rateM: function () { tone(196, 0, 0.32, "triangle", 0.6, 150); noise(0, 0.05, 0.12, 600); },                   // 퉁-
+    rateH: function () {                                                                                              // 삐용삐용 + 쿵!
+      for (var i = 0; i < 2; i++) { tone(660, i * 0.5, 0.25, "square", 0.22, 1180); tone(1180, i * 0.5 + 0.25, 0.25, "square", 0.22, 660); }
+      tone(140, 1.02, 0.55, "sine", 0.9, 38); tone(70, 1.02, 0.5, "triangle", 0.6, 30); noise(1.02, 0.35, 0.5, 300);
+    },
+    bankrupt: function () {                                                                                           // 띠로리로리~
+      seq([988, 932, 880, 831, 784, 740, 698, 659], 0.085, "square", 0.26);
+      tone(622, 0.68, 0.18, "square", 0.26); tone(587, 0.86, 0.6, "square", 0.24, 294);
+      tone(147, 0.86, 0.6, "triangle", 0.4, 73);
+    },
+    bankruptSmall: function () { seq([784, 698, 622, 554], 0.07, "square", 0.16); tone(494, 0.28, 0.3, "square", 0.14, 330); },
+    lead: function () { seq([784, 988, 1175, 1568], 0.06, "square", 0.24); },
+    fanfare: function () {                                                                                            // 짧은 팡파레
+      seq([523, 523, 523, 659, 0, 784, 0, 1047], 0.11, "square", 0.26);
+      seq([262, 0, 262, 330, 0, 392, 0, 523], 0.11, "triangle", 0.4);
+      tone(1047, 0.88, 0.5, "square", 0.24); tone(1319, 0.88, 0.5, "square", 0.16); tone(523, 0.88, 0.5, "triangle", 0.4);
+    }
+  };
+  return {
+    play: function (name) { if (on && SOUNDS[name]) { try { SOUNDS[name](); } catch (e) {} } },
+    unlock: function () { ready(); },
+    isOn: function () { return on; },
+    toggle: function () { on = !on; setStored("rr-sound", on ? "on" : "off"); if (on) { ready(); SOUNDS.click(); } return on; }
+  };
+})();
+function renderSoundBtn() { var b = document.getElementById("soundBtn"); b.textContent = SFX.isOn() ? "🔊" : "🔇"; b.setAttribute("aria-pressed", SFX.isOn() ? "true" : "false"); }
+document.getElementById("soundBtn").addEventListener("click", function () { SFX.toggle(); renderSoundBtn(); });
+/* 첫 클릭·터치에서 오디오를 깨우고, 버튼마다 삐빅(용사 고르기는 따로, 주사위·소리 버튼은 각자 소리) */
+document.addEventListener("pointerdown", function () { SFX.unlock(); }, true);
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("button, a.ghost"); if (!b || b.disabled) return;
+  if (b.id === "rollBtn" || b.id === "soundBtn") return;
+  SFX.play(b.matches("[data-h]") ? "select" : "click");
+}, true);
+renderSoundBtn();
+
 /* ---------- 도우미 ---------- */
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function fmt(n) { return Math.round(n).toLocaleString("ko-KR"); }
@@ -680,6 +768,7 @@ function cpuPick() {
   (function spin() {
     var id = k < steps ? others[k % others.length] : pick;
     cards.forEach(function (c) { c.classList.toggle("scan", c.dataset.h === id); });
+    SFX.play(k < steps ? "tick" : "select");
     if (k++ < steps) { setTimeout(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
   })();
@@ -745,11 +834,13 @@ function roll() {
   var btn = document.getElementById("rollBtn"); if (!btn || btn.disabled) return; btn.disabled = true;
   var n = 1 + rnd(6), t = 0, box = document.getElementById("bigDie"), f = F();
   document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
+  SFX.play("dice");
   var timer = setInterval(function () {
     box.innerHTML = dieHTML(1 + rnd(6), "big roll");
     if ((t += 70) < 900) return;
     clearInterval(timer);
     var c = faceCode(n);
+    SFX.play("rate" + c);
     S.dice.push(n); S.lines.push(rnd(RATE[c].lines.length)); save();
     var k = S.dice.length - 1;
     speak(k);
@@ -806,13 +897,13 @@ function bankruptFX(id, d, line) {
   var big = id === S.me || id === S.cpu;
   popup('<div class="fxcard"><div class="fxpor">' + hp(id, "xl") + '<span class="fxskull">' + pix("skull") + '</span></div><br><div class="stamp bad">파산!</div>' +
     '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">' + esc(line) + "</div></div>", "bank" + (big ? "" : " small"), big ? 2000 : 1200);
-  flash("rgba(255,30,30," + (big ? ".42" : ".22") + ")"); shake(big);
+  flash("rgba(255,30,30," + (big ? ".42" : ".22") + ")"); shake(big); SFX.play(big ? "bankrupt" : "bankruptSmall");
   return big ? 1800 : 1000;
 }
 function leadFX(id, d) {
   popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(id, "xl") + '</div><br><div class="stamp good">1위 등극!</div>' +
     '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">“' + esc(CROWN[rnd(CROWN.length)]) + "”</div></div>", "lead", 1600);
-  flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true);
+  flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
   return 1300;
 }
 function makeRace(f, track) {
@@ -951,10 +1042,10 @@ function bind4() {
   if (!FX4) return;                        // 처음 결과를 볼 때만 효과(새로고침 때는 조용히)
   var f = F(), combo = f.combos[codeOf(S.dice)], res = outcome(combo), me = rankOf(combo, S.me);
   if (me.rank === 1) {
-    later(function () { flash("rgba(242,196,90,.3)"); confetti(120, true); }, 250);
+    later(function () { flash("rgba(242,196,90,.3)"); confetti(120, true); SFX.play("fanfare"); }, 250);
     later(function () { popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(S.me, "xl") +
       '</div><br><div class="stamp good">전장 정복!</div><div class="fxsub"><b>' + S.me + "</b> 6명 중 1위</div></div>", "lead", 2200); }, 400);
-  } else if (res === "w") later(function () { confetti(80, false); }, 250);
+  } else if (res === "w") later(function () { confetti(80, false); SFX.play("fanfare"); }, 250);
   else if (me.status === "bankrupt") later(function () { flash("rgba(255,30,30,.35)"); shake(true); }, 250);
   else if (res === "l") later(function () { shake(false); }, 250);
 }
