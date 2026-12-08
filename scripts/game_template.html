@@ -136,7 +136,7 @@
   .die.q { background: var(--bg2); border: 2px dashed var(--line); box-shadow: none; place-items: center; grid-template: 1fr / 1fr; color: var(--muted); font-weight: 800; }
   .die.roll { animation: shake .12s linear infinite; }
   @keyframes shake { 0% { transform: rotate(-12deg) translateY(-2px); } 50% { transform: rotate(12deg) translateY(2px); } 100% { transform: rotate(-12deg) translateY(-2px); } }
-  .roller { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; min-height: 56px; }
+  .roller { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); min-height: 56px; }
   .roller .btn { margin-left: auto; }
   .roller .say { font-size: 1.05rem; }
   .roller .say b { color: var(--gold); }
@@ -188,9 +188,9 @@
   .row.dead .bar { background: repeating-linear-gradient(45deg, #3a3f52 0 6px, #2d3142 6px 12px) !important; }
   .row.dead .val { color: var(--bad) !important; }
   .row.dead .por { filter: grayscale(1) brightness(.6); }
-  .ticker { min-height: 66px; margin-top: 8px; font-size: 0.88rem; color: var(--muted); }
+  .ticker { min-height: 22px; margin: 8px 0 4px; font-size: 0.88rem; color: var(--muted); }
   .ticker div:first-child { color: var(--ink); }
-  .checkpoint { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); font-size: 0.95rem; }
+  .checkpoint { margin: 4px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); font-size: 0.95rem; }
 
   /* 4. 승부 */
   .verdict { text-align: center; padding: 26px 16px; }
@@ -329,7 +329,7 @@
   .dmix { font-size: .78rem; font-weight: 800; border-radius: 999px; padding: 2px 10px; border: 1px solid rgba(63,193,176,.5); color: #8fe3d8; background: rgba(63,193,176,.1); }
   .dmix.debt { border-color: rgba(255,107,107,.55); color: #ffaaaa; background: rgba(255,107,107,.1); }
   /* 줄다리기 바 */
-  .tug { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: 12px; }
+  .tug { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
   .tside { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: .88rem; white-space: nowrap; }
   .tside b { font-size: 1.15rem; font-variant-numeric: tabular-nums; min-width: 3.2em; }
   .tside.me { color: var(--me); } .tside.cpu { color: var(--cpu); } .tside.cpu b { text-align: right; }
@@ -781,8 +781,11 @@ document.getElementById("steps").addEventListener("click", function (e) {
 document.getElementById("resetBtn").addEventListener("click", function () { newDuel(); });
 function newDuel() { S = fresh(true); save(); go(1); }
 
-var race = null, CLICK = {};
+var race = null, CLICK = {}, AUTO = 0;
+/* 잠깐 보여 준 뒤 다음 단계로 저절로 넘어간다. 그 사이 다른 단계로 가면 취소된다. */
+function autoGo(n, ms, from) { var tok = ++AUTO; later(function () { if (tok === AUTO && S.stage === from) go(n); }, ms); }
 function go(n) {
+  AUTO++;
   if (race) { race.stop(); race = null; }
   S.stage = n; if (n > S.max) S.max = n; save(); renderSteps(); renderTally();
   document.getElementById("main").innerHTML = '<section class="stage">' + [null, stage1, stage2, stage3, stage4][n]() + "</section>";
@@ -874,6 +877,8 @@ function cpuPick() {
     SFX.play(k < steps ? "tick" : "select");
     if (k++ < steps) { setTimeout(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
+    var note = document.querySelector("#main .lead"); if (note) note.textContent = "대진이 정해졌다. 곧 주사위 화면으로 넘어간다…";
+    autoGo(3, 1800, 2);
   })();
 }
 
@@ -889,16 +894,17 @@ function stage3() {
   var f = F();
   return "<h2>3. 주사위</h2><p class=\"lead\">" + esc(f.title) + "「" + esc(f.era) + "」 · 10년마다 주사위를 던지고 그 10년을 지켜본다.</p>" +
     '<div class="slots" id="slots">' + [0, 1, 2].map(function (k) { return slotHTML(f, k); }).join("") + "</div>" +
-    '<div class="card" id="raceCard"><div class="roller" id="roller"></div>' +
+    '<div class="card" id="raceCard">' +
+    tugHTML("tug") +
+    '<div class="duel"><div class="dcard me" id="dc-me"></div><div class="dvs">VS</div><div class="dcard cpu" id="dc-cpu"></div></div>' +
+    '<div class="rankstrip" id="rankStrip"></div>' +
+    '<div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div>' +
+    '<div class="roller" id="roller"></div>' +
     '<div class="chartbox" id="chartBox"><canvas id="chart"></canvas><span class="chartlbl">전장 지수 · 시작 = 100 · 로그 눈금</span><div id="cutinLayer" hidden></div></div>' +
     '<div class="racehead"><div class="clock" id="clock">' + ym(f.dates[0]) + '<small id="income"></small></div>' +
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
-    '<div class="progress">' + [0, 1, 2].map(function (k) { return '<div><i id="pg' + k + '"></i></div>'; }).join("") + "</div>" +
-    tugHTML("tug") +
-    '<div class="duel"><div class="dcard me" id="dc-me"></div><div class="dvs">VS</div><div class="dcard cpu" id="dc-cpu"></div></div>' +
-    '<div class="rankstrip" id="rankStrip"></div>' +
-    '<div class="ticker" id="ticker"></div><div class="checkpoint" id="cp" hidden></div></div>' +
+    '<div class="progress">' + [0, 1, 2].map(function (k) { return '<div><i id="pg' + k + '"></i></div>'; }).join("") + "</div></div>" +
     '<div class="cta" id="cta3"></div>';
 }
 function tugHTML(id, share) {
@@ -928,7 +934,7 @@ function rollerSay(k) {
 function showRoller() {
   var k = S.dice.length, f = F(), cta = document.getElementById("cta3"), el = document.getElementById("roller");
   if (k >= 3) {
-    el.innerHTML = '<div class="say">🏁 30년 원정 끝! 승부를 확인하자.</div>';
+    el.innerHTML = '<div class="say">🏁 30년 원정 끝! 곧 승부 결과로 넘어간다…</div>';
     cta.innerHTML = '<button class="btn" type="button" data-next="4">승부 결과 보기 →</button>';
     if (S.max < 4) { S.max = 4; save(); renderSteps(); }
     return;
@@ -996,6 +1002,7 @@ function runSeg(k) {
   race.setCombo(f.combos[codeOf(S.dice)]);
   race.run(k === 0 ? 0 : r[0] - 1, r[1], function () {
     S.raced = k + 1; save(); checkpoint(k); showRoller();
+    if (S.raced >= 3) autoGo(4, 2200, 3);                                     // 30년이 끝나면 잠시 뒤 승부 화면으로
   });
 }
 
