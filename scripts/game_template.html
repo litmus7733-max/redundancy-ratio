@@ -70,7 +70,7 @@
   .bubble::before { content: ""; position: absolute; left: -9px; top: 16px; border: 6px solid transparent; border-right: 9px solid #fffdf3; border-left: 0; }
 
   /* 1. 전장 */
-  .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
   .fields li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line);
     background: var(--bg2); color: var(--muted); line-height: 1.25; word-break: keep-all; }
   .fields li.on { border-color: var(--fc); color: var(--ink); box-shadow: 0 3px 0 #0b0e18; }
@@ -360,6 +360,7 @@
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
     .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim { animation: none !important; } .row { transition: none !important; } }
+  @media (max-width: 780px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
@@ -659,14 +660,16 @@ var FIELD_DESC = {
   SP500TR: "미국 대형주 500개를 묶은 지수. 배당은 다시 투자한다.",
   NIKKEI225: "일본 대표 225개 종목의 가격 지수(엔화, 배당 미포함). 1989년의 옛 고점은 셈에 넣지 않는다.",
   AMZN: "지수가 아닌 주식 한 종목. 액면분할을 반영한 주가로 싸운다. 한 회사의 운명에 모든 것을 건다.",
-  HSI: "홍콩 대표 종목을 묶은 가격 지수(홍콩달러, 배당 미포함). 1997년 아시아 외환위기, 2008년 금융위기, 2021~2024년 장기 침체까지, 몇 번이고 제자리로 돌아오는 공회전의 파도."
+  HSI: "홍콩 대표 종목을 묶은 가격 지수(홍콩달러, 배당 미포함). 1997년 아시아 외환위기, 2008년 금융위기, 2021~2024년 장기 침체까지, 몇 번이고 제자리로 돌아오는 공회전의 파도.",
+  KOSPI: "한국 대표 종목을 묶은 가격 지수(원화, 배당 미포함). 1997년 IMF 외환위기, 2008년 금융위기, 2020년 코로나 급락과 2025~2026년 대격변까지, 역동적인 한국 증시의 30년."
 };
 /* 전장별 아이콘·테마색. 여기에 없는 새 전장은 기본값(깃발·금색)으로 보인다. */
 var FIELD_THEME = {
   SP500TR: { icon: "🗽", col: "#5aa9ff" },
   NIKKEI225: { icon: "🗻", col: "#ff7d9c" },
   AMZN: { icon: "📦", col: "#ff9f1c" },
-  HSI: { icon: "🎡", col: "#3fc1b0" }
+  HSI: { icon: "🎡", col: "#3fc1b0" },
+  KOSPI: { icon: "🐯", col: "#a87ffb" }
 };
 function themeOf(code) { return FIELD_THEME[code] || { icon: "🚩", col: "#f2c45a" }; }
 function fieldName(f) { return f.title.replace(/^\S+전장\s/, ""); }

@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from bisect import bisect_left
 from fractions import Fraction
 from pathlib import Path
 
@@ -33,6 +34,7 @@ SCENARIO = REPO / "scenarios" / "v1.0.json"
 SCENARIO_V14 = REPO / "scenarios" / "v1.4.json"
 NIKKEI_RUN_ID = "20261205T024704Z"
 HSI_RUN_ID = "20261209T000358Z"
+KOSPI_RUN_ID = "20261209T093248Z"
 SP500_RUN_ID = "20261128T050030Z"
 WAITER = {
     "short": "기다려전문가", "name": "기다려전문가", "style": "patient",
@@ -710,7 +712,8 @@ class TestScenarioValidation(unittest.TestCase):
 
     def test_sp500_alignment_must_match_battlefield(self):
         for asset, alignment in (("SP500TR", "same_session"), ("AMZN", "same_session"),
-                                 ("NIKKEI225", "prior_nyse_close"), ("HSI", "prior_nyse_close")):
+                                 ("NIKKEI225", "prior_nyse_close"), ("HSI", "prior_nyse_close"),
+                                 ("KOSPI", "prior_nyse_close")):
             wrong = "prior_nyse_close" if alignment == "same_session" else "same_session"
             for invalid in (wrong, "unknown", [], None):
                 with self.subTest(asset=asset, invalid=invalid), self.assertRaisesRegex(bt.InputError, "sp500_alignment"):
@@ -1653,6 +1656,73 @@ class TestHsiScenarioFiles(unittest.TestCase):
         self.assertIn("재현 성공", reproduced.stdout)
 
 
+class TestKospiScenarioFiles(unittest.TestCase):
+    def test_official_scenarios_match_nikkei_hsi_participants_and_manifest(self):
+        directory = REPO / "scenarios"
+        manifest = json.loads((REPO / f"data/manifests/kospi/{KOSPI_RUN_ID}.json").read_bytes())
+        self.assertEqual(manifest["run_id"], KOSPI_RUN_ID)
+        metadata = manifest["metadata"]
+        self.assertEqual((metadata["index_basis"], metadata["currency"], metadata["dividends_included"]),
+                         ("price", "KRW", False))
+        for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
+            name = f"kospi_r{number}"
+            with self.subTest(scenario=name):
+                sc = bt.load_scenario(directory / f"{name}.json")
+                self.assertEqual((sc["scenario_id"], sc["asset"], sc["data_run_id"]), (name, "KOSPI", KOSPI_RUN_ID))
+                self.assertEqual((sc["start_month"], sc["end_month"]), ("1997-01", None))
+                self.assertEqual((sc["borrow_rate"], sc["cash_rate"]), (rate, rate))
+                self.assertEqual((sc["participant_rules_version"], len(sc["participants"])), ("v1.7", 11))
+                for prefix in ("nk225", "hsi"):
+                    other = bt.load_scenario(directory / f"{prefix}_r{number}.json")
+                    self.assertEqual(sc["participants"], other["participants"])
+                for phrase in (*V17_DESCRIPTION_PHRASES, "한국의 시대(코스피)", "가격지수", "KRW", "배당 미포함",
+                               "1997-01~2026-10", "KRX", "15:30 KST", "prior_nyse_close", "NYSE"):
+                    self.assertIn(phrase, sc["description"])
+
+    def test_load_confirmed_kospi_period_and_hash(self):
+        rel = f"data/processed/kospi/versions/{KOSPI_RUN_ID}/monthly.csv"
+        if not (REPO / rel).is_file():
+            self.skipTest("KOSPI 확정 데이터가 이 컴퓨터에 없음")
+        rows, digest, path = bt.load_monthly(REPO, KOSPI_RUN_ID, "KOSPI")
+        manifest = json.loads((REPO / f"data/manifests/kospi/{KOSPI_RUN_ID}.json").read_bytes())
+        self.assertEqual((path, digest), (rel, manifest["outputs"][rel]))
+        self.assertEqual((len(rows), rows[0]["date"], rows[-1]["date"]), (358, "1997-01-31", "2026-10-30"))
+
+    def test_synthetic_kospi_cli_and_reproduce(self):
+        scenario = bt.load_scenario(REPO / "scenarios" / "kospi_r1.json")
+        days = ("1997-01-31", "1997-02-28", "1997-03-29")
+        env = CliEnv(prices=(100, 100, 150), spreads=(3, 6, 9), dates=days, base=scenario)
+        self.addCleanup(env.close)
+        signal_rel, daily, _ = env.write_sp500_daily([
+            ("1997-01-30", 100), ("1997-01-31", 140), ("1997-02-27", 75),
+            ("1997-02-28", 140), ("1997-03-28", 100),
+        ])
+        run_id = "20261209T000001Z"
+        command = env.run("--scenario", str(env.scenario), "--run-id", run_id)
+        self.assertEqual(command.returncode, 0, command.stderr)
+        result = env.dir / "results" / f"backtest_test_{run_id}"
+        metadata = json.loads((result / "run.json").read_bytes())
+        self.assertEqual((metadata["asset"], metadata["engine_version"]), ("KOSPI", "1.7"))
+        self.assertEqual(metadata["input"]["sp500_signal_sha256"], hashlib.sha256(daily.read_bytes()).hexdigest())
+        self.assertEqual(metadata["input"]["sp500_signal_file"], signal_rel)
+        self.assertEqual(metadata["input"]["sp500_alignment"], "prior_nyse_close")
+        for phrase in ("KRX", "15:30 KST", "같은 날짜 NYSE 마감보다 이르다", "최신 비공백 미국 정크 스프레드",
+                       "prior_nyse_close"):
+            self.assertIn(phrase, " ".join(metadata["assumptions"]))
+        with (result / "monthly_records.csv").open(encoding="utf-8") as file:
+            waiter = by(list(csv.DictReader(file)), WAITER["short"])
+        self.assertEqual([row["date"] for row in waiter], list(days))
+        for row, expected in zip(waiter, (0.30, 0.10, 0.30), strict=True):
+            self.assertAlmostEqual(float(row["target_rr"]), expected, places=12)
+        reproduced = env.run("--reproduce", str(result))
+        self.assertEqual(reproduced.returncode, 0, reproduced.stderr)
+        self.assertIn("재현 성공", reproduced.stdout)
+        env.monthly.write_bytes(env.monthly.read_bytes() + b"\n")
+        rejected = env.run("--reproduce", str(result))
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("입력 파일 SHA-256 이 매니페스트와 다름", rejected.stderr)
+
+
 class TestNikkeiCli(unittest.TestCase):
     """니케이225 로더와 CLI를 임시 폴더의 합성 데이터로 검증한다."""
 
@@ -2238,8 +2308,8 @@ class TestRateSchedule(unittest.TestCase):
 
         directory = REPO / "scenarios" / "duel"
         paths = {p.stem: p for p in directory.glob("*.json")}
-        battlefields = ("us", "nk225", "amzn", "hsi")
-        self.assertEqual(len(paths), 108)
+        battlefields = ("us", "nk225", "amzn", "hsi", "kospi")
+        self.assertEqual(len(paths), 135)
         self.assertEqual(set(paths), {f"duel_{bf}_{combo}" for bf in battlefields
                                       for combo in build_game.COMBOS})
         changed = {"scenario_id", "description", "borrow_rate", "cash_rate", "rate_schedule"}
@@ -2255,7 +2325,7 @@ class TestRateSchedule(unittest.TestCase):
                     self.assertEqual(sc["participant_rules_version"], "v1.7")
                     self.assertEqual([p["short"] for p in sc["participants"]], NINE + [WAITER["short"], NUNCHI["short"]])
                     self.assertEqual(sc["participants"][-1], NUNCHI)
-                    alignment = "prior_nyse_close" if bf in ("nk225", "hsi") else "same_session"
+                    alignment = "prior_nyse_close" if bf in ("nk225", "hsi", "kospi") else "same_session"
                     self.assertEqual(sc["participants"][-2], waiter_with_alignment(alignment))
                     for phrase in (*V17_DESCRIPTION_PHRASES, alignment):
                         self.assertIn(phrase, sc["description"])
@@ -2279,7 +2349,8 @@ class TestV17ConfirmedData(unittest.TestCase):
 
     def test_signal_date_on_every_confirmed_rebalance(self):
         cases = (("us", 358, "same_session"), ("amzn", 354, "same_session"),
-                 ("nk225", 358, "prior_nyse_close"), ("hsi", 358, "prior_nyse_close"))
+                 ("nk225", 358, "prior_nyse_close"), ("hsi", 358, "prior_nyse_close"),
+                 ("kospi", 358, "prior_nyse_close"))
         for prefix, count, alignment in cases:
             with self.subTest(battlefield=prefix):
                 sc = self.load_confirmed_scenario(REPO / "scenarios" / f"{prefix}_r1.json")
@@ -2294,6 +2365,10 @@ class TestV17ConfirmedData(unittest.TestCase):
                         self.assertEqual(row["sp500_signal_date"], row["date"])
                     else:
                         self.assertLess(row["sp500_signal_date"], row["date"])
+                if prefix == "kospi":
+                    nyse_dates = [day for day, _ in daily]
+                    self.assertEqual([row["sp500_signal_date"] for row in rows],
+                                     [nyse_dates[bisect_left(nyse_dates, row["date"]) - 1] for row in monthly])
 
     def compare_outputs(self, paths, results):
         v16 = {}
@@ -2336,7 +2411,9 @@ class TestV17ConfirmedData(unittest.TestCase):
         self.compare_outputs(paths, (REPO / "results").glob("backtest_*"))
 
     def test_duel_outputs_match_v16_where_required(self):
-        paths = sorted((REPO / "scenarios" / "duel").glob("*.json"))
+        directory = REPO / "scenarios" / "duel"
+        paths = sorted(path for prefix in ("us", "nk225", "amzn", "hsi")
+                       for path in directory.glob(f"duel_{prefix}_*.json"))
         self.assertEqual(len(paths), 108)
         self.compare_outputs(paths, (REPO / "results" / "duel").glob("backtest_*"))
 

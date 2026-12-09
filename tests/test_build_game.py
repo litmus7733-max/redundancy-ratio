@@ -138,6 +138,31 @@ class BuildGameTest(unittest.TestCase):
             self.assertRegex(html, rf'\b{asset}: "')              # FIELD_DESC
             self.assertRegex(html, rf"\b{asset}: \{{ icon:")      # FIELD_THEME
 
+    def test_five_battlefields_include_kospi(self):
+        """5전장 × 27경로 = 135건이 실리고, 코스피 소개·테마가 화면 틀에 있다."""
+        fields = [("SP500TR", "1전장 미국", "미국의 시대"), ("NIKKEI225", "2전장 니케이225", "무력감의 시대"),
+                  ("AMZN", "3전장 아마존", "베조스의 시대"), ("HSI", "4전장 항셍", "공회전의 시대"),
+                  ("KOSPI", "5전장 코스피", "한국의 시대")]
+        dash = {"generated_utc": "2099-01-01T00:00:00Z", "runs": [],
+                "battlefields": [{"code": c, "order": i, "title": t, "era": e} for i, (c, t, e) in enumerate(fields, 1)]}
+        (self.tmp / "docs" / "index.html").write_text(
+            '<script type="application/json" id="rr-data">' + bg.bd.embed_json(dash) + "</script>", encoding="utf-8")
+        for asset, _, _ in fields:
+            for c in bg.COMBOS:
+                write_fake_run(self.duel, asset, c)
+        code, msg = self.run_main()
+        self.assertEqual(code, 0, msg)
+        page = self.tmp / "docs" / "game.html"
+        data = self.embedded(page)
+        self.assertEqual(sum(len(f["combos"]) for f in data["battlefields"]), 135)
+        self.assertEqual(data["battlefields"][4]["title"], "5전장 코스피")
+        html = page.read_text(encoding="utf-8")
+        self.assertRegex(html, r'\bKOSPI: "')
+        self.assertRegex(html, r"\bKOSPI: \{ icon:")
+        self.assertIn("repeat(5, minmax(0, 1fr))", html)
+        self.assertNotIn("라운드", html)
+        self.assertNotIn("Round", html)
+
     def test_reskin_keeps_data(self):
         for c in bg.COMBOS:
             write_fake_run(self.duel, "SP500TR", c)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""공식 R1 시나리오(참가자 규칙 v1.7, 11명)를 바탕으로 대결 모드 시나리오 108개를 생성한다."""
+"""공식 R1 시나리오(참가자 규칙 v1.7, 11명)를 바탕으로 대결 시나리오를 생성한다."""
 
 import itertools
 import json
@@ -7,7 +7,7 @@ import json
 import backtest
 
 
-BATTLEFIELDS = {"us": "미국", "nk225": "니케이225", "amzn": "아마존", "hsi": "항셍"}
+BATTLEFIELDS = {"us": "미국", "nk225": "니케이225", "amzn": "아마존", "hsi": "항셍", "kospi": "코스피"}
 RATES = {"L": 0.01, "M": 0.05, "H": 0.10}
 SP500_TIMING = {
     "same_session": "리밸런싱일 당일 또는 그 이전 마지막 NYSE 종가(same_session)",

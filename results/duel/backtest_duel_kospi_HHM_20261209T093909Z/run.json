@@ -1,0 +1,36 @@
+{
+ "run_id": "20261209T093909Z",
+ "engine_version": "1.7",
+ "engine_sha256": "874ea20a7b25da169b1fb22f1fb6a37cddc44dcc937d16d4a69ec8899beb0f11",
+ "scenario_id": "duel_kospi_HHM",
+ "participant_rules_version": "v1.7",
+ "scenario_sha256": "98144a21b755e2b65d9b166dc55ab04fafe4c7e95be1419775a1c277fa64b82d",
+ "data_run_id": "20261209T093248Z",
+ "asset": "KOSPI",
+ "input": {
+  "data_file": "data/processed/kospi/versions/20261209T093248Z/monthly.csv",
+  "data_sha256": "098bdfdcebf1b3b7f1868150c8d2675b5e23bdc9a6c92b47a7bfed377c6028d8",
+  "first_month": "1997-01-31",
+  "last_month": "2026-10-30",
+  "months": 358,
+  "sp500_signal_file": "data/processed/versions/20261128T050030Z/sp500tr.csv",
+  "sp500_signal_sha256": "b98c78de0d38c6736a79a58c09a6eeb53bbe40d903f9aacbb486fec79ab1388a",
+  "sp500_alignment": "prior_nyse_close"
+ },
+ "outputs": {
+  "monthly_records.csv": "3bbe8e102d72d3c8a909cf49326fd06b00ace6dda6ed3a3b07066204d2d973e5",
+  "summary.csv": "6b81b273e0e66147ab890ae8f7f57cc803e8560dd067d226193dd1e2eee68d0a"
+ },
+ "bankrupt": [],
+ "assumptions": [
+  "KOSPI는 서울 KRX 정규장 마감(15:30 KST, 2016-08-01 이전 통상 15:00 KST)을 시차 기준으로 삼는다. KRX 마감은 같은 날짜 NYSE 마감보다 이르다. JS 계열은 KRX 월말 거래일보다 앞선 날짜의 최신 비공백 미국 정크 스프레드를 사용한다. 서울 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
+  "MDD 계열(주식순환맨·주식추세맨)은 각 전장 자체 지수의 시작 월(1997-01) 말부터 해당 월까지 추적한 월말 역사적 고점 대비 하락률을 쓴다. 리밸런싱일 종가로 신호를 계산하고 같은 종가에 체결한다고 가정한다(실제로는 그대로 체결할 수 없음).",
+  "새 비중은 리밸런싱 다음 달 수익률부터 적용한다.",
+  "IRR은 매월 같은 간격의 현금흐름(매월 말 노동소득 투입, 마지막 달 말 최종 순자산 회수)으로 계산해 연환산한다.",
+  "최대낙폭은 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 / 전월 최종 순자산 − 1)의 누적 지수로 계산한다.",
+  "현금·부채 이자는 매월 말 수익률 반영 직전 잔고(전월 말 현금·부채)에 월복리(연이율 ÷ 12)로 정산한 뒤 파산 판정·소득 투입·리밸런싱을 한다. 첫 달은 정산하지 않는다. 최대낙폭의 월 수익률(소득 투입 전 순자산)에도 이자가 포함된다.",
+  "구간별 금리(rate_schedule)는 월 t의 1-b 이자 정산에 월 t가 속한 구간의 연이율 ÷ 12를 사용한다. 전월 말 현금·부채에 적용하며 첫 달은 정산하지 않는다.",
+  "기다려전문가는 미국 S&P 500 총수익 지수(SP500TR) 확정본의 일별 자료에서 선택한 종가를 시작 월(1997-01)부터 매월 한 점씩 쌓아 고점 대비 낙폭을 계산한다. 목표 RR은 임계 낙폭 미만에서 base_rr − coeff × 낙폭², 임계 이상에서 floor_rr이다. 리밸런싱일 이전 마지막 NYSE 종가(prior_nyse_close)를 사용한다. 이미 마감된 직전 NYSE 종가만 사용해 미래 정보를 쓰지 않는다."
+ ],
+ "created_utc": "2026-12-09T09:39:09Z"
+}

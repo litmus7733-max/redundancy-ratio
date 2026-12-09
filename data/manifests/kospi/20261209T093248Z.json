@@ -1,0 +1,176 @@
+{
+  "run_id": "20261209T093248Z",
+  "created_utc": "2026-12-09T09:32:48Z",
+  "rules_version": 1,
+  "us_run_id": "20261128T050030Z",
+  "script_sha256": "11c2965ad89fc87d96df90e0735fb3e1314b2579e3011ee8ed821c03a30d3cca",
+  "metadata": {
+    "asset": "KOSPI",
+    "index_name": "KOSPI Composite Index",
+    "index_basis": "price",
+    "symbol": "^KS11",
+    "currency": "KRW",
+    "dividends_included": false,
+    "publisher": "Korea Exchange (KRX)",
+    "primary_source": "Yahoo Finance",
+    "independent_daily_sources": [
+      "Naver Finance",
+      "Bank of Korea ECOS via cashlogy.kr"
+    ],
+    "additional_daily_source": "Eastmoney when accessible",
+    "first_month": "1997-01",
+    "last_month": "2026-10",
+    "limitations": [
+      "공식 KOSPI TR의 알려진 기준일은 2011-01-03이다. 대상 전 기간의 공개 총수익 시계열을 확보하지 못해 배당 미포함 가격지수를 채택했다.",
+      "Yahoo 종가를 소수 둘째 자리로 정규화한다. 거래일과 종가를 복수 출처에서 대조하고 불일치는 독립 자료의 일치로 판정한다. 모든 출처에서 동시에 빠진 거래일은 식별할 수 없다.",
+      "KRX 정규장 마감(15:30 KST, 2016-08-01 이전 통상 15:00 KST)은 같은 날짜 NYSE 마감보다 이르다. 미국 정크 스프레드는 KRX 월말 거래일보다 앞선 최신 비공백 관측값이 서울 마감 전 공개됐다고 가정한다.",
+      "역사 구간의 최대낙폭은 일별 종가로 계산한다. 최근 구간 수익률은 첫 거래일 종가 대비 마지막 거래일 종가의 수익률을 정수 퍼센트로 반올림한다."
+    ]
+  },
+  "sources": {
+    "tri_krx_index": {
+      "url": "https://index.krx.co.kr/contents/MKD/03/0306/03060600/MKD03060600.jsp",
+      "http_status": 200,
+      "reason": "index_catalog_no_history"
+    },
+    "tri_krx_marketplace": {
+      "url": "https://data.krx.co.kr/",
+      "http_status": 200,
+      "reason": "portal_redirect_no_series"
+    },
+    "tri_krx_daily_search": {
+      "url": "https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201010101",
+      "http_status": 200,
+      "reason": "login_required"
+    },
+    "tri_krx_api_catalog": {
+      "url": "https://openapi.krx.co.kr/contents/OPP/INFO/service/OPPINFO004.cmd",
+      "http_status": 200,
+      "reason": "api_coverage_starts_2010"
+    },
+    "tri_krx_api_spec": {
+      "url": "https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES001_S2.cmd?BO_ID=EREKZauXnMmxyIlqzeDN",
+      "http_status": 200,
+      "reason": "api_key_required"
+    },
+    "tri_launch_coverage": {
+      "url": "https://www.yna.co.kr/view/AKR20181211059100008",
+      "http_status": 200,
+      "reason": "launch_and_2011_back_history_only"
+    },
+    "tri_base_date_report": {
+      "url": "https://file.mk.co.kr/imss/write/20190107150921__00.pdf",
+      "http_status": 200,
+      "reason": "report_documents_2011_base_date"
+    },
+    "yahoo": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?period1=852076800&period2=1793491200&interval=1d",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "naver": {
+      "url": "https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI&timeframe=day&startTime=19970101&endTime=20261031&requestType=1",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "eastmoney": {
+      "url": "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=100.KS11&klt=101&fqt=0&beg=19970101&end=20261031&lmt=10000&fields1=f1%2Cf2%2Cf3&fields2=f51%2Cf52%2Cf53",
+      "http_status": null,
+      "reason": "transport_error"
+    },
+    "ecos_mirror": {
+      "url": "https://cashlogy.kr/kospi.csv",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "ecos_mirror_provenance": {
+      "url": "https://cashlogy.kr/en/kospi",
+      "http_status": 200,
+      "reason": "reference_document"
+    },
+    "krx_saturday_closure": {
+      "url": "https://kind.krx.co.kr/external/2012/08/29/000456/20120829001267/11012.htm",
+      "http_status": 200,
+      "reason": "reference_document"
+    },
+    "labour_day_2000": {
+      "url": "https://www.tolfin.com/wp-content/uploads/2024/01/000508B.pdf",
+      "http_status": 200,
+      "reason": "reference_document"
+    },
+    "world_cup_holiday_2002": {
+      "url": "https://theme.archives.go.kr/next/chronology/archiveDetail.do?evntId=0051146951&flag=1&page=96&sort=",
+      "http_status": 200,
+      "reason": "reference_document"
+    }
+  },
+  "inputs": {
+    "data/manifests/20261128T050030Z.json": "28845f72e9895bbf574ad557b2cf7381a7dcaf896705c8ef17f0192536b7c382",
+    "data/processed/versions/20261128T050030Z/junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "data/raw/kospi/tri_krx_index_20261209T093248Z.html": "32efb4e45e75d4297a36e8ac22dec9446a9b38f494cf2d566ed5a1c3a5dd9425",
+    "data/raw/kospi/tri_krx_marketplace_20261209T093248Z.html": "cbdc25a8e7f241cf1deea9c9415e27b30b71770ed176544006f7585ba9837fab",
+    "data/raw/kospi/tri_krx_daily_search_20261209T093248Z.html": "372d24451e93cbd59c57b1ec77082703424481b58f82504f5181e42680fd60ae",
+    "data/raw/kospi/tri_krx_api_catalog_20261209T093248Z.html": "75862141539a47bb445a9041beb31d10106dcc960fd458bac26ea0eb90fc58b4",
+    "data/raw/kospi/tri_krx_api_spec_20261209T093248Z.html": "847faae16c6928d5e69f54eb22b5056e60469613b45ce519d3c7c2e3418df292",
+    "data/raw/kospi/tri_launch_coverage_20261209T093248Z.html": "1c340ca6f2e207588e0dd32835a7114bf0c355daaca696cfbe5d8061695415cd",
+    "data/raw/kospi/tri_base_date_report_20261209T093248Z.pdf": "cf09a90034188960c969019255b2e486d3b1799a5421c4c3c127ba6b540ab97b",
+    "data/raw/kospi/yahoo_20261209T093248Z.json": "9cb6f51384191833c4cdfc3092372b16c820ce818e4751615be04ebc65ded1ff",
+    "data/raw/kospi/naver_20261209T093248Z.xml": "199774750912396f77a3ddf29795e66a2baf41d31f5b1a9ce85291af1a32d60d",
+    "data/raw/kospi/ecos_mirror_20261209T093248Z.csv": "01497732b2ae5e23736bbb97d483e49fa8895229911c941a9570c652489136bf",
+    "data/raw/kospi/ecos_mirror_provenance_20261209T093248Z.html": "48ec10b4bcee6931dedcf456d9bc3a35ad30cf4734d3e3af6ccb3044671ca129",
+    "data/raw/kospi/krx_saturday_closure_20261209T093248Z.html": "1257cae343d9f29899047f4653d942c64a6007ad843ed5977a724a90e146627e",
+    "data/raw/kospi/labour_day_2000_20261209T093248Z.pdf": "e42a800a0a66e9c952a52a2c3801dbaf43ec73bc375afcfdfe7159f1a2b69996",
+    "data/raw/kospi/world_cup_holiday_2002_20261209T093248Z.html": "7f54613bb043cd12d06abf91e8b34bfe2794c2dee29406565ecf8d3ec009b9ef"
+  },
+  "outputs": {
+    "data/processed/kospi/versions/20261209T093248Z/kospi_daily.csv": "ca3cd07739e3a0a668c62a5160f7481993abd2e30cdac38c23c4acc8899543d0",
+    "data/processed/kospi/versions/20261209T093248Z/monthly.csv": "098bdfdcebf1b3b7f1868150c8d2675b5e23bdc9a6c92b47a7bfed377c6028d8",
+    "data/processed/kospi/versions/20261209T093248Z/monthly_audit.csv": "f575c682db38c94d9cdb05a3fcda93b0a3bc8607910376f088cfd37665bb989d",
+    "data/local/kospi/20261209T093248Z/checks_detail.json": "cbc16fd6c9fc4eca5d189c933fa0c6bb3988a421783a839b9da1fb51b2314e92"
+  },
+  "checks": {
+    "known_non_session_rows_excluded": 15,
+    "missing_months": 0,
+    "monthly_matches_naver": 358,
+    "months": 358,
+    "negative_closes": 0,
+    "nonfinite_closes": 0,
+    "saturday_sessions": 95,
+    "trading_days": 7444,
+    "yahoo_blank_non_sessions": 142,
+    "yahoo_closes_accepted": 7330,
+    "yahoo_closes_corrected": 13,
+    "yahoo_month_ends_agreed": 350,
+    "yahoo_sessions_filled": 101,
+    "zero_closes": 0,
+    "first_session": "1997-01-03",
+    "last_session": "2026-10-30",
+    "first_month_end": "1997-01-31",
+    "last_month_end": "2026-10-30",
+    "historical_drawdowns": {
+      "imf_crisis": {
+        "peak_date": "1997-06-17",
+        "trough_date": "1998-06-16",
+        "drawdown_pct": -64.659405
+      },
+      "global_financial_crisis": {
+        "peak_date": "2007-10-31",
+        "trough_date": "2008-10-24",
+        "drawdown_pct": -54.536649
+      },
+      "covid_crash": {
+        "peak_date": "2020-01-22",
+        "trough_date": "2020-03-19",
+        "drawdown_pct": -35.708898
+      },
+      "recent_volatility": {
+        "peak_date": "2026-06-22",
+        "trough_date": "2026-10-26",
+        "drawdown_pct": -39.991881,
+        "first_date": "2025-01-02",
+        "last_date": "2026-10-30",
+        "period_return_pct": 139
+      }
+    }
+  }
+}

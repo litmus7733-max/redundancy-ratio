@@ -19,8 +19,8 @@
   초기 자산 0, 매월 노동소득 200, 거래비용·세금 = 0, 환율 무시, 강제청산 없음, 단위 없음.
   - v1.0·v1.2·v1.4 기준 시나리오는 차입이자·저축이자 = 0.
   - 「미국의 시대」 금리 시나리오(`scenarios/us_r1.json` 1%, `us_r2.json` 5%, `us_r3.json` 10%)는 차입금리 = 저축금리(스프레드 0%) 월복리 정산을 적용한다.
-- **확정된 8개 전장 목록(2026-12-05 PM 확정, 2026-12-06 3전장 아마존 우선 실행)**:
-  `미국(S&P 500 TR)` → `니케이225(무력감의 시대)` → `아마존(베조스의 시대)` → `항셍` → `코스닥` → `금` → `석유` → `나스닥100`
+- **확정된 전장 목록(2026-12-05 PM 확정, 2026-12-06 3전장 아마존 우선 실행, 2026-12-09 5전장 코스피 확정)**:
+  `미국(S&P 500 TR)` → `니케이225(무력감의 시대)` → `아마존(베조스의 시대)` → `항셍(공회전의 시대)` → `코스피(한국의 시대)` → `코스닥` → `금` → `석유` → `나스닥100`
 - **참가자 11명**(참가자 규칙 **v1.7**, 2026-12-09 기다려전문가 신호 시점 정정(B안). 2026-12-09 v1.6 `눈치가백단` 추가, 2026-12-08 v1.5 `기다려전문가` 추가, 2026-12-05 v1.4 `B/S` → `JS/MDD` 표기 통일, v1.2 성실·용기 인내형 정정 및 유연 계열 증원. 기존 `results/` 공식 기록과 옛 보고서·역사적 `v1.0`/`v1.2`/`v1.4` 시나리오는 수정하지 않는다). 순위표와 차트에는 대표 명칭(괄호 안)을 쓴다.
 
 | 참가자(대표 명칭) | 목표 RR | 리밸런싱 (v1.7) | 비고 / 예전 이름 |
@@ -34,14 +34,14 @@
 | 주식순환맨(인내MDD) | 절제MDD와 같음 | **인내형** | 예전 인내S / 주식사이클맨(인내) |
 | 채권추세맨(유연JS) | **추세 추종**(절제JS 정반대). 미국 정크 스프레드 ≤ 3% → −30%, ≥ 9% → +30%, 사이는 직선 보간 | 절제형(매도 허용) | v1.2 신규 증원 / 예전 유연B |
 | 주식추세맨(유연MDD) | **추세 추종**(절제MDD 정반대). 각 전장 자체 지수(1997-01 출발 기준) 월말 고점 대비 하락률 0% → −30%, ≤ −30% → +30%, 사이는 직선 보간 | 절제형(매도 허용) | v1.2 신규 증원 / 예전 유연S |
-| 기다려전문가 | 역발상(이차함수). 일별 미국 S&P 500 TR 확정본(`sp500tr.csv`)에서 각 전장 리밸런싱 시점 이미 마감된 마지막 NYSE 종가(미국·아마존 `same_session` 당일 종가, 니케이·항셍 `prior_nyse_close` 앞선 날짜 종가)로 시작 월부터 월별 고점 대비 낙폭 `m`을 계산해 `0~0.50`에서 `RR = 0.30 − 3.2 × m²`, `m > 0.50`이면 `−50%` 고정(최대 주식 비중 150%) | **인내형**(매도 없음) | v1.5 신규 증원 → v1.7 시점 정정 (경계: 0%→+30%, 25%→+10%, 50%+→−50%) |
+| 기다려전문가 | 역발상(이차함수). 일별 미국 S&P 500 TR 확정본(`sp500tr.csv`)에서 각 전장 리밸런싱 시점 이미 마감된 마지막 NYSE 종가(미국·아마존 `same_session` 당일 종가, 니케이·항셍·코스피 `prior_nyse_close` 앞선 날짜 종가)로 시작 월부터 월별 고점 대비 낙폭 `m`을 계산해 `0~0.50`에서 `RR = 0.30 − 3.2 × m²`, `m > 0.50`이면 `−50%` 고정(최대 주식 비중 150%) | **인내형**(매도 없음) | v1.5 신규 증원 → v1.7 시점 정정 (경계: 0%→+30%, 25%→+10%, 50%+→−50%) |
 | 눈치가백단 | **추세 추종**(선형, 고레버리지). 미국 정크 스프레드 ≤ 3% → −50%(주식 150%), ≥ 9% → +30%(주식 70%), 사이는 직선 보간 `RR = −0.50 + (40/3) × (js − 0.03)` | 절제형(매도 허용) | v1.6 신규 증원 (경계: 3%→−50%, 6%→−10%, 6.75%→0%, 9%→+30%) |
 
 - **신호 규칙(v1.7 명시)**:
   - **JS 계열**(절제JS·인내JS·유연JS·눈치가백단): 모든 전장에서 **미국 정크 스프레드**(ICE BofA US High Yield OAS)를 공통 신호로 쓴다.
   - **MDD 계열**(절제MDD·인내MDD·유연MDD): **각 전장 자체 지수**의 **1997-01 월말 출발 기준**(아마존은 1997-05) 역사적 고점 대비 하락률을 쓴다(해당 월 포함 최고치, 하락률 = 해당 월말 값 ÷ 고점 − 1). 1997-01 이전 고점(예: 니케이225의 1989년 버블 고점)은 포함하지 않는다.
   (S&P 500 TR의 예전 정의는 1988-01부터의 월말 최고치였으나 1997-01 말 값이 1988~1996 모든 월말 값보다 높아 358개월 모두 고점이 같음을 확인했다.)
-  - **기다려전문가**: 일별 **미국 S&P 500 TR 확정본(`20261128T050030Z/sp500tr.csv`)**에서 각 전장 리밸런싱일 `D_t` 기준으로 이미 마감된 마지막 NYSE 종가 `v_t`를 고른다(`sp500_alignment`: 미국·아마존 `same_session` `u_t ≤ D_t`, 니케이225·항셍 `prior_nyse_close` `u_t < D_t`). 시작 월(1997-01, 아마존 1997-05)부터 월마다 한 점씩 쌓아 고점 대비 낙폭 `m_t = 1 − v_t ÷ max(v_s)`를 계산하고 이차함수 공식으로 목표 RR을 정한다. 재현 시 `sp500_signal_file`·`sp500_signal_sha256`·`sp500_alignment`를 함께 검증한다(생략된 옛 v1.5·v1.6 결과는 `--reproduce` 전용으로 예전 `YYYY-MM` 매칭을 유지).
+  - **기다려전문가**: 일별 **미국 S&P 500 TR 확정본(`20261128T050030Z/sp500tr.csv`)**에서 각 전장 리밸런싱일 `D_t` 기준으로 이미 마감된 마지막 NYSE 종가 `v_t`를 고른다(`sp500_alignment`: 미국·아마존 `same_session` `u_t ≤ D_t`, 니케이225·항셍·코스피 `prior_nyse_close` `u_t < D_t`). 시작 월(1997-01, 아마존 1997-05)부터 월마다 한 점씩 쌓아 고점 대비 낙폭 `m_t = 1 − v_t ÷ max(v_s)`를 계산하고 이차함수 공식으로 목표 RR을 정한다. 재현 시 `sp500_signal_file`·`sp500_signal_sha256`·`sp500_alignment`를 함께 검증한다(생략된 옛 v1.5·v1.6 결과는 `--reproduce` 전용으로 예전 `YYYY-MM` 매칭을 유지).
 - 목표 RR은 시장 자료(미국 정크 스프레드, 해당 전장 자체 지수, 미국 S&P 500 TR 확정본)로만 정한다. 인내형도 자기 보유 상태와 상관없이 절제형과 같은 목표 RR을 쓴다.
 - 신호는 **그 달 말까지 알려진 값만** 사용하고, 바뀐 비중은 **다음 달** 수익률부터 적용한다.
 
@@ -133,13 +133,15 @@ data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일�
   nikkei225/       니케이225 원본 스냅샷(TR 탐색 결과·FRED·Yahoo·일본 공휴일)
   amzn/            아마존(AMZN) 원본 스냅샷(Yahoo·Nasdaq·분할·배당 이력)
   hsi/             항셍(HSI) 원본 스냅샷(TR 탐색 결과·Yahoo·Eastmoney·HKEX Fact Books·HKMA)
+  kospi/           코스피(KOSPI) 원본 스냅샷(KRX TR 탐색·Yahoo·Naver·한국은행 ECOS 미러·KRX 휴장 자료)
 data/processed/    가공 데이터. versions/<RUN_ID>/ (미국 S&P 500 TR 버전별 영구 보존),
                    nikkei225/versions/<RUN_ID>/ (니케이225 버전별 영구 보존),
                    amzn/versions/<RUN_ID>/ (아마존 버전별 영구 보존),
-                   hsi/versions/<RUN_ID>/ (항셍 버전별 영구 보존)
+                   hsi/versions/<RUN_ID>/ (항셍 버전별 영구 보존),
+                   kospi/versions/<RUN_ID>/ (코스피 버전별 영구 보존)
                    .staging/<RUN_ID>/ 는 확정 전 준비 위치(끝나면 비어 있음)
 data/manifests/    실행별 기록(입력·출력 SHA-256, 행 수, 점검 결과). 지수 값은 넣지 않는다. 업로드함.
-                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/, 아마존은 data/manifests/amzn/, 항셍은 data/manifests/hsi/)
+                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/, 아마존은 data/manifests/amzn/, 항셍은 data/manifests/hsi/, 코스피는 data/manifests/kospi/)
 data/update_log.csv  데이터 갱신 이력(완성된 행 보존, 새 행 추가). 원값은 넣지 않는다. 업로드함.
 data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오류 상세(값 포함 가능),
                    incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
@@ -147,7 +149,7 @@ data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오�
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의(조건·참가자). v1.0.json(역사적 7명 보존), v1.2.json·v1.4.json(9명 기준선, JS/MDD 표기),
-                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%), hsi_r1~r3.json(항셍 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
+                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%), hsi_r1~r3.json(항셍 1%·5%·10%), kospi_r1~r3.json(코스피 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
 results/           실행 결과. 실행마다 새 폴더/파일로 추가하고 덮어쓰지 않는다.
   backtest_<시나리오>_<RUN_ID>/   백테스트 결과: run.json(입력·엔진·시나리오·결과 SHA-256, 파산자, 가정),
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
@@ -280,6 +282,11 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 미국·아마존 전장은 리밸런싱일 당일 NYSE 종가(`same_session`, 같은 종가, 기존 v1.6과 결과 바이트 단위 동일), 니케이225·항셍 전장은 리밸런싱일보다 **앞선 날짜**의 마지막 NYSE 종가(`prior_nyse_close`)를 쓴다(JS 계열의 "앞선 날짜 관측값" 기준과 같음).
    - Planner가 제안한 "같은 달 매칭 확정 + 시차 가정 명시"(A안)와 "전월 말 값 사용(30일 지연)"은 채택하지 않았다. A안은 원칙 4번의 예외가 되고, 30일 지연은 과잉 교정이라서다.
    - 엔진 v1.7·참가자 규칙 v1.7로 공식 12건과 대결 108건을 다시 실행하고 대시보드(`docs/index.html`)·게임(`docs/game.html`)을 기본 빌드했다. 기존 `results/` 폴더(v1.5·v1.6 포함)는 보존한다(추가만).
+21. **5전장 「한국의 시대(코스피, KOSPI)」 데이터 확정·공식 시뮬레이션·대시보드 및 대결 모드 확장**(2026-12-09, `reports/2026-12-09_battlefield5_kospi.md`).
+   - 확정 실행 ID **`20261209T093248Z`**(`data/manifests/kospi/20261209T093248Z.json`, `1997-01`~`2026-10` 358개월, 7,444거래일, 토요일 개장 95거래일 포함, 결측 월 0건). 공식 총수익지수(KOSPI TR)의 알려진 기준일이 `2011-01-03`으로 1997-01부터의 공개 시계열이 없어 **코스피 가격지수(`^KS11`, KRW, 배당 미포함)** 채택(Yahoo Finance `^KS11` + Naver Finance + 한국은행 ECOS 제3자 미러 교차검증, 월말 358/358 Naver 일치, 4대 역사 구간 IMF·금융위기·코로나·2025~2026 급등락 검증, `--verify`·`--rebuild` 통과, Claude Code 독립 교차 리뷰 PASS).
+   - v1.7 시차 규칙 엄수: 서울 KRX 정규장 마감(15:30 KST, 2016-08-01 이전 통상 15:00 KST)은 같은 날짜 NYSE 마감보다 이르므로 `기다려전문가`에 `prior_nyse_close`(`u_t < D_t`, 358/358개월 시점 불변식 통과) 적용, JS 계열은 KRX 월말 거래일보다 앞선 최신 비공백 미국 정크 스프레드를 사용하며 서울 마감 전 공개 가정을 `run.json`과 보고서에 명시했다.
+   - v1.7(11명) 공식 3건(`results/backtest_kospi_r1_20261209T093854Z/`, `kospi_r2_20261209T093855Z/`, `kospi_r3_20261209T093856Z/`) 실행 및 `--reproduce` 3/3 통과(11명 전원 생존 / 1% 1위 용기, 5% 1위 인내MDD, 10% 1위 신중), 기존 1~4전장 v1.7 공식 12건 재현 일치 확인.
+   - 대시보드(`docs/index.html`, 5전장 × 3금리 = 15건) 및 대결 모드(`scenarios/duel/` 135종, `results/duel/` 코스피 27건 실행·재현, `docs/game.html` 5전장 × 27경로 = 135건 대략 포지션 포함, Codex 385,776 참가자·월 전수 공개 범위 감사 PASS)에 일괄 반영했다.
 
 ## 5. 작업 원칙
 
@@ -307,9 +314,10 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
 - **니케이225 데이터 점검·재현** → `python3 scripts/prepare_nikkei225_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261205T024704Z`)
 - **아마존(AMZN) 데이터 점검·재현** → `python3 scripts/prepare_amzn_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261206T030545Z`, 1997-05~2026-10 354개월)
 - **항셍(HSI) 데이터 점검·재현** → `python3 scripts/prepare_hsi_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261209T000358Z`, 1997-01~2026-10 358개월, HKEX PDF 판정 검증에 `pypdf` 사용)
+- **코스피(KOSPI) 데이터 점검·재현** → `python3 scripts/prepare_kospi_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261209T093248Z`, 1997-01~2026-10 358개월, 7,444거래일)
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/<시나리오>.json` → `results/backtest_<시나리오>_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
-  - v1.7 엔진은 차입·저축 연이율(0 이상의 유한한 수), 구간별 금리(`rate_schedule`), 결과 상위 폴더 지정(`--results-dir`), 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`·`HSI`), 일별 `sp500tr.csv` 기반 `sp500_alignment`(`same_session`·`prior_nyse_close`) 낙폭 이차함수 신호(`sp500_mdd_quadratic`, 재현 시 `sp500_signal_file`·`sp500_signal_sha256`·`sp500_alignment` 검증, 예전 v1.5·v1.6 `--reproduce` 호환 유지), 그리고 `눈치가백단`(정크 스프레드 추세 추종 −50%~+30%, 절제형)을 지원하며, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
+  - v1.7 엔진은 차입·저축 연이율(0 이상의 유한한 수), 구간별 금리(`rate_schedule`), 결과 상위 폴더 지정(`--results-dir`), 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`·`HSI`·`KOSPI`), 일별 `sp500tr.csv` 기반 `sp500_alignment`(`same_session`·`prior_nyse_close`) 낙폭 이차함수 신호(`sp500_mdd_quadratic`, 재현 시 `sp500_signal_file`·`sp500_signal_sha256`·`sp500_alignment` 검증, 예전 v1.5·v1.6 `--reproduce` 호환 유지), 그리고 `눈치가백단`(정크 스프레드 추세 추종 −50%~+30%, 절제형)을 지원하며, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2/v1.4/v1.5/v1.6/v1.7 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
   - `results/backtest_*/` 공식 결과(11명 기준 **1%·5%·10% 금리환경만** 포함, 같은 전장·금리환경에 여러 실행이 있으면 최신 실행을 자동 선택, 0% 무이자·v1.0 자동 제외)와 `reports/*pre_simulation_predictions*.md` 사전 예측, 선택적 영구 소감 기본값 `docs/reflections.json`을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
@@ -319,12 +327,12 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 월별 기록이 있으면 최종 순자산·MDD·개월 수·SHA-256을 `summary.csv`·`run.json`과 대조하고 다르면 멈춘다(종료 코드 1).
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
-  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (23건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 4전장 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 108건(4전장 × 27경로, 11명 공식 / 게임 8명 선택 가능)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 13건)
+  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (24건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 5전장 검증 포함)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 135건(5전장 × 27경로, 11명 공식 / 게임 8명 선택 가능)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 14건)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·대시보드 23건·대결 게임 13건 포함 247건, 약 4분)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·대시보드 24건·대결 게임 14건 포함 266건, 약 5분)
 - 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

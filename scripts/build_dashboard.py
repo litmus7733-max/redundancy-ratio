@@ -10,7 +10,7 @@ results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 
 - 월별 기록(monthly_records.csv)은 GitHub에 올리지 않으므로 이 파일이 있는 컴퓨터에서만
   순자산 추이·낙폭 추이·평균 실제 RR·시간가중 CAGR이 채워진다. 없으면 그 부분은 비워 둔다.
 - 사전 예측: reports/*pre_simulation_predictions*.md
-- 대시보드에는 공식 11명(v1.6) 기준 금리환경(1%·5%·10% 등 금리가 있는 결과)만 싣는다.
+- 대시보드에는 공식 11명(v1.7) 기준 금리환경(1%·5%·10% 등 금리가 있는 결과)만 싣는다.
   금리 0%(차입·저축 이자 모두 0) 결과와 옛 v1.0 기록(scenario_id 또는 참가자 규칙 "v1.0")은 제외한다
   (results/ 의 파일은 그대로 보존된다).
 - 전장 소감 기본값: docs/reflections.json 이 있으면 읽어 내장한다(없으면 빈 객체).
@@ -43,10 +43,11 @@ BATTLEFIELDS = {
     "NIKKEI225": {"order": 2, "label": "니케이225", "era": "무력감의 시대", "keywords": ["니케이"]},
     "AMZN":      {"order": 3, "label": "아마존",    "era": "베조스의 시대", "keywords": ["아마존", "베조스"]},
     "HSI":       {"order": 4, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍", "공회전", "HSI"]},
-    "KOSDAQ":    {"order": 5, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
-    "GOLD":      {"order": 6, "label": "금",        "era": "연금술의 시대", "keywords": ["금(", "연금술"]},
-    "OIL":       {"order": 7, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},
-    "NASDAQ100": {"order": 8, "label": "나스닥100", "era": "광기의 시대",   "keywords": ["나스닥"]},
+    "KOSPI":     {"order": 5, "label": "코스피",    "era": "한국의 시대",   "keywords": ["코스피", "KOSPI", "한국"]},
+    "KOSDAQ":    {"order": 6, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
+    "GOLD":      {"order": 7, "label": "금",        "era": "연금술의 시대", "keywords": ["금(", "연금술"]},
+    "OIL":       {"order": 8, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},
+    "NASDAQ100": {"order": 9, "label": "나스닥100", "era": "광기의 시대",   "keywords": ["나스닥"]},
 }
 DEFAULT_ASSET = "SP500TR"   # asset 항목이 없는 옛 시나리오(v1.0, us_r1~r3)는 S&P 500 TR
 
@@ -65,7 +66,7 @@ class BuildError(Exception):
 
 def excluded_reason(run, scen, borrow, cash):
     """대시보드에서 뺄 결과면 이유 문구를, 실을 결과면 None 을 돌려준다.
-    공식 11명(v1.6) 기준 금리환경만 싣는다: 옛 v1.0 기록과 금리 0%(차입·저축 모두 0) 결과는 제외."""
+    공식 11명(v1.7) 기준 금리환경만 싣는다: 옛 v1.0 기록과 금리 0%(차입·저축 모두 0) 결과는 제외."""
     ids = {run.get("scenario_id"), scen.get("scenario_id")}
     rules = {run.get("participant_rules_version"), scen.get("participant_rules_version")}
     if "v1.0" in ids or "v1.0" in rules:

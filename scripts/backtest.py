@@ -34,7 +34,7 @@ v1.6 공식 시나리오는 기존 junk_spread 신호와 매수·매도가 가�
 스프레드를 소수 비율 js_ratio 로 표기할 때 −0.50 + (40/3) × (js_ratio − 0.03)과 같다.
 HSI 전장은 v1.6의 전장 로더를 사용하고 홍콩과 미국의 마감 시차를 실행 가정에 기록한다.
 v1.7은 기다려전문가의 신호를 확정 SP500TR 일별 종가에서 고른다. 미국·아마존은 리밸런싱일
-당일 또는 그 이전, 니케이225·항셍은 리밸런싱일 이전 마지막 NYSE 종가를 사용한다.
+당일 또는 그 이전, 니케이225·항셍·코스피는 리밸런싱일 이전 마지막 NYSE 종가를 사용한다.
 시나리오 시작 월부터 선정한 월별 관측점으로 고점을 추적한다. 같은 YYYY-MM 매칭은 v1.5·v1.6 재현에만 쓴다.
 """
 
@@ -82,6 +82,12 @@ ASSETS = {
         "price_col": "hsi",
         "sp500_alignment": "prior_nyse_close",
     },
+    "KOSPI": {
+        "manifest_rel": "data/manifests/kospi/{run_id}.json",
+        "monthly_rel": "data/processed/kospi/versions/{run_id}/monthly.csv",
+        "price_col": "kospi",
+        "sp500_alignment": "prior_nyse_close",
+    },
 }
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
@@ -120,6 +126,13 @@ def assumptions_for(start_month, has_rate_schedule=False, sp500_start_month=None
             "마감 경매가 있는 날에도 같은 날짜 NYSE 마감보다 이르다. "
             "JS 계열은 HKEX 월말 거래일보다 앞선 날짜의 최신 비공백 미국 정크 스프레드를 사용한다. "
             "홍콩 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨)."
+        )
+    if asset == "KOSPI":
+        assumptions[0] = (
+            "KOSPI는 서울 KRX 정규장 마감(15:30 KST, 2016-08-01 이전 통상 15:00 KST)을 "
+            "시차 기준으로 삼는다. KRX 마감은 같은 날짜 NYSE 마감보다 이르다. "
+            "JS 계열은 KRX 월말 거래일보다 앞선 날짜의 최신 비공백 미국 정크 스프레드를 사용한다. "
+            "서울 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨)."
         )
     if has_rate_schedule:
         assumptions.append(

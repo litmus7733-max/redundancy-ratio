@@ -313,6 +313,15 @@ class BuildDashboardTest(unittest.TestCase):
             self.assertEqual(res["errors"], [])
             self.assertEqual(len(res["runs"]), 2)
 
+    def test_kospi_is_fifth_battlefield(self):
+        bf = build_dashboard.BATTLEFIELDS
+        self.assertEqual((bf["KOSPI"]["order"], bf["KOSPI"]["label"], bf["KOSPI"]["era"]), (5, "코스피", "한국의 시대"))
+        self.assertEqual([bf[c]["order"] for c in ("KOSDAQ", "GOLD", "OIL", "NASDAQ100")], [6, 7, 8, 9])
+        orders = [v["order"] for v in bf.values()]
+        self.assertEqual(len(orders), len(set(orders)))
+        self.assertEqual(sorted(bf, key=lambda c: bf[c]["order"])[:5],
+                         ["SP500TR", "NIKKEI225", "AMZN", "HSI", "KOSPI"])
+
     # ------------------------------------------------ 구역 순서·전장 소감
 
     def test_section_order(self):
@@ -390,7 +399,7 @@ class PublishedDashboardTest(unittest.TestCase):
             self.assertNotIn("무이자", r["rate_label"])
         titles = [b["title"] for b in data["battlefields"]]
         self.assertGreaterEqual(len(titles), 3)
-        self.assertEqual(titles, ["1전장 미국", "2전장 니케이225", "3전장 아마존", "4전장 항셍"][:len(titles)])
+        self.assertEqual(titles, ["1전장 미국", "2전장 니케이225", "3전장 아마존", "4전장 항셍", "5전장 코스피"][:len(titles)])
         for asset in [b["code"] for b in data["battlefields"]]:
             rates = sorted(r["borrow_rate"] for r in data["runs"] if r["asset"] == asset)
             self.assertEqual(rates, [0.01, 0.05, 0.10], asset)
