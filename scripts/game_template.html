@@ -70,8 +70,16 @@
   .bubble::before { content: ""; position: absolute; left: -9px; top: 16px; border: 6px solid transparent; border-right: 9px solid #fffdf3; border-left: 0; }
 
   /* 1. 전장 */
-  .field { padding: 22px; }
-  .field .no { color: var(--gold); font-weight: 800; letter-spacing: .05em; font-size: 0.85rem; }
+  .fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .fields li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line);
+    background: var(--bg2); color: var(--muted); line-height: 1.25; word-break: keep-all; }
+  .fields li.on { border-color: var(--fc); color: var(--ink); box-shadow: 0 3px 0 #0b0e18; }
+  .fields .ico { font-size: 1.3rem; flex: none; }
+  .fields b { display: block; font-size: 0.9rem; }
+  .fields small { display: block; font-size: 0.72rem; }
+  .field { padding: 22px; position: relative; border-top: 4px solid var(--fc, var(--gold)); }
+  .field .emblem { position: absolute; top: 14px; right: 18px; font-size: 3rem; line-height: 1; }
+  .field .no { color: var(--fc, var(--gold)); font-weight: 800; letter-spacing: .05em; font-size: 0.85rem; }
   .field .big { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0; }
   .field .era { color: var(--muted); font-size: 1.05rem; }
   .field .desc { margin-top: 12px; max-width: 640px; }
@@ -355,6 +363,8 @@
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .field .emblem { font-size: 2.2rem; top: 12px; right: 12px; }
     .row { grid-template-columns: 40px 30px 44px 1fr; gap: 6px; } .row .who { font-size: 0.85rem; }
     .timeline, .cast { grid-template-columns: 1fr; }
     .slots { gap: 5px; } .slot { flex-direction: column; text-align: center; gap: 4px; padding: 8px 4px; }
@@ -648,8 +658,26 @@ function hp(id, size) {
 var FIELD_DESC = {
   SP500TR: "미국 대형주 500개를 묶은 지수. 배당은 다시 투자한다.",
   NIKKEI225: "일본 대표 225개 종목의 가격 지수(엔화, 배당 미포함). 1989년의 옛 고점은 셈에 넣지 않는다.",
-  AMZN: "지수가 아닌 주식 한 종목. 액면분할을 반영한 주가로 싸운다. 한 회사의 운명에 모든 것을 건다."
+  AMZN: "지수가 아닌 주식 한 종목. 액면분할을 반영한 주가로 싸운다. 한 회사의 운명에 모든 것을 건다.",
+  HSI: "홍콩 대표 종목을 묶은 가격 지수(홍콩달러, 배당 미포함). 1997년 아시아 외환위기, 2008년 금융위기, 2021~2024년 장기 침체까지, 몇 번이고 제자리로 돌아오는 공회전의 파도."
 };
+/* 전장별 아이콘·테마색. 여기에 없는 새 전장은 기본값(깃발·금색)으로 보인다. */
+var FIELD_THEME = {
+  SP500TR: { icon: "🗽", col: "#5aa9ff" },
+  NIKKEI225: { icon: "🗻", col: "#ff7d9c" },
+  AMZN: { icon: "📦", col: "#ff9f1c" },
+  HSI: { icon: "🎡", col: "#3fc1b0" }
+};
+function themeOf(code) { return FIELD_THEME[code] || { icon: "🚩", col: "#f2c45a" }; }
+function fieldName(f) { return f.title.replace(/^\S+전장\s/, ""); }
+/* 전장 목록(보여 주기만 한다. 전장은 컴퓨터가 뽑는다) */
+function fieldStrip(cur) {
+  return '<ul class="fields" aria-label="전장 목록">' + DATA.battlefields.map(function (b) {
+    var t = themeOf(b.code), on = b.code === cur;
+    return '<li class="' + (on ? "on" : "") + '"' + (on ? ' aria-current="true"' : "") + ' style="--fc:' + t.col + '"><span class="ico" aria-hidden="true">' + t.icon +
+      "</span><span><b>" + esc(fieldName(b)) + "</b><small>" + esc(b.era) + "</small></span></li>";
+  }).join("") + "</ul>";
+}
 /* 주사위 금리 캐릭터 */
 var RATE = {
   L: { pct: "1%", name: "저금리", faces: "1·2", who: "선글라스 침팬지", bg: "#1f7a2a",
@@ -836,10 +864,11 @@ function pickField(force) {
 /* ---------- 1. 전장 소개 ---------- */
 function stage1() {
   pickField(false);
-  var f = F(), d = f.dates;
+  var f = F(), d = f.dates, th = themeOf(f.code);
   function seg(k) { var r = segRange(f, k); return "<div><span class=\"note\">" + (k + 1) + "구간</span><b>" + ym(d[r[0]]) + " ~ " + ym(d[r[1]]) + "</b>" + (r[1] - r[0] + 1) + "개월</div>"; }
   return "<h2>1. 오늘의 전장</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
-    '<div class="card field"><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(f.title.replace(/^\S+\s/, "")) +
+    fieldStrip(f.code) +
+    '<div class="card field" style="--fc:' + th.col + '"><span class="emblem" aria-hidden="true">' + th.icon + '</span><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(fieldName(f)) +
     '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
     '<div class="timeline">' + seg(0) + seg(1) + seg(2) + "</div></div>" +
     '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">여덟 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +

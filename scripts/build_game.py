@@ -8,10 +8,11 @@
 
 입력
 - 공식 대결 결과: results/duel/backtest_*/ (run.json, scenario.json, summary.csv, monthly_records.csv).
-  scenario.json 의 rate_schedule 3구간에서 조합 이름(예: LHM)을 만든다. 전장마다 27개 조합이 모두 있어야 한다.
+  scenario.json 의 rate_schedule 3구간에서 조합 이름(예: LHM)을 만든다. 전장마다 27개 조합이 모두 있어야 한다
+  (4전장 × 27경로 = 108건). 결과가 하나도 없는 전장은 게임에서 빠진다.
   월별 기록(monthly_records.csv)은 GitHub에 올리지 않으므로 작업 컴퓨터에서 실행해야 한다.
   SHA-256(run.json 기록)과 최종 순자산·최대낙폭(월별 기록 ↔ 순위표)을 대조하고, 다르면 멈춘다.
-- 전장 이름·시대: docs/index.html 에 내장된 대시보드 자료(rr-data).
+- 전장 이름·시대: docs/index.html 에 내장된 대시보드 자료(rr-data). 새 전장은 대시보드를 먼저 빌드한다.
 
 근사 미리보기(--approx-preview <파일>)
 - 대결 결과가 아직 없을 때 화면 흐름만 확인하려고 쓴다. 대시보드에 공개된 고정 금리 결과(R1~R3)의

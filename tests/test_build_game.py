@@ -115,6 +115,29 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(hhh, {"눈치가백단": 1, "기다려전문가": 2, "유연": 3, "절제": 4, "신중": 5, "성실": 6, "인내": 7, "용기": 8})   # 인내(MDD)가 용기보다 늦게 파산
         self.assertEqual(sorted(f["combos"]["LLL"]["nw"]), sorted(bg.GAME_HEROES.values()))
 
+    def test_four_battlefields_include_hsi(self):
+        """4전장 × 27경로 = 108건이 모두 실리고, 항셍 소개 문구가 화면 틀에 있다."""
+        fields = [("SP500TR", "1전장 미국", "미국의 시대"), ("NIKKEI225", "2전장 니케이225", "무력감의 시대"),
+                  ("AMZN", "3전장 아마존", "베조스의 시대"), ("HSI", "4전장 항셍", "공회전의 시대")]
+        dash = {"generated_utc": "2099-01-01T00:00:00Z", "runs": [],
+                "battlefields": [{"code": c, "order": i, "title": t, "era": e} for i, (c, t, e) in enumerate(fields, 1)]}
+        (self.tmp / "docs" / "index.html").write_text(
+            '<script type="application/json" id="rr-data">' + bg.bd.embed_json(dash) + "</script>", encoding="utf-8")
+        for asset, _, _ in fields:
+            for c in bg.COMBOS:
+                write_fake_run(self.duel, asset, c)
+        code, msg = self.run_main()
+        self.assertEqual(code, 0, msg)
+        page = self.tmp / "docs" / "game.html"
+        data = self.embedded(page)
+        self.assertEqual([f["code"] for f in data["battlefields"]], [c for c, _, _ in fields])
+        self.assertEqual(sum(len(f["combos"]) for f in data["battlefields"]), 108)
+        self.assertEqual(data["battlefields"][3]["title"], "4전장 항셍")
+        html = page.read_text(encoding="utf-8")
+        for asset, _, _ in fields:
+            self.assertRegex(html, rf'\b{asset}: "')              # FIELD_DESC
+            self.assertRegex(html, rf"\b{asset}: \{{ icon:")      # FIELD_THEME
+
     def test_reskin_keeps_data(self):
         for c in bg.COMBOS:
             write_fake_run(self.duel, "SP500TR", c)

@@ -32,6 +32,7 @@ SCRIPT = REPO / "scripts" / "backtest.py"
 SCENARIO = REPO / "scenarios" / "v1.0.json"
 SCENARIO_V14 = REPO / "scenarios" / "v1.4.json"
 NIKKEI_RUN_ID = "20261205T024704Z"
+HSI_RUN_ID = "20261209T000358Z"
 SP500_RUN_ID = "20261128T050030Z"
 WAITER = {
     "short": "기다려전문가", "name": "기다려전문가", "style": "patient",
@@ -1528,6 +1529,63 @@ class TestAmznScenarioFiles(unittest.TestCase):
                          (354, "1997-05-30", "2026-10-30"))
 
 
+class TestHsiScenarioFiles(unittest.TestCase):
+    def test_scenarios_match_us_participants_and_confirmed_manifest(self):
+        manifest_path = REPO / f"data/manifests/hsi/{HSI_RUN_ID}.json"
+        manifest = json.loads(manifest_path.read_bytes())
+        self.assertEqual((manifest["run_id"], manifest["metadata"]["index_basis"]), (HSI_RUN_ID, "price"))
+        for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
+            name = f"hsi_r{number}"
+            with self.subTest(name=name):
+                scenario = bt.load_scenario(REPO / "scenarios" / f"{name}.json")
+                us = bt.load_scenario(REPO / "scenarios" / f"us_r{number}.json")
+                self.assertEqual(scenario["scenario_id"], name)
+                self.assertEqual((scenario["asset"], scenario["data_run_id"]), ("HSI", HSI_RUN_ID))
+                self.assertEqual((scenario["start_month"], scenario["end_month"]), ("1997-01", None))
+                self.assertEqual((scenario["borrow_rate"], scenario["cash_rate"]), (rate, rate))
+                changed = {"scenario_id", "asset", "data_run_id", "description"}
+                self.assertEqual({key: value for key, value in scenario.items() if key not in changed},
+                                 {key: value for key, value in us.items() if key not in changed})
+                for text in (*V16_DESCRIPTION_PHRASES, "공회전의 시대(항셍)", "가격지수", "HKD", "배당 미포함",
+                             "1997-01~2026-10", "16:00 HKT", "HKEX", "NYSE", "SP500TR", "YYYY-MM"):
+                    self.assertIn(text, scenario["description"])
+
+    def test_load_confirmed_hsi_period_and_hash(self):
+        rel = f"data/processed/hsi/versions/{HSI_RUN_ID}/monthly.csv"
+        if not (REPO / rel).is_file():
+            self.skipTest("HSI 확정 데이터가 이 컴퓨터에 없음")
+        rows, digest, actual_path = bt.load_monthly(REPO, HSI_RUN_ID, "HSI")
+        manifest = json.loads((REPO / f"data/manifests/hsi/{HSI_RUN_ID}.json").read_bytes())
+        self.assertEqual((actual_path, digest), (rel, manifest["outputs"][rel]))
+        self.assertEqual((len(rows), rows[0]["date"], rows[-1]["date"]), (358, "1997-01-31", "2026-10-30"))
+
+    def test_synthetic_hsi_cli_reproduce_and_signal_assumptions(self):
+        scenario = bt.load_scenario(REPO / "scenarios" / "hsi_r1.json")
+        hsi_dates = ("1997-01-30", "1997-02-27", "1997-03-27")
+        us_dates = ("1997-01-31", "1997-02-28", "1997-03-31")
+        env = CliEnv(prices=(100, 100, 150), spreads=(3, 6, 9), dates=hsi_dates, base=scenario)
+        self.addCleanup(env.close)
+        _, us_monthly, _ = env.write_monthly("SP500TR", SP500_RUN_ID, us_dates, (100, 75, 100), (3, 3, 3))
+        run_id = "20261209T000001Z"
+        command = env.run("--scenario", str(env.scenario), "--run-id", run_id)
+        self.assertEqual(command.returncode, 0, command.stderr)
+        result = env.dir / "results" / f"backtest_test_{run_id}"
+        metadata = json.loads((result / "run.json").read_bytes())
+        self.assertEqual((metadata["asset"], metadata["engine_version"]), ("HSI", "1.6"))
+        self.assertEqual(metadata["input"]["sp500_signal_sha256"], hashlib.sha256(us_monthly.read_bytes()).hexdigest())
+        for text in ("16:00 HKT", "NYSE", "최신 비공백 미국 정크 스프레드", "sp500_mdd", "YYYY-MM", "아직 알 수 없었던"):
+            self.assertIn(text, " ".join(metadata["assumptions"]))
+        with (result / "monthly_records.csv").open(encoding="utf-8") as f:
+            records = list(csv.DictReader(f))
+        waiter = by(records, WAITER["short"])
+        self.assertEqual([row["date"] for row in waiter], list(hsi_dates))
+        for row, expected in zip(waiter, (0.30, 0.10, 0.30), strict=True):
+            self.assertAlmostEqual(float(row["target_rr"]), expected, places=12)
+        reproduced = env.run("--reproduce", str(result))
+        self.assertEqual(reproduced.returncode, 0, reproduced.stderr)
+        self.assertIn("재현 성공", reproduced.stdout)
+
+
 class TestNikkeiCli(unittest.TestCase):
     """니케이225 로더와 CLI를 임시 폴더의 합성 데이터로 검증한다."""
 
@@ -2010,12 +2068,13 @@ class TestRateSchedule(unittest.TestCase):
 
         directory = REPO / "scenarios" / "duel"
         paths = {p.stem: p for p in directory.glob("*.json")}
-        self.assertEqual(len(paths), 81)
-        self.assertEqual(set(paths), {f"duel_{bf}_{combo}" for bf in ("us", "nk225", "amzn")
+        battlefields = ("us", "nk225", "amzn", "hsi")
+        self.assertEqual(len(paths), 108)
+        self.assertEqual(set(paths), {f"duel_{bf}_{combo}" for bf in battlefields
                                       for combo in build_game.COMBOS})
         changed = {"scenario_id", "description", "borrow_rate", "cash_rate", "rate_schedule"}
         rates = {"L": 0.01, "M": 0.05, "H": 0.10}
-        for bf in ("us", "nk225", "amzn"):
+        for bf in battlefields:
             base = bt.load_scenario(directory.parent / f"{bf}_r1.json")
             periods = ((base["start_month"], "2006-12"), ("2007-01", "2016-12"), ("2017-01", None))
             for combo in build_game.COMBOS:

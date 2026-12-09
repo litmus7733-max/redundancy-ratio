@@ -132,12 +132,14 @@ data/raw/          원본 데이터. 절대 수정 금지. 새로 받은 파일�
   damodaran/       교차점검용 Damodaran 연간 수익률 HTML
   nikkei225/       니케이225 원본 스냅샷(TR 탐색 결과·FRED·Yahoo·일본 공휴일)
   amzn/            아마존(AMZN) 원본 스냅샷(Yahoo·Nasdaq·분할·배당 이력)
+  hsi/             항셍(HSI) 원본 스냅샷(TR 탐색 결과·Yahoo·Eastmoney·HKEX Fact Books·HKMA)
 data/processed/    가공 데이터. versions/<RUN_ID>/ (미국 S&P 500 TR 버전별 영구 보존),
                    nikkei225/versions/<RUN_ID>/ (니케이225 버전별 영구 보존),
-                   amzn/versions/<RUN_ID>/ (아마존 버전별 영구 보존)
+                   amzn/versions/<RUN_ID>/ (아마존 버전별 영구 보존),
+                   hsi/versions/<RUN_ID>/ (항셍 버전별 영구 보존)
                    .staging/<RUN_ID>/ 는 확정 전 준비 위치(끝나면 비어 있음)
 data/manifests/    실행별 기록(입력·출력 SHA-256, 행 수, 점검 결과). 지수 값은 넣지 않는다. 업로드함.
-                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/, 아마존은 data/manifests/amzn/)
+                   매니페스트가 있는 실행만 "확정"된 실행이다. (니케이225는 data/manifests/nikkei225/, 아마존은 data/manifests/amzn/, 항셍은 data/manifests/hsi/)
 data/update_log.csv  데이터 갱신 이력(완성된 행 보존, 새 행 추가). 원값은 넣지 않는다. 업로드함.
 data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오류 상세(값 포함 가능),
                    incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
@@ -145,7 +147,7 @@ data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오�
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의(조건·참가자). v1.0.json(역사적 7명 보존), v1.2.json·v1.4.json(9명 기준선, JS/MDD 표기),
-                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
+                   us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%), hsi_r1~r3.json(항셍 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
 results/           실행 결과. 실행마다 새 폴더/파일로 추가하고 덮어쓰지 않는다.
   backtest_<시나리오>_<RUN_ID>/   백테스트 결과: run.json(입력·엔진·시나리오·결과 SHA-256, 파산자, 가정),
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
@@ -267,6 +269,11 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 백테스트 엔진 v1.6(`scripts/backtest.py`)에 유연형(매수·매도 리밸런싱 허용) 11번째 정식 용사 `눈치가백단`을 추가했다(Codex 구현 + Claude Code 독립 교차 리뷰 PASS). 미국 정크 스프레드(`junk_spread`)를 참고해 3% 이하 `−50%`(주식 150%), 9% 이상 `+30%`(주식 70%), 사이는 직선 보간 `RR = −0.50 + (40/3) × (js − 0.03)`을 적용한다.
    - 1~3전장 공식 시나리오 9종과 대결 시나리오 81종을 v1.6(11명)으로 갱신하고 신규 공식 9건·대결 81건 실행 및 `--reproduce` 전원 통과, 기존 10명 v1.5 결과 100% 일치를 확인했다(기존 `results/`와 역사적 `v1.0`·`v1.2`·`v1.4` 시나리오 보존).
    - 대시보드(`docs/index.html`, 11명 체제·전용색 `#9C6B3F`)와 대결 게임(`docs/game.html`, 8명 선택 가능·도트 여우·150% 비중 막대 눈금 보정·대략 포지션 포함)에 일괄 반영했다. (참고: `눈치가백단`의 10%p 반올림 주식 비율은 3~9% 정크 스프레드를 약 0.75%p 단위로 대략 추정 가능하게 함 — 16번 결정의 `유연` 약 1%p 대비 소폭 정밀화.)
+19. **4전장 「공회전의 시대(항셍, HSI)」 데이터 확정·공식 시뮬레이션·대시보드 및 대결 모드 확장**(2026-12-09, `reports/2026-12-09_battlefield4_hsi.md`).
+   - 확정 실행 ID **`20261209T000358Z`**(`data/manifests/hsi/20261209T000358Z.json`, `1997-01`~`2026-10` 358개월, 7,350거래일, 결측 월 0건). 공식 총수익지수(HSI TR) 전 구간 공개 이력 미확보로 **항셍 가격지수(`^HSI`, HKD, 배당 미포함)** 채택(Yahoo Finance `^HSI` + Eastmoney 일별 교차검증, 불일치 12건 HKEX Fact Books·HKMA·CountryEconomy 판정, `--verify`·`--rebuild` 통과, Claude Code 독립 교차 리뷰 PASS).
+   - HKEX(16:00 HKT) 마감 시차 가정(`junk_spread` 전일 관측값 및 `기다려전문가` `SP500TR` `YYYY-MM` 매칭 시 354/358개월 NYSE 마감 후 정보 포함)을 매니페스트·`run.json`·보고서에 명시했다.
+   - v1.6(11명) 공식 3건(`results/backtest_hsi_r1_20261209T001056Z/`, `hsi_r2_20261209T001058Z/`, `hsi_r3_20261209T001100Z/`) 실행 및 `--reproduce` 통과(11명 전원 생존 / 1% 1위 기다려전문가, 5%·10% 1위 신중), 기존 1~3전장 공식 9건 재현 일치 확인.
+   - 대시보드(`docs/index.html`, 4전장 × 3금리 = 12건) 및 대결 모드(`scenarios/duel/` 108종, `results/duel/` 항셍 27건 실행·재현, `docs/game.html` 4전장 × 27경로 = 108건 대략 포지션 포함, Codex 308,448 참가자·월 전수 공개 범위 검증 PASS)에 일괄 반영했다.
 
 ## 5. 작업 원칙
 
@@ -293,9 +300,10 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
 - **저장 상태 점검** → `python3 scripts/update_data.py --verify` (미국 S&P 500 TR, 아무것도 쓰지 않음)
 - **니케이225 데이터 점검·재현** → `python3 scripts/prepare_nikkei225_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261205T024704Z`)
 - **아마존(AMZN) 데이터 점검·재현** → `python3 scripts/prepare_amzn_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261206T030545Z`, 1997-05~2026-10 354개월)
+- **항셍(HSI) 데이터 점검·재현** → `python3 scripts/prepare_hsi_data.py --verify` / `--rebuild <RUN_ID>` (확정 실행 `20261209T000358Z`, 1997-01~2026-10 358개월, HKEX PDF 판정 검증에 `pypdf` 사용)
 - **백테스트 실행** → `python3 scripts/backtest.py --scenario scenarios/<시나리오>.json` → `results/backtest_<시나리오>_<RUN_ID>/`
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
-  - v1.6 엔진은 차입·저축 연이율(0 이상의 유한한 수), 구간별 금리(`rate_schedule`), 결과 상위 폴더 지정(`--results-dir`), 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`), `SP500TR` 월말 낙폭 이차함수 신호(`sp500_mdd_quadratic`, 재현 시 `sp500_signal_sha256` 검증), 그리고 `눈치가백단`(정크 스프레드 추세 추종 −50%~+30%, 절제형)을 지원하며, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
+  - v1.6 엔진은 차입·저축 연이율(0 이상의 유한한 수), 구간별 금리(`rate_schedule`), 결과 상위 폴더 지정(`--results-dir`), 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`·`HSI`), `SP500TR` 월말 낙폭 이차함수 신호(`sp500_mdd_quadratic`, 재현 시 `sp500_signal_sha256` 검증), 그리고 `눈치가백단`(정크 스프레드 추세 추종 −50%~+30%, 절제형)을 지원하며, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2/v1.4/v1.5/v1.6 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
 - **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
   - `results/backtest_*/` 공식 결과(11명 기준 **1%·5%·10% 금리환경만** 포함, 같은 전장·금리환경에 여러 실행이 있으면 최신 실행을 자동 선택, 0% 무이자·v1.0 자동 제외)와 `reports/*pre_simulation_predictions*.md` 사전 예측, 선택적 영구 소감 기본값 `docs/reflections.json`을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
@@ -305,13 +313,13 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 월별 기록이 있으면 최종 순자산·MDD·개월 수·SHA-256을 `summary.csv`·`run.json`과 대조하고 다르면 멈춘다(종료 코드 1).
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
-  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (22건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 81건(11명 공식 / 게임 8명 선택 가능)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 12건)
+  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (23건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 4전장 검증 포함)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 108건(4전장 × 27경로, 11명 공식 / 게임 8명 선택 가능)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 13건)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·대시보드 22건·대결 게임 12건 포함 217건, 약 2분 50초)
-- Python 표준 라이브러리만 사용(추가 설치 불필요). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·대시보드 23건·대결 게임 13건 포함 232건, 약 3분)
+- 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서
 

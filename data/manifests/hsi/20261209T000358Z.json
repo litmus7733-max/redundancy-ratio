@@ -1,0 +1,233 @@
+{
+  "run_id": "20261209T000358Z",
+  "created_utc": "2026-12-09T00:03:58Z",
+  "rules_version": 1,
+  "us_run_id": "20261128T050030Z",
+  "script_sha256": "320bf0c63897c63ef77ea2028f7086edcd315a2b7a6cc859572a0653ccd4c46f",
+  "metadata": {
+    "asset": "HSI",
+    "index_name": "Hang Seng Index Price Index",
+    "index_basis": "price",
+    "symbol": "^HSI",
+    "currency": "HKD",
+    "dividends_included": false,
+    "publisher": "Hang Seng Indexes Company Limited",
+    "primary_source": "Yahoo Finance",
+    "independent_daily_source": "Eastmoney",
+    "adjudication_sources": "HKEX Fact Books, HKEX securities statistics and CountryEconomy",
+    "independent_additional_monthly_source": "Hong Kong Monetary Authority",
+    "first_month": "1997-01",
+    "last_month": "2026-10",
+    "limitations": [
+      "공개 경로에서 전체 대상 기간을 재현할 수 있는 공식 총수익지수 일별 자료를 확보하지 못했다.",
+      "가격지수는 배당을 반영하지 않는다.",
+      "두 일별 제공처가 일치하는 날을 사용하고 확인된 불일치는 별도 출처로 판정한다. 두 제공처가 함께 누락한 거래일은 이 방식으로 식별할 수 없다.",
+      "HKEX 연속매매 종료 기준은 16:00 HKT다. 반일장 및 마감 경매는 별도다. 미국 정크 스프레드는 홍콩 거래일보다 앞선 관측값이 홍콩 마감 전에 공개됐다고 가정한다.",
+      "미국 S&P 500 TR 낙폭은 같은 달 월말 자료를 매칭한다. NYSE 월말 종가가 홍콩 마감보다 늦은 달은 홍콩 마감 후 정보를 포함한다."
+    ]
+  },
+  "sources": {
+    "tri_landing": {
+      "url": "https://www.hsi.com.hk/index-resources/total-return-index-series/",
+      "http_status": 200,
+      "reason": "individual_reports_no_full_download"
+    },
+    "tri_brochure": {
+      "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/brochure/en_hk/totalreturn/totalreturn.pdf",
+      "http_status": 200,
+      "reason": "methodology_and_base_dates_only"
+    },
+    "tri_availability": {
+      "url": "https://www.hsi.com.hk/static/uploads/contents/en/products/data_subscription/pdf_eng.pdf",
+      "http_status": 404,
+      "reason": "http_error"
+    },
+    "tri_offerings": {
+      "url": "https://www.hsi.com.hk/solutions/data-analytics/our-data-analytics-offerings/",
+      "http_status": 200,
+      "reason": "subscription_catalog"
+    },
+    "tri_index_details": {
+      "url": "https://www.hsi.com.hk/en-hk/indexes/all-indexes/index-details/?seriesCode=hsi",
+      "http_status": 200,
+      "reason": "index_profile_no_full_download"
+    },
+    "tri_history_order": {
+      "url": "https://www.hsi.com.hk/en-hk/our-services/historical-data-order/order",
+      "http_status": 404,
+      "reason": "http_error"
+    },
+    "tri_public_reports": {
+      "url": "https://www.hsi.com.hk/index-resources/total-return-index-series.model.json",
+      "http_status": 200,
+      "reason": "report_page_model_only"
+    },
+    "tri_daily_report_catalog": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=dailyReport&language=eng&seriesCode=hsi",
+      "http_status": 400,
+      "reason": "http_error"
+    },
+    "tri_gross_chart": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-index360-proxy/v1/product-data/indexes/metadata/v2?data=valueHistory&language=en_hk&interval=daily&startDate=1997-01-01&endDate=2026-10-31&indexCodes=00001%2E00&indexType=TRI_Grs",
+      "http_status": 401,
+      "reason": "access_restricted"
+    },
+    "tri_net_chart": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-index360-proxy/v1/product-data/indexes/metadata/v2?data=valueHistory&language=en_hk&interval=daily&startDate=1997-01-01&endDate=2026-10-31&indexCodes=00001%2E00&indexType=TRI_Net",
+      "http_status": 401,
+      "reason": "access_restricted"
+    },
+    "tri_gross_recent": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-index360-proxy/v1/product-data/indexes/metadata/v2?data=valueHistory&language=en_hk&interval=pastMonth&startDate=2026-10-01&endDate=2026-10-31&indexCodes=00001%2E00&indexType=TRI_Grs",
+      "http_status": 401,
+      "reason": "access_restricted"
+    },
+    "tri_research_chart": {
+      "url": "https://www.hsi.com.hk/static/uploads/contents/en/dl_centre/blog/20230713T000000.pdf",
+      "http_status": 404,
+      "reason": "http_error"
+    },
+    "yahoo": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EHSI?period1=852076800&period2=1793491200&interval=1d",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "eastmoney": {
+      "url": "https://push2his.eastmoney.com/api/qt/stock/kline/get?fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&beg=19970101&end=20261031&klt=101&fqt=0&secid=100.HSI",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "stooq": {
+      "url": "https://stooq.com/q/d/l/?s=%5Ehsi&i=d&d1=19970101&d2=20261031",
+      "http_status": 200,
+      "reason": "browser_challenge"
+    },
+    "hkma": {
+      "url": "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/financial/capital-market-statistics?fields=end_of_month%2Ceq_mkt_hs_index&offset=0",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_sessions_1998": {
+      "url": "https://www.hkex.com.hk/Market-Data/Statistics/Consolidated-Reports/Securities-Statistics-Archive/All-Ordinaries-Index-%28AOI%29_daily-closing/1995_1999_item2?sc_lang=en",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2000": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2000/fb_2000.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2001": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2001/fb_2001.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2002": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2002/fb_2002.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2011": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2011/fb_2011.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2012": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2012/fb_2012.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "hkex_2015": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Market-Data/Statistics/Consolidated-Reports/HKEX-Fact-Book/HKEx-Fact-Book-2015/fb_2015.pdf",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "countryeconomy_2023": {
+      "url": "https://countryeconomy.com/stock-exchange/hong-kong?dr=2023-08",
+      "http_status": 200,
+      "reason": "validation_source"
+    },
+    "countryeconomy_2024": {
+      "url": "https://countryeconomy.com/stock-exchange/hong-kong?dr=2024-07",
+      "http_status": 200,
+      "reason": "validation_source"
+    }
+  },
+  "inputs": {
+    "data/manifests/20261128T050030Z.json": "28845f72e9895bbf574ad557b2cf7381a7dcaf896705c8ef17f0192536b7c382",
+    "data/processed/versions/20261128T050030Z/junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "data/processed/versions/20261128T050030Z/monthly.csv": "fa7de395122a993d6917c57b0abe04f3ce3ab7018e1bf6ea3031da463a38b819",
+    "data/raw/hsi/tri_landing_20261209T000358Z.html": "6bcd01ab9d1fcbdd4a428a4d6a2d004a836b38f6bba3db28fe656e5cee077fd6",
+    "data/raw/hsi/tri_brochure_20261209T000358Z.pdf": "3ad76ef4c5f1d33efccc76d0fd63f5b230d4dd9912d32c89e0f0fa892003bdbf",
+    "data/raw/hsi/tri_availability_20261209T000358Z.pdf": "508564c03bcd87cf3c5c0b4f223d21e9f3cddeefe01ed58d2df3b86ad135f925",
+    "data/raw/hsi/tri_offerings_20261209T000358Z.html": "c6ca9710207b6f30d2c88bd28aa90bcb404d78b03734f1a52617b6b76c29190a",
+    "data/raw/hsi/tri_index_details_20261209T000358Z.html": "c22b096d6835fa2501a4965fe25db9dc0c55204c24e39a3e6e54d91e436afdef",
+    "data/raw/hsi/tri_history_order_20261209T000358Z.html": "508564c03bcd87cf3c5c0b4f223d21e9f3cddeefe01ed58d2df3b86ad135f925",
+    "data/raw/hsi/tri_public_reports_20261209T000358Z.json": "0b5f3d1daf012fb2becce29d05f2174b5538daa02aa9497d6aa3cefad09373d7",
+    "data/raw/hsi/tri_daily_report_catalog_20261209T000358Z.json": "992052e143bb727393107a7f1362181fc47a889f4bd6becf48d377ae5d38737c",
+    "data/raw/hsi/tri_gross_chart_20261209T000358Z.json": "6a1a087e1d6947563cf67cc4598821aa0dbe132eeb27f999c69c98d972a2227f",
+    "data/raw/hsi/tri_net_chart_20261209T000358Z.json": "f085fd4278fa360609c168653f0df2deea405f99ae9cb17d87b92904104ae2c7",
+    "data/raw/hsi/tri_gross_recent_20261209T000358Z.json": "15ece7713e8bc142480bf8333bb25e0d8df3a37359108c8bd33d5a5cf009bfb3",
+    "data/raw/hsi/tri_research_chart_20261209T000358Z.pdf": "508564c03bcd87cf3c5c0b4f223d21e9f3cddeefe01ed58d2df3b86ad135f925",
+    "data/raw/hsi/yahoo_20261209T000358Z.json": "9211150cb4d2e618451ac0ae72b1a18c9ab9aec2374a164799e860a77a676eb4",
+    "data/raw/hsi/eastmoney_20261209T000358Z.json": "fb65c4242a30433809193456c281f0dbb41f0df84ceed062c42fecdea87b1e62",
+    "data/raw/hsi/stooq_20261209T000358Z.csv": "b91b30627c1e5912fabc605648095ffbea3ce15e7401942a13101f650b16e20b",
+    "data/raw/hsi/hkma_20261209T000358Z.json": "366dcdc7d08ef043e50f835b85cbc7df392bd6b2b538b97d6abfcbff4ea43ae1",
+    "data/raw/hsi/hkex_sessions_1998_20261209T000358Z.html": "de8c546a9fbf2b6e4d94976b7199115ac571fc608ef57b4b6525158a2ffb15b3",
+    "data/raw/hsi/hkex_2000_20261209T000358Z.pdf": "5950aa526944c0f75a84ff11f512e080452b44b39190cc9ed73fd65ecfe59175",
+    "data/raw/hsi/hkex_2001_20261209T000358Z.pdf": "a5c1bcd039e8b4101b89083346b26576eae1acb29377815081fcbddeb93bd57a",
+    "data/raw/hsi/hkex_2002_20261209T000358Z.pdf": "c6d8df60dcf9da71c83a200c16854c0100e75d77df8ffed1ce485d71a3181d70",
+    "data/raw/hsi/hkex_2011_20261209T000358Z.pdf": "b90285617378d023ad6fe8c8de3e5c6ce07d3d6cd5062142e5f4a42270fc374b",
+    "data/raw/hsi/hkex_2012_20261209T000358Z.pdf": "c24345e0cbe4f17901d8e14608c4c200601037d410396e93a76bd3852358147a",
+    "data/raw/hsi/hkex_2015_20261209T000358Z.pdf": "9388cf1d8e0cb5b28859ac9eb4a8ec802be60cc09dd28a3ce8e80c1c16408819",
+    "data/raw/hsi/countryeconomy_2023_20261209T000358Z.html": "9aa67317eaedc9fe09cbd16381e3476620cc289746321f2662cc3571e4d85057",
+    "data/raw/hsi/countryeconomy_2024_20261209T000358Z.html": "1a773c0c253daf7dd77a67b217701600a54b0d56b337f6f40deaaabe41e7f93e"
+  },
+  "outputs": {
+    "data/processed/hsi/versions/20261209T000358Z/hsi_daily.csv": "42323830bf8e07baad8c379cfcd1221defb0bca717acb7811443e7b69ce55431",
+    "data/processed/hsi/versions/20261209T000358Z/monthly.csv": "fd4583c6076e1121b6d4a569aa600c4936ab8a8e158130eaf6b65a0054c0f698",
+    "data/processed/hsi/versions/20261209T000358Z/monthly_audit.csv": "3b2fcd9fd8de093e8cefa44b7848e88e946e1d47a8567cbd61646a947fda2554",
+    "data/local/hsi/20261209T000358Z/checks_detail.json": "c98c992d150c67da122400c60ef9c9071a2587d4484011f6a30aba2c88600ba7"
+  },
+  "checks": {
+    "shared_daily_sessions": 7346,
+    "direct_month_end_matches": 357,
+    "adjudicated_month_ends": 1,
+    "adjudicated_session_differences": 5,
+    "adjudicated_close_differences": 7,
+    "ignored_yahoo_blank_rows": 121,
+    "daily_tolerance_pct": 0.01,
+    "monthly_tolerance_pct": 0.001,
+    "max_agreed_daily_diff_pct": 0.00674246,
+    "max_agreed_monthly_diff_pct": 0.0004663,
+    "months": 358,
+    "trading_days": 7350,
+    "missing_months": 0,
+    "nonfinite_closes": 0,
+    "negative_closes": 0,
+    "zero_closes": 0,
+    "first_session": "1997-01-02",
+    "last_session": "2026-10-30",
+    "first_month_end": "1997-01-31",
+    "last_month_end": "2026-10-30",
+    "hkma_months": 14,
+    "sp500_month_end_after_hkex": 354,
+    "historical_drawdowns": {
+      "asian_financial_crisis": {
+        "peak_date": "1997-08-07",
+        "trough_date": "1998-08-13",
+        "drawdown_pct": -60.053379
+      },
+      "global_financial_crisis": {
+        "peak_date": "2007-10-30",
+        "trough_date": "2008-10-27",
+        "drawdown_pct": -65.181859
+      },
+      "long_decline": {
+        "peak_date": "2021-02-17",
+        "trough_date": "2022-10-31",
+        "drawdown_pct": -52.751976
+      }
+    }
+  }
+}

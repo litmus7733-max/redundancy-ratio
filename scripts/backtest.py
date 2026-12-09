@@ -32,6 +32,7 @@ v1.5는 확정 SP500TR 월말 낙폭을 전장에 관계없이 같은 YYYY-MM에
 v1.6 공식 시나리오는 기존 junk_spread 신호와 매수·매도가 가능한 restrained 방식으로 눈치가백단을 추가한다.
 미국 정크 스프레드 3% 이하에서 목표 RR은 −50%, 9% 이상에서 +30%다. 사이를 직선 보간하면
 스프레드를 소수 비율 js_ratio 로 표기할 때 −0.50 + (40/3) × (js_ratio − 0.03)과 같다.
+HSI 전장은 v1.6의 전장 로더를 사용하고 홍콩과 미국의 마감 시차를 실행 가정에 기록한다.
 """
 
 import argparse
@@ -67,6 +68,11 @@ ASSETS = {
         "monthly_rel": "data/processed/amzn/versions/{run_id}/monthly.csv",
         "price_col": "amzn",
     },
+    "HSI": {
+        "manifest_rel": "data/manifests/hsi/{run_id}.json",
+        "monthly_rel": "data/processed/hsi/versions/{run_id}/monthly.csv",
+        "price_col": "hsi",
+    },
 }
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
@@ -96,19 +102,32 @@ ASSUMPTIONS = [
 ]
 
 
-def assumptions_for(start_month, has_rate_schedule=False, sp500_start_month=None):
+def assumptions_for(start_month, has_rate_schedule=False, sp500_start_month=None, *, asset=None):
     assumptions = [text.replace("시작 월(1997-01) 말", f"시작 월({start_month}) 말") for text in ASSUMPTIONS]
+    if asset == "HSI":
+        assumptions[0] = (
+            "HSI는 HKEX 일반장의 연속매매 종료인 홍콩 시각 16:00 HKT를 시차 기준으로 삼는다. "
+            "마감 경매가 있는 날에도 같은 날짜 NYSE 마감보다 이르다. "
+            "JS 계열은 HKEX 월말 거래일보다 앞선 날짜의 최신 비공백 미국 정크 스프레드를 사용한다. "
+            "홍콩 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨)."
+        )
     if has_rate_schedule:
         assumptions.append(
             "구간별 금리(rate_schedule)는 월 t의 1-b 이자 정산에 월 t가 속한 구간의 연이율 ÷ 12를 사용한다. "
             "전월 말 현금·부채에 적용하며 첫 달은 정산하지 않는다."
         )
     if sp500_start_month is not None:
+        timing = "두 전장의 월말 거래일과 마감 시각이 달라도 같은 달의 종가가 확정된 것으로 가정한다."
+        if asset == "HSI":
+            timing = (
+                "NYSE 월말 종가가 HKEX 월말 마감 뒤에 확정되는 달에는 "
+                "홍콩 종가 체결 시점에 아직 알 수 없었던 미국 월말 낙폭(sp500_mdd)을 사용하는 가정이다."
+            )
         assumptions.append(
             f"기다려전문가는 미국 S&P 500 총수익 지수(SP500TR) 확정본의 {sp500_start_month} 월말부터 "
             "추적한 고점 대비 낙폭을 전장 자료와 YYYY-MM 기준으로 맞춘다. "
             "목표 RR은 임계 낙폭 미만에서 base_rr − coeff × 낙폭², 임계 이상에서 floor_rr이다. "
-            "두 전장의 월말 거래일과 마감 시각이 달라도 같은 달의 종가가 확정된 것으로 가정한다."
+            + timing
         )
     return assumptions
 
@@ -724,6 +743,7 @@ def write_result(root, scenario_bytes, scenario, run_id, results_dir=None):
         "assumptions": assumptions_for(
             scenario["start_month"], scenario.get("rate_schedule") is not None,
             sp500_start_month=sp500_source[1] if sp500_source is not None else None,
+            asset=scenario["asset"],
         ),
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

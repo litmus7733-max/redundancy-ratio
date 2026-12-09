@@ -42,7 +42,7 @@ BATTLEFIELDS = {
     "SP500TR":   {"order": 1, "label": "미국",      "era": "미국의 시대",   "keywords": ["미국", "S&P"]},
     "NIKKEI225": {"order": 2, "label": "니케이225", "era": "무력감의 시대", "keywords": ["니케이"]},
     "AMZN":      {"order": 3, "label": "아마존",    "era": "베조스의 시대", "keywords": ["아마존", "베조스"]},
-    "HSI":       {"order": 4, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍"]},
+    "HSI":       {"order": 4, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍", "공회전", "HSI"]},
     "KOSDAQ":    {"order": 5, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
     "GOLD":      {"order": 6, "label": "금",        "era": "연금술의 시대", "keywords": ["금(", "연금술"]},
     "OIL":       {"order": 7, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},

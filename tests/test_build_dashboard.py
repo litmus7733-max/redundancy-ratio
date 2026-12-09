@@ -295,6 +295,24 @@ class BuildDashboardTest(unittest.TestCase):
         with self.assertRaises(build_dashboard.BuildError):
             build_dashboard.build_data(runs, [])
 
+    # ------------------------------------------------ 4전장 항셍
+
+    def test_hsi_is_fourth_battlefield(self):
+        self.add_result(load_scenario("hsi_r2.json"), "hsi_r2", "20990104T000000Z")
+        (self.tmp / "reports" / "2099-01-02_hsi_pre_simulation_predictions.md").write_text(
+            "# 「공회전의 시대(항셍)」 사전 예측\n\n## 3. PM 사전 예측\n- **R2 (5%):** 신중 1위\n", encoding="utf-8")
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        _, data = self.embedded()
+        self.assertEqual([(b["code"], b["title"], b["era"]) for b in data["battlefields"]],
+                         [("NIKKEI225", "2전장 니케이225", "무력감의 시대"), ("HSI", "4전장 항셍", "공회전의 시대")])
+        hsi = next(r for r in data["runs"] if r["asset"] == "HSI")
+        self.assertEqual([p["text"] for p in hsi["predictions"]], ["신중 1위"])
+        if NODE:
+            res = run_dom_check(self.tmp / "docs" / "index.html")
+            self.assertEqual(res["errors"], [])
+            self.assertEqual(len(res["runs"]), 2)
+
     # ------------------------------------------------ 구역 순서·전장 소감
 
     def test_section_order(self):
@@ -362,18 +380,20 @@ class PublishedDashboardTest(unittest.TestCase):
         json.loads(data_block(self.html))
 
     def test_only_rate_environments_1_5_10(self):
-        # 금리 0%·v1.0 결과는 없고, 1전장 미국·2전장 니케이225·3전장 아마존은 각각 1%·5%·10% 세 금리환경이 모두 있다
+        # 금리 0%·v1.0 결과는 없고, 실린 전장은 각각 1%·5%·10% 세 금리환경이 모두 있다.
+        # 4전장 항셍은 Orchestrator 가 다시 빌드하기 전의 3전장 파일도 통과한다.
         data = json.loads(data_block(self.html))
         for r in data["runs"]:
             self.assertGreater(r["borrow_rate"], 0, r["folder"])
             self.assertNotEqual(r["rules"], "v1.0", r["folder"])
             self.assertNotIn("v1.0", r["folder"])
             self.assertNotIn("무이자", r["rate_label"])
-        for asset in ("SP500TR", "NIKKEI225", "AMZN"):
+        titles = [b["title"] for b in data["battlefields"]]
+        self.assertGreaterEqual(len(titles), 3)
+        self.assertEqual(titles, ["1전장 미국", "2전장 니케이225", "3전장 아마존", "4전장 항셍"][:len(titles)])
+        for asset in [b["code"] for b in data["battlefields"]]:
             rates = sorted(r["borrow_rate"] for r in data["runs"] if r["asset"] == asset)
             self.assertEqual(rates, [0.01, 0.05, 0.10], asset)
-        self.assertEqual([b["title"] for b in data["battlefields"]],
-                         ["1전장 미국", "2전장 니케이225", "3전장 아마존"])
         for r in data["runs"]:
             if r["asset"] == "AMZN":
                 self.assertEqual([p["who"] for p in r["predictions"]],
