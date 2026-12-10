@@ -317,6 +317,21 @@
   .dcrown { left: 50%; top: -17px; width: 34px; height: 34px; margin-left: -17px; animation: bob 1.2s ease-in-out infinite; }
   .dcard.dead .dskull, .dcard.top .dcrown { display: block; }
   .dcard.dead .dpor .por { filter: grayscale(1) brightness(.6); }
+  /* 고통 단계 피격·퇴원 연출(나·컴퓨터 카드만) */
+  .dpor.hit { animation: hitshake .2s linear; }
+  .dpor.hit::after { content: ""; position: absolute; inset: 0; border-radius: 14px; background: rgba(255,40,40,.55); animation: hitflash .2s linear forwards; z-index: 3; pointer-events: none; }
+  @keyframes hitshake { 0%, 100% { transform: none; } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+  @keyframes hitflash { 0% { opacity: 1; } 50% { opacity: .2; } 75% { opacity: .8; } 100% { opacity: 0; } }
+  .hitpop { position: absolute; left: 50%; top: 4px; margin-left: -60px; width: 120px; z-index: 6; pointer-events: none; color: #ff4d4d; font-weight: 900; font-size: 1.35rem; line-height: 1;
+    font-variant-numeric: tabular-nums; text-align: center; text-shadow: 2px 2px 0 #0b0e18, -1px -1px 0 #0b0e18, 1px -1px 0 #0b0e18, -1px 1px 0 #0b0e18;
+    animation: hitrise 1.2s ease-out forwards; }
+  .hitpop small { display: block; font-size: .62rem; color: #ffb3b3; margin-top: 2px; }
+  @keyframes hitrise { 0% { opacity: 0; transform: translateY(10px) scale(.6); } 15% { opacity: 1; transform: translateY(0) scale(1.18); } 30% { transform: scale(1); }
+    100% { opacity: 0; transform: translateY(-28px); } }
+  .dpor .por { transition: box-shadow .25s; }
+  .dpor.healed .por { box-shadow: 0 0 0 3px #4cd18a, 0 0 22px rgba(76,209,138,.85); }
+  .discharge { position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%); z-index: 5; white-space: nowrap; line-height: 1.3;
+    background: #4cd18a; color: #06210f; font-size: .68rem; font-weight: 900; border-radius: 999px; padding: 1px 7px; box-shadow: 0 2px 0 #0b0e18; }
   .dname { font-weight: 900; font-size: 1.3rem; letter-spacing: -0.02em; }
   .dmood { font-size: .85rem; font-weight: 700; color: var(--muted); }
   .dcard.happy { box-shadow: 0 0 0 3px rgba(242,196,90,.5), 0 0 28px rgba(242,196,90,.45); } .dcard.happy .dmood { color: var(--gold); }
@@ -360,7 +375,7 @@
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
-    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim { animation: none !important; } .row { transition: none !important; } }
+    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim, .dpor.hit, .dpor.hit::after, .hitpop { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 2×3 */
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
@@ -382,6 +397,7 @@
     .tug { gap: 6px; } .tside span { display: none; } .tside b { font-size: 1rem; min-width: 2.6em; } .fnum { font-size: .82rem; } .fnum.crit { font-size: 1.05rem; }
     .dcard { padding: 10px; } .dname { font-size: 1.05rem; } .dnw b { font-size: 1.15rem; } .dcard .por.lg { width: 52px; height: 52px; }
     .dmain { gap: 8px; } .dmood { font-size: .75rem; } .dsay { font-size: .78rem; }
+    .hitpop { font-size: 1.05rem; top: 2px; }
     .roller .btn { margin-left: 0; width: 100%; }
     .cutin .bubble { position: static; max-width: none; border-radius: 0; box-shadow: none; }
     .cutin .who { position: static; display: block; border-radius: 0; background: #0b0e18; }
@@ -599,24 +615,25 @@ function por(key, size, bg) { return '<span class="por' + (size ? " " + size : "
    인내·절제·유연은 전장 자체 낙폭 신호 계열이다(원본 참가자 매핑은 build_game.py 의 GAME_HEROES). */
 var STEPS = ["전장 소개", "용사 선택", "주사위", "승부"];
 var HEROES = [
-  { id: "성실", img: "__ASSET_hero_diligence__", ani: "강아지", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
+  { id: "성실", img: "__ASSET_hero_diligence__", img1: "__ASSET_hero_diligence_hurt1__", img2: "__ASSET_hero_diligence_hurt2__", ani: "강아지", t: "적립식투자", cls: "인내형 · 주식 100%", col: "#f2c45a", bg: "#4a3d1c", lo: 100, hi: 100,
     q: "오늘도 야근, 내일도 적립.", d: "월급을 전부 주식에 넣는다. 빚도 현금도 없다. 산 주식은 끝까지 들고 간다." },
-  { id: "용기", img: "__ASSET_hero_courage__", ani: "호랑이", t: "레버리지맨", cls: "인내형 · 주식 130%", col: "#ff6b6b", bg: "#4a1c22", lo: 130, hi: 130,
+  { id: "용기", img: "__ASSET_hero_courage__", img1: "__ASSET_hero_courage_hurt1__", img2: "__ASSET_hero_courage_hurt2__", ani: "호랑이", t: "레버리지맨", cls: "인내형 · 주식 130%", col: "#ff6b6b", bg: "#4a1c22", lo: 130, hi: 130,
     q: "브레이크? 그런 건 겁쟁이나 다는 거다!", d: "순자산의 30%를 빌려 주식 130%로 돌격. 폭락에도 팔지 않는다. 빚에는 이자가 붙는다." },
-  { id: "신중", img: "__ASSET_hero_prudence__", ani: "토끼", t: "자산배분맨", cls: "절제형 · 주식 70%", col: "#5aa9ff", bg: "#1c2e4a", lo: 70, hi: 70,
+  { id: "신중", img: "__ASSET_hero_prudence__", img1: "__ASSET_hero_prudence_hurt1__", img2: "__ASSET_hero_prudence_hurt2__", ani: "토끼", t: "자산배분맨", cls: "절제형 · 주식 70%", col: "#5aa9ff", bg: "#1c2e4a", lo: 70, hi: 70,
     q: "(방패 뒤에서) 저 여기 없어요…", d: "주식 70, 현금 30을 지킨다. 오르면 덜어 내고 내리면 채운다. 현금에는 이자가 붙는다." },
-  { id: "인내", img: "__ASSET_hero_patience__", ani: "황소", t: "주식순환맨", cls: "인내형 · 역발상", col: "#93d057", bg: "#2a3a1c", lo: 70, hi: 130,
+  { id: "인내", img: "__ASSET_hero_patience__", img1: "__ASSET_hero_patience_hurt1__", img2: "__ASSET_hero_patience_hurt2__", ani: "황소", t: "주식순환맨", cls: "인내형 · 역발상", col: "#93d057", bg: "#2a3a1c", lo: 70, hi: 130,
     q: "폭락? 지금 명상 중입니다.", d: "전장이 고점에서 30% 넘게 빠지면 빚을 내 130%로 돌격한다. 주식은 절대 팔지 않고, 줄여야 할 때는 월급으로 빚을 갚는다." },
-  { id: "절제", img: "__ASSET_hero_temperance__", ani: "생쥐", t: "주식순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", bg: "#173a36", lo: 70, hi: 130,
+  { id: "절제", img: "__ASSET_hero_temperance__", img1: "__ASSET_hero_temperance_hurt1__", img2: "__ASSET_hero_temperance_hurt2__", ani: "생쥐", t: "주식순환맨", cls: "절제형 · 역발상", col: "#3fc1b0", bg: "#173a36", lo: 70, hi: 130,
     q: "계산 끝. 감정 없음.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 70%, 30% 넘게 빠지면 130%. 매달 저울처럼 비중을 맞춘다." },
-  { id: "유연", img: "__ASSET_hero_flexibility__", ani: "뱀", t: "주식추세맨", cls: "절제형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
+  { id: "유연", img: "__ASSET_hero_flexibility__", img1: "__ASSET_hero_flexibility_hurt1__", img2: "__ASSET_hero_flexibility_hurt2__", ani: "뱀", t: "주식추세맨", cls: "절제형 · 추세", col: "#b48cf5", bg: "#2e2148", lo: 70, hi: 130,
     q: "오르는 말에 올라타고, 넘어지는 말에선 내린다.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 빚을 내 130%로 올라타고, 30% 넘게 빠지면 팔아서 70%로 몸을 사린다. 절제와 정반대로 움직인다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
-/* 용사 초상화: PM이 준 그림이 있으면 그 그림, 없으면 도트 지도 */
-function hp(id, size) {
-  var h = HERO[id];
-  if (h.img) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + h.bg + ';padding:0;overflow:hidden">' + svgImg(h.img, 120, 120) + "</span>";
+/* 용사 초상화: PM이 준 그림이 있으면 그 그림, 없으면 도트 지도.
+   hurt: 고통 단계(0 기본, 1 경상 = 울상·반창고, 2 중상 = 병상·목발). 경주 화면의 나·컴퓨터 카드에서만 쓴다. */
+function hp(id, size, hurt) {
+  var h = HERO[id], src = (hurt === 2 && h.img2) || (hurt === 1 && h.img1) || h.img;
+  if (src) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + h.bg + ';padding:0;overflow:hidden">' + svgImg(src, 120, 120) + "</span>";
   return por(id, size, h.bg);
 }
 
@@ -727,7 +744,8 @@ var SFX = (function () {
   var SOUNDS = {
     click: function () { tone(988, 0, 0.045, "square", 0.3); tone(1480, 0.045, 0.06, "square", 0.28); },           // 삐빅
     select: function () { tone(1175, 0, 0.045, "square", 0.32); tone(1760, 0.05, 0.08, "square", 0.3); },
-    tick: function () { tone(1400, 0, 0.022, "square", 0.12); },                                                     // 컴퓨터 고르는 룰렛
+    tick: function () { tone(1400, 0, 0.022, "square", 0.12); },
+    hit: function () { noise(0, 0.07, 0.4, 2600); tone(330, 0, 0.11, "square", 0.3, 110); tone(165, 0.05, 0.09, "square", 0.18, 70); },   // 퍽!                                                     // 컴퓨터 고르는 룰렛
     dice: function () {                                                                                               // 따다다닥-
       for (var i = 0; i < 13; i++) { tone(500 + Math.random() * 500, i * 0.068, 0.025, "square", 0.22); noise(i * 0.068, 0.02, 0.12, 4000); }
       tone(330, 0.9, 0.06, "square", 0.3); noise(0.9, 0.08, 0.25, 1500);
@@ -1119,9 +1137,38 @@ function makeRace(f) {
         if (p !== null && p > 0 && v !== null) r = i === bj ? v / p : (v - 200) / p;
         var x = r === null ? ri[i - 1] : ri[i - 1] * r; ri.push(x); peak = Math.max(peak, x); dd.push(peak > 0 ? x / peak - 1 : 0);
       }
-      st[h.id] = { ri: ri, dd: dd, bj: bj };
+      st[h.id] = { ri: ri, dd: dd, bj: bj, hurt: hurtTrack(nw, bj) };
     });
     R.stats = st;
+  }
+  /* 고통 단계(초상화 0 기본 → 1 경상 → 2 중상). 공개된 월별 순자산만으로 매달 판정한다.
+     - 첫 6개월(누적 월급 1,200 미만)은 0단계.
+     - 2단계 진입: 역대 고점 순자산 대비 30% 넘게 하락, 순자산 < 누적 월급의 80%, 또는 파산(파산은 퇴원 없이 끝까지 2단계).
+     - 1단계 진입(2단계가 아닐 때): 고점 대비 15% 이상 하락, 순자산 < 누적 월급, 또는 전월 대비 12% 이상 급락.
+     - 퇴원 완충: 2단계 → 1단계는 고점 대비 -22% 이내로 반등했을 때, 1단계 → 0단계는 -10% 이내로 회복했을 때.
+       다른 진입 조건(누적 월급보다 적음 등)이 아직 걸려 있으면 그 단계에 머문다(한 달씩 깜빡이지 않게).
+     ev[i]: 그 달의 연출. hit = 단계 악화 또는 월 -12% 이상 급락(pct = 하락률), heal = 2단계 → 1단계 퇴원. */
+  function hurtTrack(nw, bj) {
+    var s = [], ev = [], cur = 0, peak = 0;
+    for (var i = 0; i < N; i++) {
+      var v = nw[i];
+      if (v === null || (bj >= 0 && i >= bj)) { cur = 2; s.push(2); ev.push(null); continue; }   /* 파산 연출은 따로 있다 */
+      var cum = 200 * (i + 1), p = i > 0 ? nw[i - 1] : null, e = null, next;
+      if (v > peak) peak = v;
+      var dd = peak > 0 ? v / peak - 1 : 0, mc = p !== null && p > 0 ? v / p - 1 : 0, crash = mc <= -0.12;
+      if (i < 6 || cum < 1200) next = 0;
+      else {
+        var s2 = dd < -0.30 || v < 0.8 * cum || v < 0, s1 = dd <= -0.15 || v < cum || crash;
+        if (s2) next = 2;
+        else if (cur === 2) next = dd >= -0.22 ? 1 : 2;
+        else if (cur === 1) next = dd >= -0.10 && v >= cum && !crash ? 0 : 1;
+        else next = s1 ? 1 : 0;
+        if (next > cur || crash) e = { k: "hit", pct: crash ? mc : dd, month: crash, worse: next > cur };
+        else if (cur === 2 && next === 1) e = { k: "heal" };
+      }
+      s.push(next); ev.push(e); cur = next;
+    }
+    return { s: s, ev: ev };
   }
   function order(i) {
     var d = f.dates[i];
@@ -1140,7 +1187,7 @@ function makeRace(f) {
   /* ---- 중계 카드 ---- */
   function cardShell(id, who) {
     return '<div class="dtop"><span class="dwho">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</span><span class="drank"></span></div>' +
-      '<div class="dmain"><span class="dpor">' + hp(id, "lg") + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + '</span><span class="dmg"></span></span>' +
+      '<div class="dmain"><span class="dpor" data-hurt="0">' + hp(id, "lg", 0) + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + '</span><span class="dmg"></span></span>' +
       '<div style="min-width:0"><div class="dname">' + id + '</div><div class="dmood"></div></div></div>' +
       '<div class="dnw"><b>0</b></div>' +
       '<div class="dchips"><span class="dact" hidden></span><span class="dmix" hidden></span></div>' +
@@ -1158,6 +1205,35 @@ function makeRace(f) {
     n.textContent = (amount > 0 ? "+" : "-") + fmt(Math.abs(amount));
     n.style.marginLeft = (rnd(30) - 15) + "px";
     box.appendChild(n); later(function () { n.remove(); }, 1100);
+  }
+  /* 고통 단계 초상화 바꾸기와 피격·퇴원 연출 */
+  var hitAt = {};
+  function setHurt(el, id, stage) {
+    var box = el.querySelector(".dpor");
+    if (box.dataset.hurt === String(stage)) return;
+    box.dataset.hurt = String(stage);
+    var old = box.querySelector(".por"), tmp = document.createElement("span");
+    tmp.innerHTML = hp(id, "lg", stage); box.replaceChild(tmp.firstChild, old);
+  }
+  function hitFX(el, id, e) {
+    var now = performance.now();
+    if (!e.worse && now - (hitAt[id] || 0) < 250) return;   /* 단계 악화는 늘 보여 주고, 단계 그대로인 급락만 0.25초에 한 번 */
+    hitAt[id] = now;
+    var box = el.querySelector(".dpor");
+    if (e.worse) { box.classList.remove("healed"); var dis = box.querySelector(".discharge"); if (dis) dis.remove(); }   /* 퇴원 직후 다시 다치면 뱃지를 거둔다 */
+    box.classList.remove("hit"); void box.offsetWidth; box.classList.add("hit");
+    later(function () { box.classList.remove("hit"); }, 220);
+    var old = el.querySelector(".hitpop"); if (old) old.remove();                      /* 팝업은 한 번에 하나만 */
+    var n = document.createElement("span"); n.className = "hitpop";
+    n.innerHTML = (e.pct * 100).toFixed(1) + "%<small>" + (e.month ? "이번 달" : "고점 대비") + "</small>";
+    el.appendChild(n); later(function () { n.remove(); }, 1250);
+    SFX.play("hit");
+  }
+  function healFX(el) {
+    var box = el.querySelector(".dpor"), b = document.createElement("span");
+    b.className = "discharge"; b.textContent = "🏥 퇴원!";
+    box.classList.add("healed"); box.appendChild(b);
+    later(function () { box.classList.remove("healed"); b.remove(); }, 1000);
   }
   function talk(id, kind) {
     var pool = (TALK[id] || {})[kind]; if (!pool) return;
@@ -1180,6 +1256,10 @@ function makeRace(f) {
     el.classList.toggle("dead", dead); el.classList.toggle("top", top);
     el.classList.toggle("stressed", stress); el.classList.toggle("happy", happy);
     el.querySelector(".dmood").textContent = dead ? "🪦 파산" : happy ? "😎 기분 최고" : stress ? "😰 멘탈 흔들림" : "🙂 덤덤";
+    /* 고통 단계 초상화(0 기본 · 1 경상 · 2 중상)와 피격·퇴원 연출 */
+    setHurt(el, id, st.hurt.s[i]);
+    var hev = st.hurt.ev[i];
+    if (!quiet && hev && !dead) { if (hev.k === "hit") hitFX(el, id, hev); else healFX(el); }
     /* 순자산 + 힐/데미지 숫자 */
     var prev = i > 0 ? R.combo.nw[id][i - 1] : null, b = el.querySelector(".dnw b");
     b.textContent = dead ? "💀" : fmt(nw || 0);
