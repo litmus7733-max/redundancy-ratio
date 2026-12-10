@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v1.0</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -25,6 +25,8 @@
   header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .logo { font-weight: 800; letter-spacing: -0.02em; font-size: 1.25rem; }
   .logo small { display: block; font-weight: 500; color: var(--muted); font-size: 0.8rem; letter-spacing: 0; }
+  .ver { display: inline-block; vertical-align: middle; margin-left: 2px; padding: 1px 7px; border: 1px solid var(--gold); border-radius: 999px;
+    color: var(--gold); font-size: 0.72rem; font-weight: 700; line-height: 1.4; letter-spacing: 0; }
   .toplinks { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .ghost { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; color: var(--muted);
     text-decoration: none; font-size: 0.88rem; }
@@ -376,7 +378,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결<small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v1.0</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
