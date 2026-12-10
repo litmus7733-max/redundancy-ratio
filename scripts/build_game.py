@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""게임 「여덟 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
+"""게임 「여섯 용사의 대결」(대결 모드) 페이지 docs/game.html 빌드 스크립트.
 
 규칙(reports/2026-12-07_duel_mode_work_order.md):
-  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 8명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
+  전장 소개 → 플레이어·컴퓨터가 용사 1명씩 선택(게임에 나오는 용사는 자체 신호 6명, 아래 GAME_HEROES) → 10년마다 주사위로 금리환경 결정(3번)
   → 마지막 달 순위가 높은 쪽이 승리.
   주사위 1·2 = 1%(L), 3·4 = 5%(M), 5·6 = 10%(H). 구간: ~2006-12 / 2007-01~2016-12 / 2017-01~끝.
 
@@ -55,10 +55,15 @@ CODE_RATE = {v: k for k, v in RATE_CODE.items()}
 SEG_FROM = [None, "2007-01", "2017-01"]          # 1구간 시작은 전장 시작 월
 SEG_TO = ["2006-12", "2016-12", None]            # 3구간 끝은 마지막 월
 COMBOS = ["".join(c) for c in itertools.product("LMH", repeat=3)]
-# 게임에 나오는 용사 8명(공식 이름 → 화면 이름). 나머지 3명(인내JS·절제JS·유연MDD)은 게임에서 뺀다.
-# 순위는 이 8명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 11명 순위와 같다).
-GAME_HEROES = {"성실": "성실", "용기": "용기", "신중": "신중", "인내MDD": "인내", "절제MDD": "절제", "유연JS": "유연",
-               "기다려전문가": "기다려전문가", "눈치가백단": "눈치가백단"}
+# 게임에 나오는 용사 6명(공식 이름 → 화면 이름). 「자체 신호 순혈」 체제(2026-12-10):
+# 미국 정크 스프레드(JS)나 미국 S&P 500 낙폭처럼 전장 밖의 신호를 보는 5명(절제JS·인내JS·유연JS·기다려전문가·눈치가백단)은
+# 게임에서 뺀다. 남은 6명은 고정 비중(성실·용기·신중)이거나 그 전장 자체 지수의 고점 대비 낙폭(*MDD)만 본다.
+# 화면에서는 MDD 꼬리표를 떼고 인내·절제·유연으로 부르지만 원본은 각각 인내MDD·절제MDD·유연MDD 다
+# (유연 = 유연MDD 주식추세맨. 예전 8명 체제의 유연은 유연JS 채권추세맨이었다).
+# 순위는 이 6명 안에서 기존 순위 규칙으로 다시 매긴다(두 용사 사이의 앞뒤는 11명 순위와 같다).
+# 11명 공식 결과(results/, docs/index.html)는 그대로 두고 게임 화면만 6명으로 줄인다.
+GAME_HEROES = {"성실": "성실", "신중": "신중", "용기": "용기", "인내MDD": "인내", "절제MDD": "절제", "유연MDD": "유연"}
+EXCLUDED_HEROES = ("절제JS", "인내JS", "유연JS", "기다려전문가", "눈치가백단")
 
 
 class GameBuildError(Exception):
@@ -66,7 +71,7 @@ class GameBuildError(Exception):
 
 
 def to_game(combo):
-    """11명 결과를 게임 8명으로 줄이고 화면 이름으로 바꾼 뒤 8명 안에서 순위를 다시 매긴다."""
+    """11명 결과를 게임 6명으로 줄이고 화면 이름으로 바꾼 뒤 6명 안에서 순위를 다시 매긴다."""
     rows = [{"hero": GAME_HEROES[r["hero"]], "status": r["status"], "final_nw": r["final_nw"], "bankrupt": r["bankrupt"]}
             for r in combo["ranking"] if r["hero"] in GAME_HEROES]
     out = {"ranking": assign_ranks(rows), "nw": {GAME_HEROES[h]: v for h, v in combo["nw"].items() if h in GAME_HEROES}}
@@ -156,6 +161,11 @@ def check_public(game):
             for row in ranking:
                 if not isinstance(row, dict) or set(row) - RANKING_KEYS:
                     raise GameBuildError(f"{f['code']} {code}: ranking 에 허용하지 않는 항목이 들어감")
+            if sorted(r.get("hero") for r in ranking) != sorted(expected_heroes):
+                raise GameBuildError(f"{f['code']} {code}: ranking 참가자 구성이 게임 {len(expected_heroes)}명과 다름")
+            redo = assign_ranks([{k: r.get(k) for k in ("hero", "status", "final_nw", "bankrupt")} for r in ranking])
+            if {r["hero"]: r["rank"] for r in redo} != {r["hero"]: r.get("rank") for r in ranking}:
+                raise GameBuildError(f"{f['code']} {code}: ranking 순위가 게임 {len(expected_heroes)}명 안의 순위 규칙과 다름")
             nw = c.get("nw")
             if not isinstance(nw, dict) or set(nw) != expected_heroes:
                 raise GameBuildError(f"{f['code']} {code}: nw 참가자 구성이 다름")
@@ -366,6 +376,9 @@ def render(game):
     for w in bd.FORBIDDEN_WORDS[:2]:
         if w in html:
             raise GameBuildError(f"금지 표현 '{w}' 이 들어감")
+    for w in EXCLUDED_HEROES:
+        if w in html:
+            raise GameBuildError(f"게임에서 뺀 용사 '{w}' 가 페이지에 남아 있음")
     return html
 
 

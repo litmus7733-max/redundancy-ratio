@@ -1,4 +1,4 @@
-"""게임 「여덟 용사의 대결」 빌드(scripts/build_game.py) 시험.
+"""게임 「여섯 용사의 대결」 빌드(scripts/build_game.py) 시험.
 
 실제 대결 결과(results/duel/)가 아직 없으므로 임시 폴더에 가짜 결과를 만들어 읽기·검산·조립을 확인한다.
 가짜 결과는 이 시험 안에서만 쓰고 저장소에는 남기지 않는다.
@@ -112,9 +112,45 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS))
         self.assertEqual(f["seg_end"], [1, 3, 5])
         hhh = {r["hero"]: r["rank"] for r in f["combos"]["HHH"]["ranking"]}
-        # 게임 8명만, 화면 이름으로, 8명 안에서 다시 매긴 순위(공식 11명의 가짜 최종 순자산: 눈치가백단 11000 > 기다려전문가 10000 > 유연JS 8000 > 절제MDD 5000 > 신중 3000 > 성실 1000)
-        self.assertEqual(hhh, {"눈치가백단": 1, "기다려전문가": 2, "유연": 3, "절제": 4, "신중": 5, "성실": 6, "인내": 7, "용기": 8})   # 인내(MDD)가 용기보다 늦게 파산
+        # 게임 6명만, 화면 이름으로, 6명 안에서 다시 매긴 순위. 공식 11명의 가짜 최종 순자산은
+        # 눈치가백단 11000 > 기다려전문가 10000 > 유연MDD 9000 > 유연JS 8000 > … > 절제MDD 5000 > … > 신중 3000 > 성실 1000.
+        # 뺀 5명(JS 3명·기다려전문가·눈치가백단)이 앞에 있어도 6명 안에서는 유연(MDD)이 1위다.
+        self.assertEqual(hhh, {"유연": 1, "절제": 2, "신중": 3, "성실": 4, "인내": 5, "용기": 6})   # 인내(MDD)가 용기보다 늦게 파산
         self.assertEqual(sorted(f["combos"]["LLL"]["nw"]), sorted(bg.GAME_HEROES.values()))
+        # 화면의 유연은 유연MDD(주식추세맨)의 자료다: 가짜 결과에서 유연MDD 최종 순자산 9000, 유연JS 8000
+        lll = {r["hero"]: r["final_nw"] for r in f["combos"]["LLL"]["ranking"]}
+        self.assertEqual(lll["유연"], 9000.0)
+        html = (self.tmp / "docs" / "game.html").read_text(encoding="utf-8")
+        for name in bg.EXCLUDED_HEROES:
+            self.assertNotIn(name, html)
+
+    def test_six_hero_roster(self):
+        """자체 신호 순혈 6용사: 고정 비중 3명 + 전장 자체 낙폭(*MDD) 3명. 전장 밖 신호(JS·S&P 500)를 보는 5명은 뺀다."""
+        self.assertEqual(bg.GAME_HEROES, {"성실": "성실", "신중": "신중", "용기": "용기",
+                                          "인내MDD": "인내", "절제MDD": "절제", "유연MDD": "유연"})
+        self.assertEqual(sorted(bg.EXCLUDED_HEROES), sorted(set(HEROES) - set(bg.GAME_HEROES)))
+        template = (ROOT / "scripts" / "game_template.html").read_text(encoding="utf-8")
+        ids = re.findall(r'\{ id: "([^"]+)"', template)
+        self.assertEqual(sorted(ids), sorted(bg.GAME_HEROES.values()))
+        self.assertNotRegex(template, r"(?<![A-Za-z])(?:JS|MDD)(?![A-Za-z])")   # 화면에는 JS·MDD 꼬리표가 없다(JSON 은 제외)
+        for word in ("S&P", "정크", "스프레드", "채권시장", "여덟", *bg.EXCLUDED_HEROES):
+            self.assertNotIn(word, template)
+        self.assertIn(".heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));", template)
+
+    def test_check_public_rejects_wrong_roster_and_ranks(self):
+        for c in bg.COMBOS:
+            write_fake_run(self.duel, "SP500TR", c)
+        dash = bg.read_dashboard_data(self.tmp / "docs" / "index.html")
+        game = bg.build_game(dash, bg.load_official(self.duel))
+        lll = game["battlefields"][0]["combos"]["LLL"]
+        lll["ranking"][0]["rank"] = 2                                # 6명 안의 순위 규칙과 다름
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
+        lll["ranking"][0]["rank"] = 1
+        bg.render(game)
+        lll["ranking"].append({"hero": "기다려전문가", "rank": 7, "status": "alive", "final_nw": 1.0, "bankrupt": None})
+        with self.assertRaises(bg.GameBuildError):
+            bg.render(game)
 
     def test_four_battlefields_include_hsi(self):
         """4전장 × 27경로 = 108건이 모두 실리고, 항셍 소개 문구가 화면 틀에 있다."""
@@ -170,7 +206,7 @@ class BuildGameTest(unittest.TestCase):
         self.assertRegex(html, r'\bGOLD: \{ icon: "🪙", col: "#e5b82e" \}')
         # 6칸 배치: 넓은 화면 6칸, 900px 이하 3칸(3×2), 560px 이하 2칸(2×3). 옛 5칸 배치는 남지 않는다.
         self.assertIn(".fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));", html)
-        self.assertIn("@media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }", html)
+        self.assertIn("@media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }", html)
         self.assertIn(".fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }", html)
         self.assertNotIn("repeat(5, minmax(0, 1fr))", html)
         # 전장 뽑기는 내장된 전장 목록 전체에서 고른다(전장 코드를 따로 적지 않음)
@@ -318,7 +354,7 @@ class BuildGameTest(unittest.TestCase):
         for f in data["battlefields"]:
             for code_, rate in (("LLL", 0.01), ("MMM", 0.05), ("HHH", 0.10)):
                 official = next(r for r in dash["runs"] if r["asset"] == f["code"] and r["borrow_rate"] == rate)
-                # 공식 11명 순위에서 게임 8명의 앞뒤 순서가 그대로 유지되는지
+                # 공식 11명 순위에서 게임 6명의 앞뒤 순서가 그대로 유지되는지
                 want = [bg.GAME_HEROES[x["short"]] for x in sorted(official["ranking"], key=lambda x: x["rank"])
                         if x["short"] in bg.GAME_HEROES]
                 got = [x["hero"] for x in sorted(f["combos"][code_]["ranking"], key=lambda x: x["rank"])]
@@ -334,33 +370,130 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(ranks, {"a": 1, "b": 1, "c": 3, "d": 3, "e": 5})
 
 
+def latest_duel_runs(duel_dir):
+    """(전장, 조합) → 가장 최근 공식 대결 결과 폴더(build_game.load_official 과 같은 선택 규칙)."""
+    latest = {}
+    for d in sorted(duel_dir.glob("backtest_*")):
+        if not (d / "summary.csv").exists():
+            continue
+        run = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        scen = json.loads((d / "scenario.json").read_text(encoding="utf-8"))
+        key = (scen.get("asset") or run.get("asset"), bg.schedule_code(scen, d.name))
+        if key not in latest or (run.get("run_id") or "") >= latest[key][0]:
+            latest[key] = (run.get("run_id") or "", d)
+    return {k: v[1] for k, v in latest.items()}
+
+
 class PublishedGameTest(unittest.TestCase):
-    """저장소의 docs/game.html(기본 빌드)이 6전장 × 27경로 = 162건과 대략 포지션을 모두 싣고 있는지."""
+    """저장소의 docs/game.html(기본 빌드) 전수 점검: 6전장 × 27경로 × 6명 = 972쌍, 347,328 참가자-개월.
+
+    - 순위(ranking)는 언제나 공개된 순위표(results/duel/*/summary.csv)와 대조한다.
+    - 월별 순자산(nw)·대략 포지션(act·mix)은 월별 기록(monthly_records.csv, 업로드 안 함)이 있는 작업 컴퓨터에서만 대조한다
+      (없으면 그 시험만 건너뛴다). 대조 계산은 build_game.py 를 거치지 않고 이 시험 안에서 따로 한다.
+    """
     PATH = ROOT / "docs" / "game.html"
+    DUEL = ROOT / "results" / "duel"
+    FIELDS = [("SP500TR", "1전장 미국"), ("NIKKEI225", "2전장 니케이225"), ("AMZN", "3전장 아마존"),
+              ("HSI", "4전장 항셍"), ("KOSPI", "5전장 코스피"), ("GOLD", "6전장 황금")]
+    HERO_MAP = {"성실": "성실", "신중": "신중", "용기": "용기", "인내MDD": "인내", "절제MDD": "절제", "유연MDD": "유연"}
+
+    @staticmethod
+    def raw(row):
+        return bg.bd.DISPLAY_NAME.get(row["participant"], row["participant"])   # 옛 이름(유연S 등)도 새 이름으로
 
     @classmethod
     def setUpClass(cls):
         cls.html = cls.PATH.read_text(encoding="utf-8")
         cls.data = json.loads(bg.GAME_RE.search(cls.html).group(1))
+        cls.runs = latest_duel_runs(cls.DUEL)
 
-    def test_six_battlefields_162_official_runs(self):
+    def test_six_battlefields_972_pairs(self):
         self.assertFalse(self.data["approx"])
-        self.assertEqual([(f["code"], f["title"]) for f in self.data["battlefields"]],
-                         [("SP500TR", "1전장 미국"), ("NIKKEI225", "2전장 니케이225"), ("AMZN", "3전장 아마존"),
-                          ("HSI", "4전장 항셍"), ("KOSPI", "5전장 코스피"), ("GOLD", "6전장 황금")])
+        self.assertEqual([(f["code"], f["title"]) for f in self.data["battlefields"]], self.FIELDS)
         self.assertEqual(sum(len(f["combos"]) for f in self.data["battlefields"]), 162)
+        heroes = sorted(self.HERO_MAP.values())
+        pairs = months = 0
         for f in self.data["battlefields"]:
             self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS), f["code"])
             for code, c in f["combos"].items():
-                self.assertIn("act", c, f"{f['code']} {code}")
-                self.assertIn("mix", c, f"{f['code']} {code}")
-        bg.check_public(self.data)                                 # 공개 항목 외 원래 값이 섞이지 않음
+                for key in ("nw", "act", "mix"):
+                    self.assertEqual(sorted(c[key]), heroes, f"{f['code']} {code} {key}")
+                self.assertEqual(sorted(r["hero"] for r in c["ranking"]), heroes)
+                pairs += len(c["nw"])
+                months += sum(len(v) for v in c["nw"].values())
+        self.assertEqual(pairs, 972)
+        self.assertEqual(months, 347328)
+        bg.check_public(self.data)                                 # 공개 항목 외 원래 값이 섞이지 않음, 6명 안 순위 규칙
+
+    def test_ranking_matches_official_summaries(self):
+        bad = []
+        for f in self.data["battlefields"]:
+            for code, c in f["combos"].items():
+                d = self.runs[(f["code"], code)]
+                with (d / "summary.csv").open(encoding="utf-8", newline="") as fh:
+                    rows = [r for r in csv.DictReader(fh) if self.raw(r) in self.HERO_MAP]
+                # 6명 안의 순위: 생존자는 최종 순자산 내림차순, 파산자는 늦게 파산한 순, 같으면 같은 순위
+                alive = sorted((r for r in rows if r["status"] == "alive"), key=lambda r: -round(float(r["final_net_worth"]), 2))
+                dead = sorted((r for r in rows if r["status"] != "alive"), key=lambda r: r["bankrupt_date"], reverse=True)
+                want, prev, rank = {}, None, 0
+                for i, r in enumerate(alive + dead, 1):
+                    k = (r["status"], round(float(r["final_net_worth"]), 2) if r["status"] == "alive" else r["bankrupt_date"][:7])
+                    rank = i if k != prev else rank
+                    prev = k
+                    want[self.HERO_MAP[self.raw(r)]] = (rank, r["status"], round(float(r["final_net_worth"]), 2),
+                                                             (r["bankrupt_date"] or "")[:7] or None)
+                got = {r["hero"]: (r["rank"], r["status"], r["final_nw"], r["bankrupt"]) for r in c["ranking"]}
+                if got != want:
+                    bad.append(f"{f['code']} {code}")
+                ranks = sorted(v[0] for v in got.values())
+                if ranks[0] != 1 or ranks[-1] > 6:
+                    bad.append(f"{f['code']} {code} 순위 범위")
+        self.assertEqual(bad, [])
+
+    def test_positions_match_monthly_records(self):
+        paths = {k: d / "monthly_records.csv" for k, d in self.runs.items()}
+        if not all(p.exists() for p in paths.values()):
+            self.skipTest("월별 기록(monthly_records.csv)은 작업 컴퓨터에만 있다")
+        bad, checked = [], 0
+        for f in self.data["battlefields"]:
+            n = len(f["dates"])
+            for code, c in f["combos"].items():
+                by = {}
+                with paths[(f["code"], code)].open(encoding="utf-8", newline="") as fh:
+                    for r in csv.DictReader(fh):
+                        if self.raw(r) in self.HERO_MAP:
+                            by.setdefault(self.HERO_MAP[self.raw(r)], []).append(r)
+                for hero, rows in by.items():
+                    if [r["date"][:7] for r in rows] != f["dates"][:len(rows)]:
+                        bad.append(f"{f['code']} {code} {hero} 날짜"); continue
+                    nw, act, mix, prev_debt = [], [], [], 0.0
+                    for i, r in enumerate(rows):
+                        nw.append(int(round(round(float(r["net_worth"]), 2))))
+                        if r["status"] == "bankrupt":
+                            act.append("-"); mix.append("."); continue
+                        stock, debt, total = float(r["stock"]), float(r["debt"]), float(r["net_worth"])
+                        buy, sell = float(r["buy"] or 0), float(r["sell"] or 0)
+                        act.append("h" if i == 0 else "s" if sell > 0 else "b" if buy > 200 * 1.001
+                                   else "r" if buy == 0 and prev_debt > 0 else "h")
+                        mix.append(chr(48 + max(0, min(40, int(round(stock / total * 10)) if total > 0 else 0))))
+                        prev_debt = debt
+                    pad = n - len(rows)
+                    nw += [None] * pad; act += ["-"] * pad; mix += ["."] * pad
+                    checked += n
+                    for key, want in (("nw", nw), ("act", "".join(act)), ("mix", "".join(mix))):
+                        if c[key][hero] != want:
+                            bad.append(f"{f['code']} {code} {hero} {key}")
+        self.assertEqual(bad, [])
+        self.assertEqual(checked, 347328)
 
     def test_offline_and_wording(self):
         self.assertIsNone(bg.bd.EXTERNAL_REF.search(self.html))
         self.assertNotRegex(self.html, r"(?i)https?://")
-        for w in ("라운드", "Round"):
-            self.assertNotIn(w, self.html)
+        for w in ("라운드", "Round", *bg.EXCLUDED_HEROES):
+            self.assertNotIn(w, self.html, w)
+        text = re.sub(r"data:image/png;base64,[A-Za-z0-9+/=]+", "", self.html)   # 그림 자료(base64) 글자는 빼고 본다
+        m = re.search(r"(?<![A-Za-z])(?:JS|MDD)(?![A-Za-z])", text)
+        self.assertIsNone(m, m and text[max(0, m.start() - 40):m.end() + 40])
 
 
 if __name__ == "__main__":

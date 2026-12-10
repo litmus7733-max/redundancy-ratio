@@ -294,6 +294,12 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 달력·시차 규칙(v1.7 엄수): 장외(OTC) 자산 특성상 채택 주 출처(CNBC/Refinitiv `EST5EDT` 평일 일봉)의 각 월 마지막 관측일을 리밸런싱일 `D_t`로 확정했다(주말 롤오버 바 제외, NYSE 휴장 평일 5개월 포함). 금 일봉 확정 시각이 NYSE 16:00 ET 마감 이후임을 객관적으로 증명할 수 없어 `기다려전문가`에 안전 기본값 `prior_nyse_close`(`u_t < D_t`, 358/358개월 불변식 통과)를 적용하고, JS 계열은 `latest_before`(`observed < D_t`, 358/358개월 불변식 통과)와 리밸런싱 전 공개 가정을 `run.json`과 보고서에 명시했다.
    - v1.7(11명) 공식 3건(`results/backtest_gold_r1_20261209T235726Z/`, `gold_r2_20261209T235728Z/`, `gold_r3_20261209T235730Z/`) 실행 및 `--reproduce` 3/3 통과(11명 전원 생존 / 1% 1위 용기, 5%·10% 1위 유연MDD), 기존 1~5전장 v1.7 공식 15건 `--reproduce` 15/15 무변화 확인.
    - 대시보드(`docs/index.html`, 6전장 × 3금리 = 18건) 및 대결 모드(`scenarios/duel/` 162종, `results/duel/` 황금 27건 실행·재현, `docs/game.html` 6전장 × 27경로 = 162건 대략 포지션 포함, Codex 463,104 참가자·월 전수 수치·SHA-256 810건·비유출 감사 불일치 0건)에 일괄 반영했다.
+23. **대결 게임 「여섯 용사의 대결」: 자체 신호 순혈 6용사 체제**(2026-12-10, PM 지시, `reports/2026-12-10_game_6heroes_balance.md`).
+   - 게임(`docs/game.html`)에는 고정 비중이거나 **그 전장 자체 지수의 고점 대비 낙폭(`*MDD`)만 보는 6명**만 나온다: `성실`→성실(개), `신중`→신중(토끼), `용기`→용기(호랑이), `인내MDD`→인내(소), `절제MDD`→절제(쥐), `유연MDD`→유연(뱀). 화면에서는 MDD 꼬리표를 떼고, 원본 매핑은 `scripts/build_game.py`의 `GAME_HEROES`에 적는다. **게임의 `유연`은 이제 유연MDD(주식추세맨)**다(8명 체제의 유연은 유연JS 채권추세맨이었다).
+   - 전장 밖 신호(미국 정크 스프레드·미국 S&P 500 낙폭)를 보는 5명(`절제JS`·`인내JS`·`유연JS`·`기다려전문가`·`눈치가백단`)은 게임 화면·선택 카드·컴퓨터 뽑기·내장 자료에서 모두 뺀다(`EXCLUDED_HEROES`, 빌드가 페이지에 이름이 남으면 멈춤).
+   - 순위는 6명 안에서 기존 규칙(생존자 최종 순자산 내림차순 → 파산자 늦게 파산한 순, 같으면 같은 순위)으로 1~6위를 다시 매긴다. `check_public`이 6명 구성과 순위 규칙을 확인한다.
+   - 엔진·시나리오·`results/`·11명 연구용 대시보드(`docs/index.html`)는 바꾸지 않는다. 16번 결정의 공개 범위(act·mix·nw·ranking)는 그대로이고, 공개 대상에서 유연JS·눈치가백단이 빠지면서 정크 스프레드를 대략 되돌려 알 수 있던 경로(16·18번 참고)는 게임에서 없어진다(대시보드 순자산 차트는 그대로).
+   - 전수 검증은 `tests/test_build_game.py`의 `PublishedGameTest`(6전장 × 27경로 × 6명 = 972쌍, 347,328 참가자-개월)가 한다. 순위는 공개 순위표(`summary.csv`)와, 월별 순자산·대략 포지션은 월별 기록이 있는 작업 컴퓨터에서 `monthly_records.csv`와 따로 계산해 대조한다.
 
 ## 5. 작업 원칙
 
@@ -336,11 +342,11 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (26건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 6전장 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임 8명 선택 가능)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 16건)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임은 자체 신호 6명, PM 결정 23번)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 20건, 이 중 `PublishedGameTest` 4건이 실제 `docs/game.html` 972쌍 전수 검증이며 월별 기록 대조 1건은 작업 컴퓨터에서만 돈다)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 26건·대결 게임 16건 포함 288건, 약 5분)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 26건·대결 게임 20건 포함 292건, 약 5분)
 - 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서
