@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v1.0</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v1.1</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -378,7 +378,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v1.0</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v1.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
@@ -652,14 +652,34 @@ var RATE_H_ASIA = { pct: "10%", name: "고금리", faces: "5·6", who: "엄지�
   face: "__ASSET_rate_H_asia_face__", banner: "__ASSET_rate_H_asia_banner__",
   lines: ["아시아도 10%입니다. 엄지 척! 👍", "현금 든 분들 축하드려요~ 빚진 분들은… 화이팅!", "웃으면서 올립니다. 10% 빔!"] };
 var ASIA_FIELDS = { NIKKEI225: true, HSI: true, KOSPI: true };
-function rateOf(c) { return c === "H" && S && ASIA_FIELDS[S.field] ? RATE_H_ASIA : RATE[c]; }
+/* 10%는 주사위 눈에 따라 표정이 갈린다: 5 = 웃으며 엄지척, 6 = 버럭 삿대질. 금리는 똑같이 10%다(대사는 지어낸 것). */
+var RATE_H_SMILE = { pct: "10%", name: "고금리", faces: "5", who: "엄지척 매파 (패러디)", bg: "#b3122b",
+  face: "__ASSET_rate_H_smile_face__", banner: "__ASSET_rate_H_smile_banner__",
+  lines: ["10%입니다. 다 여러분 잘되라고요! 👍", "현금 들고 오신 분? 아주 훌륭해요!", "웃고 있지만 내릴 생각은 없습니다."] };
+var RATE_H_ASIA_ANGRY = { pct: "10%", name: "고금리", faces: "6", who: "버럭 아시아 매파 (패러디)", bg: "#b3122b",
+  face: "__ASSET_rate_H_asia_angry_face__", banner: "__ASSET_rate_H_asia_angry_banner__",
+  lines: ["거기 빚진 분! 10%입니다!", "공짜 돈 잔치는 끝났다. 10% 빔!", "이자 내는 날, 잊지 마시오!"] };
+/* 한 판에서 1%가 두 번째(또는 세 번째)로 나오면 침팬지 떼가 몰려온다. 금리는 똑같이 1%다. */
+var RATE_L_PARTY = { pct: "1%", name: "저금리", faces: "1·2", who: "침팬지 떼 파티", bg: "#1f7a2a",
+  face: "__ASSET_rate_L_party_face__", banner: "__ASSET_rate_L_party_banner__",
+  lines: ["1% 또 나왔다! 다 모여라 우끼끼! 🎉", "친구들 불러! 돈 더 찍어! 💸", "이자가 또 공짜! 바나나 파티다! 🍌"] };
+function lowCount(k) { return S.dice.slice(0, k + 1).filter(function (d) { return faceCode(d) === "L"; }).length; }
+/* n = 주사위 눈, k = 몇 번째 구간(0부터). 둘 다 모르는 곳(1단계 규칙 소개)에서는 대표 그림을 쓴다. */
+function rateOf(c, n, k) {
+  if (c === "L" && k !== undefined && lowCount(k) >= 2) return RATE_L_PARTY;
+  if (c !== "H") return RATE[c];
+  var asia = !!(S && ASIA_FIELDS[S.field]);
+  if (n === 5) return asia ? RATE_H_ASIA : RATE_H_SMILE;
+  if (n === 6) return asia ? RATE_H_ASIA_ANGRY : RATE.H;
+  return asia ? RATE_H_ASIA : RATE.H;
+}
 function faceCode(n) { return n <= 2 ? "L" : n <= 4 ? "M" : "H"; }
 /* PM이 준 그림(1%·10% 캐릭터)은 data URI로 들어 있다. SVG 안에 넣어 도트 느낌 그대로(pixelated) 키운다. */
 function svgImg(src, w, h) {
   return '<svg class="px" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true"><image class="pximg" href="' + src + '" width="' + w + '" height="' + h + '"/></svg>';
 }
-function rp(c, size) {
-  var r = rateOf(c);
+function rp(c, size, n, k) {
+  var r = rateOf(c, n, k);
   if (r.face) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + r.bg + ';padding:0;overflow:hidden">' + svgImg(r.face, 96, 96) + "</span>";
   return por(c, size, RATE[c].bg);
 }
@@ -718,12 +738,20 @@ var SFX = (function () {
     g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(master); src.start(t); src.stop(t + dur + 0.03);
   }
+  /* 심장이 한 번 "쿵": 낮은 세모파(울림) + 네모파·잡음(작은 스피커에서도 들리는 중음) */
+  function thump(at, dur, vol) {
+    tone(170, at, dur, "triangle", vol, 60); tone(230, at, dur * 0.55, "square", vol * 0.45, 90);
+    noise(at, dur * 0.6, vol * 1.3, 950);
+  }
   function seq(notes, step, type, vol, start) { notes.forEach(function (n, i) { if (n) tone(n, (start || 0) + i * step, step * 0.92, type, vol); }); }
   var SOUNDS = {
     click: function () { tone(988, 0, 0.045, "square", 0.3); tone(1480, 0.045, 0.06, "square", 0.28); },           // 삐빅
     select: function () { tone(1175, 0, 0.045, "square", 0.32); tone(1760, 0.05, 0.08, "square", 0.3); },
     tick: function () { tone(1400, 0, 0.022, "square", 0.12); },
     hit: function () { noise(0, 0.07, 0.4, 2600); tone(330, 0, 0.11, "square", 0.3, 110); tone(165, 0.05, 0.09, "square", 0.18, 70); },   // 퍽!                                                     // 컴퓨터 고르는 룰렛
+    /* 심장박동(쿵-쿵). 휴대폰 스피커는 아주 낮은 소리를 못 내므로 thump()가 중음(300~900Hz)도 섞는다. 1 = 경상(가볍게), 2 = 중상(크고 묵직하게) */
+    beat1: function () { thump(0, 0.11, 1.1); thump(0.2, 0.1, 0.7); },
+    beat2: function () { thump(0, 0.17, 1.6); thump(0.28, 0.17, 1.1); },
     dice: function () {                                                                                               // 따다다닥-
       for (var i = 0; i < 13; i++) { tone(500 + Math.random() * 500, i * 0.068, 0.025, "square", 0.22); noise(i * 0.068, 0.02, 0.12, 4000); }
       tone(330, 0.9, 0.06, "square", 0.3); noise(0.9, 0.08, 0.25, 1500);
@@ -905,7 +933,7 @@ function cpuPick() {
    아래: 나 vs 컴퓨터 실시간 중계 카드 2장 + 6명 미니 순위 띠 */
 function slotHTML(f, k) {
   var r = segRange(f, k), n = S.dice[k], cls = n ? " done" : (k === S.dice.length ? " on" : "");
-  return '<div class="slot' + cls + '">' + (n ? rp(faceCode(n), "sm") : "") + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
+  return '<div class="slot' + cls + '">' + (n ? rp(faceCode(n), "sm", n, k) : "") + dieHTML(n, "sm") + '<div><div class="yr">' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
     '</div><div class="rt">' + (n ? rateTag(faceCode(n)) : "?") + "</div></div></div>";
 }
 function stage3() {
@@ -969,8 +997,9 @@ function roll() {
     clearInterval(timer);
     var c = faceCode(n);
     SFX.play("rate" + c);
-    S.dice.push(n); S.lines.push(rnd(rateOf(c).lines.length)); save();
+    S.dice.push(n);
     var k = S.dice.length - 1;
+    S.lines.push(rnd(rateOf(c, n, k).lines.length)); save();
     rollerSay(k);
     document.getElementById("slots").innerHTML = [0, 1, 2].map(function (j) { return slotHTML(f, j); }).join("");
     if (race) race.redraw();
@@ -980,14 +1009,14 @@ function roll() {
 /* 금리 캐릭터 컷인: 차트 위에 2초 크게 → 그 구간 썸네일로 날아가 작아진다 */
 /* 금리 캐릭터 컷인: 「1위 등극」 팝업처럼 화면 한가운데 크게 띄운다(차트 밖) → 2초 뒤 그 구간 썸네일로 날아간다 */
 function presentRate(k, cb) {
-  var n = S.dice[k], c = faceCode(n), r = rateOf(c), line = r.lines[(S.lines[k] || 0) % r.lines.length];
+  var n = S.dice[k], c = faceCode(n), r = rateOf(c, n, k), line = r.lines[(S.lines[k] || 0) % r.lines.length];
   var who = '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>";
   var L = fxLayer(); L.querySelectorAll(".fxcut, .fxdim").forEach(function (x) { x.remove(); });
   var dim = document.createElement("div"); dim.className = "fxdim"; L.appendChild(dim);
   var layer = document.createElement("div"); layer.className = "fxcut"; L.appendChild(layer);
   layer.innerHTML = r.banner
     ? '<div class="cutin c-' + c + '" id="cutin">' + svgImg(r.banner, 436, 236) + who + '<div class="bubble">' + esc(line) + "</div></div>"
-    : '<div class="cutin c-' + c + ' plain" id="cutin"><div class="plainart">' + rp(c, "xl") + "</div>" + who + '<div class="bubble">' + esc(line) + "</div></div>";
+    : '<div class="cutin c-' + c + ' plain" id="cutin"><div class="plainart">' + rp(c, "xl", n, k) + "</div>" + who + '<div class="bubble">' + esc(line) + "</div></div>";
   var box = document.getElementById("chartBox");
   later(function () {
     var el = document.getElementById("cutin"), slots = document.getElementById("slots");
@@ -1086,6 +1115,8 @@ function indexSeries(f) {
   return out;
 }
 function makeRace(f) {
+  /* 내 용사의 고통 단계(0 기본 · 1 경상 · 2 중상)에 따른 경주 속도 배율과 심장박동 간격(ms). 컴퓨터 용사가 다친 것은 상관없다. */
+  var PAIN_SPEED = [1, 0.5, 0.2], PAIN_BEAT = [0, 850, 1150];
   var R = { speed: 2, playing: false, combo: f.combos[codeOf(S.dice)], i: 0, end: 0, acc: 0, last: 0, raf: 0, done: null, log: [],
     holdUntil: 0, leader: null, leadFxAt: -99, talk: {}, stats: null };
   R.hold = function (ms) { R.holdUntil = performance.now() + ms; };
@@ -1293,11 +1324,22 @@ function makeRace(f) {
       document.getElementById("pg" + k).style.width = (p * 100) + "%";
     }
   }
+  /* 내 용사가 파산한 뒤에는 0(제 속도, 박동 없음): 남은 구간은 구경만 하므로 늘어지지 않게 한다 */
+  function painStage(i) { var st = R.stats[S.me]; return st.bj >= 0 && i >= st.bj ? 0 : st.hurt.s[i]; }
+  function heartbeat(t) {
+    var p = painStage(R.i);
+    if (p !== R.pain) { R.pain = p; R.beatAt = t + 300; }                        /* 단계가 바뀌면 "퍽!" 소리와 겹치지 않게 조금 뒤부터 */
+    if (!p || t < R.beatAt) return;
+    R.beatAt = t + PAIN_BEAT[p]; SFX.play("beat" + p);
+    var por = cards.me.querySelector(".dpor .por");
+    if (!REDUCED && por && por.animate) por.animate([{ transform: "scale(1)" }, { transform: "scale(" + (p === 2 ? 1.08 : 1.04) + ")" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+  }
   function frame(t) {
     if (!R.playing) return;
     if (!R.last) R.last = t;
     if (t < R.holdUntil) { R.last = t; R.raf = requestAnimationFrame(frame); return; }   // 파산·1위 팝업 동안 잠깐 멈춤
-    R.acc += (t - R.last) * R.speed * (t < (R.slowUntil || 0) ? 0.25 : 1); R.last = t;   // 첫 중상 입원 때 0.5초 느리게
+    heartbeat(t);
+    R.acc += (t - R.last) * R.speed * Math.min(PAIN_SPEED[painStage(R.i)], t < (R.slowUntil || 0) ? 0.25 : 1); R.last = t;   // 다치면 느리게(첫 중상 입원 때는 누구든 0.5초 느리게)
     while (R.acc >= 90 && R.i < R.end) { R.acc -= 90; R.i++; draw(R.i); if (R.holdUntil > t) { R.acc = 0; break; } }
     if (R.i >= R.end) { R.finish(); return; }
     R.raf = requestAnimationFrame(frame);
@@ -1306,7 +1348,7 @@ function makeRace(f) {
   R.redraw = function () { drawChart(R.i); };
   R.jump = function (i) { R.i = i; draw(i, true); };
   R.run = function (a, b, cb) {
-    R.i = a; R.end = b; R.done = cb; draw(a, true); R.playing = true; R.last = 0; R.acc = 0;
+    R.i = a; R.end = b; R.done = cb; draw(a, true); R.playing = true; R.last = 0; R.acc = 0; R.pain = 0;
     document.getElementById("skipBtn").disabled = false; R.raf = requestAnimationFrame(frame);
   };
   R.stop = function () { R.playing = false; cancelAnimationFrame(R.raf); window.removeEventListener("resize", onResize); };
@@ -1352,7 +1394,7 @@ function stage4() {
   return "<h2>4. 승부</h2>" +
     '<div class="card verdict ' + V.cls + '"><div class="big pop">' + V.t + '</div><div class="tagline">' + esc(V.lines[S.vline || 0] || V.lines[0]) + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
     (me.rank === 1 ? '<div class="stamp good">👑 전장 정복! ' + HEROES.length + '명 중 1위</div>' : me.status === "bankrupt" ? '<div class="stamp bad">💀 내 용사 파산</div>' : "") +
-    '<div class="path">' + S.dice.map(function (n, k) { var c = faceCode(n); return "<span>" + rp(c, "sm") + (k + 1) + "구간 🎲" + n + " " + rateTag(c) + "</span>"; }).join("") + "</div></div>" +
+    '<div class="path">' + S.dice.map(function (n, k) { var c = faceCode(n); return "<span>" + rp(c, "sm", n, k) + (k + 1) + "구간 🎲" + n + " " + rateTag(c) + "</span>"; }).join("") + "</div></div>" +
     '<div class="card" style="margin-top:12px"><h3>⚖️ 최종 줄다리기</h3><div class="note">두 용사의 마지막 달 순자산 몫. 50:50에서 시작했다.</div>' + tugHTML("tugEnd", endShare(combo)) + "</div>" +
     '<div class="face">' + face(me, "me", res === "l") + face(cpu, "cpu", res === "w") + "</div>" +
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
