@@ -316,11 +316,28 @@ class BuildDashboardTest(unittest.TestCase):
     def test_kospi_is_fifth_battlefield(self):
         bf = build_dashboard.BATTLEFIELDS
         self.assertEqual((bf["KOSPI"]["order"], bf["KOSPI"]["label"], bf["KOSPI"]["era"]), (5, "코스피", "한국의 시대"))
-        self.assertEqual([bf[c]["order"] for c in ("KOSDAQ", "GOLD", "OIL", "NASDAQ100")], [6, 7, 8, 9])
         orders = [v["order"] for v in bf.values()]
         self.assertEqual(len(orders), len(set(orders)))
         self.assertEqual(sorted(bf, key=lambda c: bf[c]["order"])[:5],
                          ["SP500TR", "NIKKEI225", "AMZN", "HSI", "KOSPI"])
+
+    def test_gold_is_sixth_battlefield(self):
+        bf = build_dashboard.BATTLEFIELDS
+        self.assertEqual((bf["GOLD"]["order"], bf["GOLD"]["label"], bf["GOLD"]["era"]), (6, "황금", "연금술의 시대"))
+        self.assertEqual(bf["GOLD"]["keywords"], ["황금", "금(", "GOLD", "XAU", "연금술"])
+        self.assertEqual([bf[c]["order"] for c in ("KOSDAQ", "OIL", "NASDAQ100")], [7, 8, 9])
+        self.assertEqual(sorted(bf, key=lambda c: bf[c]["order"]),
+                         ["SP500TR", "NIKKEI225", "AMZN", "HSI", "KOSPI", "GOLD", "KOSDAQ", "OIL", "NASDAQ100"])
+        # 앞 전장의 사전 예측 제목이 황금 전장으로 잘못 잡히지 않는다
+        self.assertEqual(build_dashboard.detect_asset("# 「한국의 시대(코스피)」 사전 예측"), "KOSPI")
+        self.assertEqual(build_dashboard.detect_asset("# 6전장 「연금술의 시대(황금, XAU/USD)」 사전 예측"), "GOLD")
+
+    def test_field_tabs_layout_six_battlefields(self):
+        """전장 탭: 넓은 화면은 전장 수만큼 한 줄, 900px 이하 3칸, 600px 이하 2칸(6전장 = 3×2, 2×3)."""
+        tpl = (ROOT / "scripts" / "dashboard_template.html").read_text(encoding="utf-8")
+        self.assertIn("#fieldTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);", tpl)
+        self.assertIn("@media (max-width: 900px) { #fieldTabs { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } }", tpl)
+        self.assertIn("@media (max-width: 600px) { #fieldTabs { grid-template-columns: repeat(2, minmax(0, 1fr));", tpl)
 
     # ------------------------------------------------ 구역 순서·전장 소감
 
@@ -398,8 +415,10 @@ class PublishedDashboardTest(unittest.TestCase):
             self.assertNotIn("v1.0", r["folder"])
             self.assertNotIn("무이자", r["rate_label"])
         titles = [b["title"] for b in data["battlefields"]]
-        self.assertGreaterEqual(len(titles), 3)
-        self.assertEqual(titles, ["1전장 미국", "2전장 니케이225", "3전장 아마존", "4전장 항셍", "5전장 코스피"][:len(titles)])
+        self.assertEqual(titles, ["1전장 미국", "2전장 니케이225", "3전장 아마존", "4전장 항셍", "5전장 코스피", "6전장 황금"])
+        self.assertEqual(data["battlefields"][5]["era"], "연금술의 시대")
+        self.assertEqual(len(data["runs"]), 18)                  # 6전장 × 3금리환경
+        self.assertTrue(all(r["rules"] == "v1.7" and r["monthly"] for r in data["runs"]))
         for asset in [b["code"] for b in data["battlefields"]]:
             rates = sorted(r["borrow_rate"] for r in data["runs"] if r["asset"] == asset)
             self.assertEqual(rates, [0.01, 0.05, 0.10], asset)

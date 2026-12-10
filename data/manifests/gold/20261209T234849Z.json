@@ -1,0 +1,263 @@
+{
+  "run_id": "20261209T234849Z",
+  "created_utc": "2026-12-09T23:48:49Z",
+  "rules_version": 1,
+  "us_run_id": "20261128T050030Z",
+  "script_sha256": "2853a6d643d7dcb4409c08057074643b167634b1fcdd5eb317fc9bd38b36c9ba",
+  "metadata": {
+    "asset": "GOLD",
+    "index_name": "International Gold Spot Price",
+    "index_basis": "price",
+    "symbol": "XAU/USD",
+    "currency": "USD",
+    "unit": "USD/oz",
+    "market": "OTC",
+    "dividends_included": false,
+    "interest_included": false,
+    "primary_source": "CNBC/Refinitiv XAU= (1999-12-21 이후), XAU=X (1999-12-21 이전)",
+    "first_month": "1997-01",
+    "last_month": "2026-10",
+    "rebalancing_calendar": "CNBC/Refinitiv 현물의 각 월 마지막 월~금 관측일 D_t",
+    "sp500_alignment": "prior_nyse_close",
+    "junk_alignment": "latest_before",
+    "limitations": [
+      "CNBC 일봉의 EST5EDT 공급자 날짜를 따른다. 토·일 관측은 제외한다. NYSE 비개장 평일은 휴일 비교 기준일 뿐 현물 휴장일을 뜻하지 않는다.",
+      "현물 관측 시각이 같은 날짜 NYSE 16:00 ET 마감 이후인지 확인할 수 없어 리밸런싱일보다 앞선 마지막 NYSE 종가를 쓴다.",
+      "ICE OAS는 리밸런싱일보다 앞선 최신 비공백 관측값을 쓰며 리밸런싱 전에 공개됐다고 가정한다.",
+      "CNBC @GC.1과 Yahoo GC=F는 COMEX 금 선물로 현물과 마감 시각, 베이시스 및 롤 시점이 다를 수 있다. DataHub World Bank/LBMA 월평균은 현물 종가의 월 산술평균과 비교한다. Yahoo GLD는 비용을 반영하는 금 ETF로 월말 가격수익률만 비교한다.",
+      "선물 일별 종가는 같은 날짜끼리, 월말 종가는 각 출처의 해당 월 마지막 비공백 종가끼리 대조한다.",
+      "일별 극단 움직임은 같은 두 관측일의 선물 수익률로 대조한다. 선물이 없는 구간의 월평균 대조는 일별 움직임을 독립 확인하지 못한다.",
+      "역사 구간 최대낙폭은 일별 종가, 기간 수익률은 구간 첫 종가 대비 마지막 종가로 계산한다. 절댓값 100% 이상의 통계와 구간 수익률은 정수 퍼센트로 표시한다."
+    ]
+  },
+  "sources": {
+    "cnbc_xau": {
+      "url": "https://ts-api.cnbc.com/harmony/app/bars/XAU%3D/1D/19970101000000/20261101000000/adjusted/EST5EDT.json",
+      "http_status": 200,
+      "reason": "primary_source",
+      "evidence": []
+    },
+    "cnbc_xau_prefix": {
+      "url": "https://ts-api.cnbc.com/harmony/app/bars/XAU%3DX/1D/19970101000000/20261101000000/adjusted/EST5EDT.json",
+      "http_status": 200,
+      "reason": "historical_prefix",
+      "evidence": []
+    },
+    "cnbc_gc": {
+      "url": "https://ts-api.cnbc.com/harmony/app/bars/@GC.1/1D/19970101000000/20261101000000/adjusted/EST5EDT.json",
+      "http_status": 200,
+      "reason": "validation_source",
+      "evidence": []
+    },
+    "yahoo_gc": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?period1=852076800&period2=1793491200&interval=1d",
+      "http_status": 200,
+      "reason": "validation_source",
+      "evidence": []
+    },
+    "datahub": {
+      "url": "https://datahub.io/core/gold-prices/r/monthly.csv",
+      "http_status": 200,
+      "reason": "validation_source",
+      "evidence": []
+    },
+    "yahoo_gld": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GLD?period1=852076800&period2=1793491200&interval=1d",
+      "http_status": 200,
+      "reason": "validation_source",
+      "evidence": []
+    },
+    "stooq": {
+      "url": "https://stooq.com/q/d/l/?s=xauusd&i=d",
+      "http_status": 200,
+      "reason": "anti_bot_js_pow_challenge",
+      "evidence": [
+        "/__verify",
+        "SHA-256"
+      ]
+    }
+  },
+  "inputs": {
+    "data/manifests/20261128T050030Z.json": "28845f72e9895bbf574ad557b2cf7381a7dcaf896705c8ef17f0192536b7c382",
+    "data/processed/versions/20261128T050030Z/junk_spread_daily.csv": "7278c28af29e4461b78eba3fe0c8b1afe15619d9e00a5cd74ddc6d58022f1c42",
+    "data/processed/versions/20261128T050030Z/sp500tr.csv": "b98c78de0d38c6736a79a58c09a6eeb53bbe40d903f9aacbb486fec79ab1388a",
+    "data/raw/gold/cnbc_xau_20261209T234849Z.json": "3a7bb4f9cca0f4ee8cdb6e7fb2eebb2bf0f8dbfca1af3792f9a9d3db5056ea61",
+    "data/raw/gold/cnbc_xau_prefix_20261209T234849Z.json": "b3fb394bb9d358dbfc14505663d005e74c708ecdea143d466277a2c818fb6c7d",
+    "data/raw/gold/cnbc_gc_20261209T234849Z.json": "29edad3db42416868dc823994443486b579cc88d3eb54be3d29b3ac85cb7a3c5",
+    "data/raw/gold/yahoo_gc_20261209T234849Z.json": "3a07efdb8034204b0044cb72a7ed9c3befd5cb88c7edc0c9e6bf6e6b19e38bff",
+    "data/raw/gold/datahub_20261209T234849Z.csv": "f2a3b3655a7a9d8016fd777b8574a6a68967e810486d617fd9ffb2f6ea875aa2",
+    "data/raw/gold/yahoo_gld_20261209T234849Z.json": "52d1fef09abb3110167997ce7dbbe4dc2fda2444fae53e8913d3f802a0ab38c7",
+    "data/raw/gold/stooq_20261209T234849Z.html": "0d215bbfdff6eee3e7a0bc492c6baddb0de638c1761633b27cc157d6937c4a35"
+  },
+  "outputs": {
+    "data/processed/gold/versions/20261209T234849Z/gold_daily.csv": "b9191ea84d2a32aecbbedfbcec5318da73bfca1decb9bf70ba609b4f0ec8543f",
+    "data/processed/gold/versions/20261209T234849Z/monthly.csv": "48f787a4e35e8f75a84270194e1dd52272ef0d1fff151b84d5aebf68f172c789",
+    "data/processed/gold/versions/20261209T234849Z/monthly_audit.csv": "0a69c73bc696ca00b99ded0629c2040ad9ca2561bd96d567a2aa26141e024250"
+  },
+  "checks": {
+    "trading_days": 7761,
+    "months": 358,
+    "missing_months": 0,
+    "nonfinite_closes": 0,
+    "negative_closes": 0,
+    "zero_closes": 0,
+    "first_session": "1997-01-02",
+    "last_session": "2026-10-30",
+    "first_month_end": "1997-01-31",
+    "last_month_end": "2026-10-30",
+    "junk_observed_strictly_prior_months": 358,
+    "sp500_observed_strictly_prior_months": 358,
+    "calendar": {
+      "weekday_observations": {
+        "mon": 1549,
+        "tue": 1554,
+        "wed": 1553,
+        "thu": 1554,
+        "fri": 1551,
+        "sat": 0,
+        "sun": 0
+      },
+      "weekend_observations": 0,
+      "weekend_month_ends": 0,
+      "calendar_month_end_observations": 255,
+      "weekdays_without_observations": 22,
+      "nyse_closed_weekdays_with_observations": 256,
+      "nyse_closed_weekdays_without_observations": 22,
+      "nyse_open_weekdays_without_observations": 0
+    },
+    "excluded_weekend_bars": {
+      "cnbc_xau": 81,
+      "cnbc_xau_prefix": 7,
+      "cnbc_gc": 4
+    },
+    "spot_merge": {
+      "switch_date": "1999-12-21",
+      "prefix_observations": 771,
+      "primary_observations": 6990,
+      "seam": {
+        "first_date": "1999-12-21",
+        "last_date": "1999-12-31",
+        "exact_match_count": 9
+      },
+      "overlap": {
+        "count": 6609,
+        "median_abs_diff_pct": 0.0,
+        "p95_abs_diff_pct": 0.02128,
+        "max_abs_diff_pct": 0.611896,
+        "first_date": "1999-12-21",
+        "last_date": "2026-05-27",
+        "exact_match_count": 5549,
+        "different_close_count": 1060
+      }
+    },
+    "cross_verification": {
+      "gc_daily": {
+        "count": 6568,
+        "median_abs_diff_pct": 0.15932,
+        "p95_abs_diff_pct": 0.951873,
+        "max_abs_diff_pct": 5.761223
+      },
+      "gc_month_ends": {
+        "count": 315,
+        "median_abs_diff_pct": 0.151774,
+        "p95_abs_diff_pct": 0.888942,
+        "max_abs_diff_pct": 2.499208,
+        "same_date_count": 308,
+        "monthly_return_count": 314,
+        "monthly_return_correlation_pct": 99.321645
+      },
+      "cnbc_gc_daily": {
+        "count": 7512,
+        "median_abs_diff_pct": 0.185628,
+        "p95_abs_diff_pct": 1.43892,
+        "max_abs_diff_pct": 8.583297
+      },
+      "cnbc_gc_month_ends": {
+        "count": 358,
+        "median_abs_diff_pct": 0.194448,
+        "p95_abs_diff_pct": 1.541624,
+        "max_abs_diff_pct": 4.46409,
+        "same_date_count": 353,
+        "monthly_return_count": 357,
+        "monthly_return_correlation_pct": 99.251475
+      },
+      "cnbc_gc_pre_yahoo_daily": {
+        "count": 903,
+        "median_abs_diff_pct": 0.1404,
+        "p95_abs_diff_pct": 0.458891,
+        "max_abs_diff_pct": 1.417526
+      },
+      "cnbc_gc_pre_yahoo_month_ends": {
+        "count": 43,
+        "median_abs_diff_pct": 0.123588,
+        "p95_abs_diff_pct": 0.466137,
+        "max_abs_diff_pct": 0.476677,
+        "same_date_count": 42,
+        "monthly_return_count": 42,
+        "monthly_return_correlation_pct": 99.808429
+      },
+      "datahub_monthly_means": {
+        "count": 358,
+        "median_abs_diff_pct": 0.089458,
+        "p95_abs_diff_pct": 0.394744,
+        "max_abs_diff_pct": 1.017423
+      },
+      "datahub_pre_gc_monthly_means": {
+        "count": 43,
+        "median_abs_diff_pct": 0.095373,
+        "p95_abs_diff_pct": 0.34798,
+        "max_abs_diff_pct": 0.553901
+      },
+      "gld_month_ends": {
+        "count": 264,
+        "monthly_return_count": 263,
+        "monthly_return_correlation_pct": 99.898782
+      }
+    },
+    "extreme_daily_moves_over_10pct": 1,
+    "extreme_moves": [
+      {
+        "previous_date": "2008-09-16",
+        "date": "2008-09-17",
+        "spot_return_pct": 10.951064,
+        "datahub_monthly_average_return_pct": null,
+        "gc_return_pct": 9.027685,
+        "cnbc_gc_return_pct": 8.638776
+      }
+    ],
+    "historical_drawdowns": {
+      "trough_1999_2001": {
+        "first_date": "1999-01-04",
+        "last_date": "2001-12-31",
+        "peak_date": "1999-10-05",
+        "trough_date": "2001-04-02",
+        "drawdown_pct": -21.687117,
+        "period_return_pct": -3
+      },
+      "bull_2000_2011": {
+        "first_date": "2000-01-03",
+        "last_date": "2011-12-30",
+        "peak_date": "2008-03-17",
+        "trough_date": "2008-11-12",
+        "drawdown_pct": -29.132994,
+        "period_return_pct": 442
+      },
+      "correction_2011_2015": {
+        "first_date": "2011-01-03",
+        "last_date": "2015-12-31",
+        "peak_date": "2011-09-05",
+        "trough_date": "2015-12-17",
+        "drawdown_pct": -44.635833,
+        "period_return_pct": -25
+      },
+      "surge_2020_2026": {
+        "first_date": "2020-01-01",
+        "last_date": "2026-10-30",
+        "peak_date": "2026-01-28",
+        "trough_date": "2026-10-30",
+        "drawdown_pct": -28.457193,
+        "period_return_pct": 155
+      }
+    }
+  }
+}

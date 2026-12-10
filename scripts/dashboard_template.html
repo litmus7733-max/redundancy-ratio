@@ -62,13 +62,13 @@ window.addEventListener("error", function (ev) {
   .tab small { color: var(--muted); margin-left: 4px; }
   .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
   .tab[aria-selected="true"] small { color: inherit; opacity: 0.85; }
-  /* 전장 탭은 늘어나도 가려지지 않게 줄을 바꾼다. 좁은 화면은 두 칸씩, 시대 이름은 아랫줄 */
-  #fieldTabs { flex-wrap: wrap; overflow: visible; }
-  @media (max-width: 600px) {
-    #fieldTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
-    #fieldTabs .tab { border-radius: 12px; padding: 7px 8px; white-space: normal; word-break: keep-all; }
-    #fieldTabs .tab small { display: block; margin-left: 0; }
-  }
+  /* 전장 탭은 같은 너비 칸으로 나눈다(6전장: 넓은 화면 한 줄 6칸, 중간 화면 3칸 × 2줄, 좁은 화면 2칸 × 3줄).
+     넓은 화면은 전장 수만큼 한 줄로 자동 분할(grid-auto-flow: column). 시대 이름은 아랫줄 */
+  #fieldTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); overflow: visible; }
+  #fieldTabs .tab { border-radius: 12px; padding: 7px 8px; white-space: normal; word-break: keep-all; text-align: center; }
+  #fieldTabs .tab small { display: block; margin-left: 0; }
+  @media (max-width: 900px) { #fieldTabs { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { #fieldTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; } }
   .meta { color: var(--muted); font-size: 0.85rem; margin: 10px 2px 0; }
   .notice { background: var(--chip); border-radius: 10px; padding: 10px 12px; font-size: 0.88rem; color: var(--muted); margin-top: 10px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }

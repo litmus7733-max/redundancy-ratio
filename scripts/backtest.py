@@ -34,8 +34,11 @@ v1.6 공식 시나리오는 기존 junk_spread 신호와 매수·매도가 가�
 스프레드를 소수 비율 js_ratio 로 표기할 때 −0.50 + (40/3) × (js_ratio − 0.03)과 같다.
 HSI 전장은 v1.6의 전장 로더를 사용하고 홍콩과 미국의 마감 시차를 실행 가정에 기록한다.
 v1.7은 기다려전문가의 신호를 확정 SP500TR 일별 종가에서 고른다. 미국·아마존은 리밸런싱일
-당일 또는 그 이전, 니케이225·항셍·코스피는 리밸런싱일 이전 마지막 NYSE 종가를 사용한다.
+당일 또는 그 이전, 니케이225·항셍·코스피·황금은 리밸런싱일 이전 마지막 NYSE 종가를 사용한다.
 시나리오 시작 월부터 선정한 월별 관측점으로 고점을 추적한다. 같은 YYYY-MM 매칭은 v1.5·v1.6 재현에만 쓴다.
+황금(GOLD)은 배당·이자가 없는 CNBC/Refinitiv 장외 현물 가격(XAU/USD, USD/oz)이다.
+1999-12-21부터 XAU=, 그 전에는 XAU=X를 사용하고 각 월 마지막 월~금 관측일에 리밸런싱한다.
+기다려전문가는 prior_nyse_close, JS는 latest_before로 리밸런싱일 이전 신호를 고른다.
 """
 
 import argparse
@@ -88,6 +91,12 @@ ASSETS = {
         "price_col": "kospi",
         "sp500_alignment": "prior_nyse_close",
     },
+    "GOLD": {
+        "manifest_rel": "data/manifests/gold/{run_id}.json",
+        "monthly_rel": "data/processed/gold/versions/{run_id}/monthly.csv",
+        "price_col": "gold",
+        "sp500_alignment": "prior_nyse_close",
+    },
 }
 
 STYLES = {"restrained": "절제형", "patient": "인내형"}
@@ -133,6 +142,16 @@ def assumptions_for(start_month, has_rate_schedule=False, sp500_start_month=None
             "시차 기준으로 삼는다. KRX 마감은 같은 날짜 NYSE 마감보다 이르다. "
             "JS 계열은 KRX 월말 거래일보다 앞선 날짜의 최신 비공백 미국 정크 스프레드를 사용한다. "
             "서울 마감 전에 공개됐다고 가정한다(전체 기간 확인 안 됨)."
+        )
+    if asset == "GOLD":
+        assumptions[0] = (
+            "GOLD는 배당·이자가 없는 장외 현물 가격(XAU/USD, USD/oz)이다. "
+            "CNBC/Refinitiv의 XAU=를 1999-12-21부터, XAU=X를 그 전까지 사용한다. "
+            "각 월 마지막 월~금 관측일을 리밸런싱일 D_t로 쓴다. "
+            "관측 시각이 NYSE 16:00 ET 마감 이후인지 확인할 수 없어 기다려전문가는 "
+            "D_t 이전의 마지막 NYSE 종가(prior_nyse_close)를 사용한다. "
+            "JS 계열은 D_t보다 앞선 최신 비공백 미국 정크 스프레드(latest_before)를 사용하며 "
+            "리밸런싱 전에 공개됐다고 가정한다(전체 기간 확인 안 됨)."
         )
     if has_rate_schedule:
         assumptions.append(

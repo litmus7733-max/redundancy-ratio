@@ -35,6 +35,7 @@ SCENARIO_V14 = REPO / "scenarios" / "v1.4.json"
 NIKKEI_RUN_ID = "20261205T024704Z"
 HSI_RUN_ID = "20261209T000358Z"
 KOSPI_RUN_ID = "20261209T093248Z"
+GOLD_RUN_ID = "20261209T234849Z"
 SP500_RUN_ID = "20261128T050030Z"
 WAITER = {
     "short": "기다려전문가", "name": "기다려전문가", "style": "patient",
@@ -713,7 +714,7 @@ class TestScenarioValidation(unittest.TestCase):
     def test_sp500_alignment_must_match_battlefield(self):
         for asset, alignment in (("SP500TR", "same_session"), ("AMZN", "same_session"),
                                  ("NIKKEI225", "prior_nyse_close"), ("HSI", "prior_nyse_close"),
-                                 ("KOSPI", "prior_nyse_close")):
+                                 ("KOSPI", "prior_nyse_close"), ("GOLD", "prior_nyse_close")):
             wrong = "prior_nyse_close" if alignment == "same_session" else "same_session"
             for invalid in (wrong, "unknown", [], None):
                 with self.subTest(asset=asset, invalid=invalid), self.assertRaisesRegex(bt.InputError, "sp500_alignment"):
@@ -1723,6 +1724,96 @@ class TestKospiScenarioFiles(unittest.TestCase):
         self.assertIn("입력 파일 SHA-256 이 매니페스트와 다름", rejected.stderr)
 
 
+class TestGoldScenarioFiles(unittest.TestCase):
+    def test_scenarios_match_kospi_participants_and_confirmed_manifest(self):
+        directory = REPO / "scenarios"
+        manifest_path = REPO / bt.ASSETS["GOLD"]["manifest_rel"].format(run_id=GOLD_RUN_ID)
+        manifest = json.loads(manifest_path.read_bytes())
+        self.assertEqual(manifest["run_id"], GOLD_RUN_ID)
+        self.assertEqual(manifest["checks"]["spot_merge"]["overlap"]["count"], 6609)
+        self.assertEqual(manifest["checks"]["excluded_weekend_bars"],
+                         {"cnbc_xau": 81, "cnbc_xau_prefix": 7, "cnbc_gc": 4})
+        for number, rate in enumerate((0.01, 0.05, 0.10), start=1):
+            name = f"gold_r{number}"
+            with self.subTest(scenario=name):
+                scenario = bt.load_scenario(directory / f"{name}.json")
+                kospi = bt.load_scenario(directory / f"kospi_r{number}.json")
+                self.assertEqual((scenario["scenario_id"], scenario["asset"], scenario["data_run_id"]),
+                                 (name, "GOLD", GOLD_RUN_ID))
+                self.assertEqual((scenario["start_month"], scenario["end_month"]), ("1997-01", None))
+                self.assertEqual((scenario["borrow_rate"], scenario["cash_rate"]), (rate, rate))
+                self.assertEqual((scenario["participant_rules_version"], len(scenario["participants"])), ("v1.7", 11))
+                self.assertEqual(scenario["participants"], kospi["participants"])
+                for phrase in (*V17_DESCRIPTION_PHRASES, "XAU/USD", "USD/oz", "CNBC/Refinitiv",
+                               "XAU=를 1999-12-21부터", "XAU=X", "마지막 월~금 관측일",
+                               "latest_before", "prior_nyse_close", "16:00 ET"):
+                    self.assertIn(phrase, scenario["description"])
+
+    def test_gold_cli_and_reproduce(self):
+        scenario = bt.load_scenario(REPO / "scenarios" / "gold_r1.json")
+        days = ("1997-01-31", "1997-02-28", "1997-03-31")
+        env = CliEnv(prices=(100, 100, 150), spreads=(3, 6, 9), dates=days, base=scenario)
+        self.addCleanup(env.close)
+        env.write_sp500_daily([
+            ("1997-01-30", 100), ("1997-01-31", 140), ("1997-02-27", 75),
+            ("1997-02-28", 140), ("1997-03-28", 100), ("1997-03-31", 180),
+        ])
+        run_id = "20261209T000001Z"
+        command = env.run("--scenario", str(env.scenario), "--run-id", run_id)
+        self.assertEqual(command.returncode, 0, command.stderr)
+        result = env.dir / "results" / f"backtest_test_{run_id}"
+        metadata = json.loads((result / "run.json").read_bytes())
+        self.assertEqual((metadata["asset"], metadata["engine_version"]), ("GOLD", "1.7"))
+        self.assertEqual(metadata["input"]["sp500_alignment"], "prior_nyse_close")
+        for phrase in ("장외 현물", "XAU/USD", "USD/oz", "배당·이자가 없는", "CNBC/Refinitiv",
+                       "XAU=를 1999-12-21부터", "XAU=X", "마지막 월~금 관측일", "D_t",
+                       "16:00 ET", "latest_before", "prior_nyse_close"):
+            self.assertIn(phrase, " ".join(metadata["assumptions"]))
+        with (result / "monthly_records.csv").open(encoding="utf-8") as file:
+            waiter = by(list(csv.DictReader(file)), WAITER["short"])
+        for row, expected in zip(waiter, (0.30, 0.10, 0.30), strict=True):
+            self.assertAlmostEqual(float(row["target_rr"]), expected, places=12)
+        reproduced = env.run("--reproduce", str(result))
+        self.assertEqual(reproduced.returncode, 0, reproduced.stdout + reproduced.stderr)
+        self.assertIn("재현 성공", reproduced.stdout)
+
+    def test_confirmed_gold_latest_before_and_prior_nyse_close_across_all_358_months(self):
+        from datetime import date
+        from scripts import prepare_gold_data as gold
+
+        files = gold.output_paths(GOLD_RUN_ID)
+        if any(not (REPO / path).is_file() for path in (*files.values(), gold.US_DAILY, gold.common.US_JUNK)):
+            self.skipTest("GOLD 또는 미국 확정 자료가 이 컴퓨터에 없음")
+        manifest = json.loads((REPO / gold.MANIFESTS / f"{GOLD_RUN_ID}.json").read_bytes())
+        monthly, digest, path = bt.load_monthly(REPO, GOLD_RUN_ID, "GOLD")
+        self.assertEqual((path, digest), (files["monthly.csv"], manifest["outputs"][files["monthly.csv"]]))
+        self.assertEqual((monthly[0]["date"], monthly[-1]["date"]), ("1997-01-31", "2026-10-30"))
+        audit_path = files["monthly_audit.csv"]
+        audit_data = gold.common.checked_bytes(REPO, audit_path, manifest["outputs"][audit_path])
+        audit = list(csv.DictReader(io.StringIO(audit_data.decode())))
+        nyse, _, _ = bt.load_sp500_daily(REPO, SP500_RUN_ID)
+        junk_bytes = gold.common.checked_bytes(REPO, gold.common.US_JUNK, manifest["inputs"][gold.common.US_JUNK])
+        junk = {row["date"]: float(row["junk_spread"])
+                for row in csv.DictReader(io.StringIO(junk_bytes.decode())) if row["junk_spread"]}
+        alignment = bt.ASSETS["GOLD"]["sp500_alignment"]
+        matched = bt.align_sp500_drawdowns(monthly, nyse, alignment)
+        self.assertEqual(len(matched), 358)
+        self.assertEqual(len(audit), 358)
+        for result, row in zip(matched, audit, strict=True):
+            day = row["date"]
+            with self.subTest(date=day):
+                self.assertEqual(result["date"], day)
+                self.assertLess(date.fromisoformat(day).weekday(), 5)
+                expected_nyse = max(observed for observed, _ in nyse if observed < day)
+                expected_junk = max(observed for observed in junk if observed < day)
+                self.assertLess(result["sp500_signal_date"], day)
+                self.assertLess(row["junk_observed_date"], day)
+                self.assertEqual(result["sp500_signal_date"], expected_nyse)
+                self.assertEqual(row["sp500_observed_date"], expected_nyse)
+                self.assertEqual(row["junk_observed_date"], expected_junk)
+                self.assertEqual(result["spread"], junk[expected_junk])
+
+
 class TestNikkeiCli(unittest.TestCase):
     """니케이225 로더와 CLI를 임시 폴더의 합성 데이터로 검증한다."""
 
@@ -2308,8 +2399,8 @@ class TestRateSchedule(unittest.TestCase):
 
         directory = REPO / "scenarios" / "duel"
         paths = {p.stem: p for p in directory.glob("*.json")}
-        battlefields = ("us", "nk225", "amzn", "hsi", "kospi")
-        self.assertEqual(len(paths), 135)
+        battlefields = ("us", "nk225", "amzn", "hsi", "kospi", "gold")
+        self.assertEqual(len(paths), 162)
         self.assertEqual(set(paths), {f"duel_{bf}_{combo}" for bf in battlefields
                                       for combo in build_game.COMBOS})
         changed = {"scenario_id", "description", "borrow_rate", "cash_rate", "rate_schedule"}
@@ -2325,7 +2416,7 @@ class TestRateSchedule(unittest.TestCase):
                     self.assertEqual(sc["participant_rules_version"], "v1.7")
                     self.assertEqual([p["short"] for p in sc["participants"]], NINE + [WAITER["short"], NUNCHI["short"]])
                     self.assertEqual(sc["participants"][-1], NUNCHI)
-                    alignment = "prior_nyse_close" if bf in ("nk225", "hsi", "kospi") else "same_session"
+                    alignment = "prior_nyse_close" if bf in ("nk225", "hsi", "kospi", "gold") else "same_session"
                     self.assertEqual(sc["participants"][-2], waiter_with_alignment(alignment))
                     for phrase in (*V17_DESCRIPTION_PHRASES, alignment):
                         self.assertIn(phrase, sc["description"])

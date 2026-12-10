@@ -1,0 +1,36 @@
+{
+ "run_id": "20261209T235823Z",
+ "engine_version": "1.7",
+ "engine_sha256": "ae2bcc8925e54e84e15c0ccbcd202a6b415e3a545a7227e108eff86078e19dd4",
+ "scenario_id": "duel_gold_LMM",
+ "participant_rules_version": "v1.7",
+ "scenario_sha256": "a9d27b6186f868ce5824f6dcea793f312492987572e1be4ccbff30a80be417dd",
+ "data_run_id": "20261209T234849Z",
+ "asset": "GOLD",
+ "input": {
+  "data_file": "data/processed/gold/versions/20261209T234849Z/monthly.csv",
+  "data_sha256": "48f787a4e35e8f75a84270194e1dd52272ef0d1fff151b84d5aebf68f172c789",
+  "first_month": "1997-01-31",
+  "last_month": "2026-10-30",
+  "months": 358,
+  "sp500_signal_file": "data/processed/versions/20261128T050030Z/sp500tr.csv",
+  "sp500_signal_sha256": "b98c78de0d38c6736a79a58c09a6eeb53bbe40d903f9aacbb486fec79ab1388a",
+  "sp500_alignment": "prior_nyse_close"
+ },
+ "outputs": {
+  "monthly_records.csv": "b13932e391f0f5a08b5b272d1c499119fafd51bf6b6582bc459820da6ce11a93",
+  "summary.csv": "16dbaf934a07634349647b88cd2332c7a09313433acc3fba905920909c7c26d6"
+ },
+ "bankrupt": [],
+ "assumptions": [
+  "GOLD는 배당·이자가 없는 장외 현물 가격(XAU/USD, USD/oz)이다. CNBC/Refinitiv의 XAU=를 1999-12-21부터, XAU=X를 그 전까지 사용한다. 각 월 마지막 월~금 관측일을 리밸런싱일 D_t로 쓴다. 관측 시각이 NYSE 16:00 ET 마감 이후인지 확인할 수 없어 기다려전문가는 D_t 이전의 마지막 NYSE 종가(prior_nyse_close)를 사용한다. JS 계열은 D_t보다 앞선 최신 비공백 미국 정크 스프레드(latest_before)를 사용하며 리밸런싱 전에 공개됐다고 가정한다(전체 기간 확인 안 됨).",
+  "MDD 계열(주식순환맨·주식추세맨)은 각 전장 자체 지수의 시작 월(1997-01) 말부터 해당 월까지 추적한 월말 역사적 고점 대비 하락률을 쓴다. 리밸런싱일 종가로 신호를 계산하고 같은 종가에 체결한다고 가정한다(실제로는 그대로 체결할 수 없음).",
+  "새 비중은 리밸런싱 다음 달 수익률부터 적용한다.",
+  "IRR은 매월 같은 간격의 현금흐름(매월 말 노동소득 투입, 마지막 달 말 최종 순자산 회수)으로 계산해 연환산한다.",
+  "최대낙폭은 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 / 전월 최종 순자산 − 1)의 누적 지수로 계산한다.",
+  "현금·부채 이자는 매월 말 수익률 반영 직전 잔고(전월 말 현금·부채)에 월복리(연이율 ÷ 12)로 정산한 뒤 파산 판정·소득 투입·리밸런싱을 한다. 첫 달은 정산하지 않는다. 최대낙폭의 월 수익률(소득 투입 전 순자산)에도 이자가 포함된다.",
+  "구간별 금리(rate_schedule)는 월 t의 1-b 이자 정산에 월 t가 속한 구간의 연이율 ÷ 12를 사용한다. 전월 말 현금·부채에 적용하며 첫 달은 정산하지 않는다.",
+  "기다려전문가는 미국 S&P 500 총수익 지수(SP500TR) 확정본의 일별 자료에서 선택한 종가를 시작 월(1997-01)부터 매월 한 점씩 쌓아 고점 대비 낙폭을 계산한다. 목표 RR은 임계 낙폭 미만에서 base_rr − coeff × 낙폭², 임계 이상에서 floor_rr이다. 리밸런싱일 이전 마지막 NYSE 종가(prior_nyse_close)를 사용한다. 이미 마감된 직전 NYSE 종가만 사용해 미래 정보를 쓰지 않는다."
+ ],
+ "created_utc": "2026-12-09T23:58:23Z"
+}

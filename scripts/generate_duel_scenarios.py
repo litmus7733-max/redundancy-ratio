@@ -7,7 +7,7 @@ import json
 import backtest
 
 
-BATTLEFIELDS = {"us": "미국", "nk225": "니케이225", "amzn": "아마존", "hsi": "항셍", "kospi": "코스피"}
+BATTLEFIELDS = {"us": "미국", "nk225": "니케이225", "amzn": "아마존", "hsi": "항셍", "kospi": "코스피", "gold": "황금"}
 RATES = {"L": 0.01, "M": 0.05, "H": 0.10}
 SP500_TIMING = {
     "same_session": "리밸런싱일 당일 또는 그 이전 마지막 NYSE 종가(same_session)",

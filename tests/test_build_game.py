@@ -6,6 +6,7 @@
 import csv
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -138,11 +139,11 @@ class BuildGameTest(unittest.TestCase):
             self.assertRegex(html, rf'\b{asset}: "')              # FIELD_DESC
             self.assertRegex(html, rf"\b{asset}: \{{ icon:")      # FIELD_THEME
 
-    def test_five_battlefields_include_kospi(self):
-        """5전장 × 27경로 = 135건이 실리고, 코스피 소개·테마가 화면 틀에 있다."""
+    def test_six_battlefields_include_gold(self):
+        """6전장 × 27경로 = 162건이 실리고, 코스피·황금 소개·테마와 6칸 배치가 화면 틀에 있다."""
         fields = [("SP500TR", "1전장 미국", "미국의 시대"), ("NIKKEI225", "2전장 니케이225", "무력감의 시대"),
                   ("AMZN", "3전장 아마존", "베조스의 시대"), ("HSI", "4전장 항셍", "공회전의 시대"),
-                  ("KOSPI", "5전장 코스피", "한국의 시대")]
+                  ("KOSPI", "5전장 코스피", "한국의 시대"), ("GOLD", "6전장 황금", "연금술의 시대")]
         dash = {"generated_utc": "2099-01-01T00:00:00Z", "runs": [],
                 "battlefields": [{"code": c, "order": i, "title": t, "era": e} for i, (c, t, e) in enumerate(fields, 1)]}
         (self.tmp / "docs" / "index.html").write_text(
@@ -154,12 +155,26 @@ class BuildGameTest(unittest.TestCase):
         self.assertEqual(code, 0, msg)
         page = self.tmp / "docs" / "game.html"
         data = self.embedded(page)
-        self.assertEqual(sum(len(f["combos"]) for f in data["battlefields"]), 135)
+        self.assertEqual([f["code"] for f in data["battlefields"]], [c for c, _, _ in fields])
+        self.assertEqual(sum(len(f["combos"]) for f in data["battlefields"]), 162)
         self.assertEqual(data["battlefields"][4]["title"], "5전장 코스피")
+        self.assertEqual((data["battlefields"][5]["title"], data["battlefields"][5]["era"]), ("6전장 황금", "연금술의 시대"))
         html = page.read_text(encoding="utf-8")
-        self.assertRegex(html, r'\bKOSPI: "')
-        self.assertRegex(html, r"\bKOSPI: \{ icon:")
-        self.assertIn("repeat(5, minmax(0, 1fr))", html)
+        for asset, _, _ in fields:
+            self.assertRegex(html, rf'\b{asset}: "')              # FIELD_DESC
+            self.assertRegex(html, rf"\b{asset}: \{{ icon:")      # FIELD_THEME
+        desc = re.search(r'\bGOLD: "([^"]+)"', html).group(1)
+        for word in ("XAU/USD", "배당", "이자", "1999~2001", "2000~2011", "2011~2015", "2020~2026"):
+            self.assertIn(word, desc)
+        self.assertNotRegex(desc, r"\d{3,}(?:[.,]\d+)?\s*(?:달러|USD|\$)")   # 금 가격 원값 없음
+        self.assertRegex(html, r'\bGOLD: \{ icon: "🪙", col: "#e5b82e" \}')
+        # 6칸 배치: 넓은 화면 6칸, 900px 이하 3칸(3×2), 560px 이하 2칸(2×3). 옛 5칸 배치는 남지 않는다.
+        self.assertIn(".fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));", html)
+        self.assertIn("@media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }", html)
+        self.assertIn(".fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }", html)
+        self.assertNotIn("repeat(5, minmax(0, 1fr))", html)
+        # 전장 뽑기는 내장된 전장 목록 전체에서 고른다(전장 코드를 따로 적지 않음)
+        self.assertIn("var list = DATA.battlefields.filter(", html)
         self.assertNotIn("라운드", html)
         self.assertNotIn("Round", html)
 
@@ -317,6 +332,35 @@ class BuildGameTest(unittest.TestCase):
                 {"hero": "e", "status": "bankrupt", "final_nw": -3.0, "bankrupt": "2000-12"}]
         ranks = {r["hero"]: r["rank"] for r in bg.assign_ranks(rows)}
         self.assertEqual(ranks, {"a": 1, "b": 1, "c": 3, "d": 3, "e": 5})
+
+
+class PublishedGameTest(unittest.TestCase):
+    """저장소의 docs/game.html(기본 빌드)이 6전장 × 27경로 = 162건과 대략 포지션을 모두 싣고 있는지."""
+    PATH = ROOT / "docs" / "game.html"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = cls.PATH.read_text(encoding="utf-8")
+        cls.data = json.loads(bg.GAME_RE.search(cls.html).group(1))
+
+    def test_six_battlefields_162_official_runs(self):
+        self.assertFalse(self.data["approx"])
+        self.assertEqual([(f["code"], f["title"]) for f in self.data["battlefields"]],
+                         [("SP500TR", "1전장 미국"), ("NIKKEI225", "2전장 니케이225"), ("AMZN", "3전장 아마존"),
+                          ("HSI", "4전장 항셍"), ("KOSPI", "5전장 코스피"), ("GOLD", "6전장 황금")])
+        self.assertEqual(sum(len(f["combos"]) for f in self.data["battlefields"]), 162)
+        for f in self.data["battlefields"]:
+            self.assertEqual(sorted(f["combos"]), sorted(bg.COMBOS), f["code"])
+            for code, c in f["combos"].items():
+                self.assertIn("act", c, f"{f['code']} {code}")
+                self.assertIn("mix", c, f"{f['code']} {code}")
+        bg.check_public(self.data)                                 # 공개 항목 외 원래 값이 섞이지 않음
+
+    def test_offline_and_wording(self):
+        self.assertIsNone(bg.bd.EXTERNAL_REF.search(self.html))
+        self.assertNotRegex(self.html, r"(?i)https?://")
+        for w in ("라운드", "Round"):
+            self.assertNotIn(w, self.html)
 
 
 if __name__ == "__main__":
