@@ -331,6 +331,13 @@
   .dcard.dead .dpor .por { filter: grayscale(1) brightness(.85); }
   /* 고통 단계 피격·퇴원 연출(나·컴퓨터 카드만) */
   .dpor.hit { animation: hitshake .2s linear; }
+  .dpor.ward { animation: ward .55s ease-out; }
+  @keyframes ward { 0% { transform: none; } 25% { transform: scale(1.08) translateX(-2px); } 45% { transform: scale(1.08) translateX(2px); } 75% { transform: scale(1.08); } 100% { transform: none; } }
+  /* 넓은 화면: 두 초상화가 VS를 사이에 두고 마주 본다(나 = 초상화 오른쪽, 컴퓨터 = 초상화 왼쪽) */
+  .dcard.me .dmain { flex-direction: row-reverse; }
+  .dcard.me .dright { align-items: flex-end; }
+  .dcard.me .tray { justify-content: flex-end; }
+  .dcard.me .dbadge { align-self: flex-end; }
   @keyframes hitshake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 75% { transform: translateX(-1px); } }
   .dpor .por { transition: box-shadow .25s; }
   .dpor.healed .por { box-shadow: 0 0 0 3px #4cd18a, 0 0 22px rgba(76,209,138,.85); }
@@ -370,7 +377,7 @@
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-H, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
-    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim, .dpor.hit, .ci.add, .ci.gone, .dcard.crowned { animation: none !important; } .row { transition: none !important; } }
+    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim, .dpor.hit, .dpor.ward, .ci.add, .ci.gone, .dcard.crowned { animation: none !important; } .row { transition: none !important; } }
   @media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 2×3 */
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
@@ -397,6 +404,7 @@
     .dbadge { font-size: .7rem; padding: 2px 7px; white-space: normal; border-radius: 10px; line-height: 1.3; }
     .dwl { display: none; } .dmain { flex-direction: column; align-items: flex-start; } .dright { width: 100%; }
     .dmain .dpor { align-self: center; }
+    .dcard.me .dmain { flex-direction: column; } .dcard.me .dright { align-items: stretch; } .dcard.me .tray { justify-content: flex-start; } .dcard.me .dbadge { align-self: flex-start; }
     .roller .btn { margin-left: 0; width: 100%; }
     .cutin .bubble { position: static; max-width: none; border-radius: 0; box-shadow: none; }
     .cutin .who { position: static; display: block; border-radius: 0; background: #0b0e18; }
@@ -1137,31 +1145,33 @@ function makeRace(f) {
     });
     R.stats = st;
   }
-  /* 고통 단계(초상화 0 기본 → 1 경상 → 2 중상). 공개된 월별 순자산만으로 매달 판정한다.
+  /* 고통 단계(초상화 0 기본 → 1 경상 → 2 중상). 공개된 월별 순자산만으로 매달 판정한다(역대 고점 대비 하락률·누적 월급 비율만 본다).
      - 첫 6개월(누적 월급 1,200 미만)은 0단계.
-     - 2단계 진입: 역대 고점 순자산 대비 30% 넘게 하락, 순자산 < 누적 월급의 80%, 또는 파산(파산은 퇴원 없이 끝까지 2단계).
-     - 1단계 진입(2단계가 아닐 때): 고점 대비 15% 이상 하락, 순자산 < 누적 월급, 또는 전월 대비 12% 이상 급락.
-     - 퇴원 완충: 2단계 → 1단계는 고점 대비 -22% 이내로 반등했을 때, 1단계 → 0단계는 -10% 이내로 회복했을 때.
-       다른 진입 조건(누적 월급보다 적음 등)이 아직 걸려 있으면 그 단계에 머문다(한 달씩 깜빡이지 않게).
-     ev[i]: 그 달의 연출. hit = 단계 악화 또는 월 -12% 이상 급락(pct = 하락률), heal = 2단계 → 1단계 퇴원. */
+     - 2단계(중상) 진입: 역대 고점 순자산 대비 35% 넘게 하락, 순자산 < 누적 월급의 80%, 또는 파산(파산은 퇴원 없이 끝까지 2단계).
+     - 1단계(경상) 진입: 고점 대비 20% 이상 하락, 또는 순자산 < 누적 월급.
+     - 호전·퇴원: 2 → 1은 고점 대비 -20% 이내 + 누적 월급의 80% 이상, 1 → 0은 -10% 이내 + 누적 월급 이상.
+       어느 쪽이든 그 단계에 들어온 뒤 최소 6개월은 머문다(악화는 바로 반영).
+     ev[i]: hit = 단계 악화(first = 이번 판 첫 중상 입원), heal = 2단계 → 1단계 호전. */
+  var HOLD = 6;
   function hurtTrack(nw, bj) {
-    var s = [], ev = [], cur = 0, peak = 0;
+    var s = [], ev = [], cur = 0, peak = 0, since = 0, wardSeen = false;
     for (var i = 0; i < N; i++) {
       var v = nw[i];
       if (v === null || (bj >= 0 && i >= bj)) { cur = 2; s.push(2); ev.push(null); continue; }   /* 파산 연출은 따로 있다 */
-      var cum = 200 * (i + 1), p = i > 0 ? nw[i - 1] : null, e = null, next;
+      var cum = 200 * (i + 1), e = null, next;
       if (v > peak) peak = v;
-      var dd = peak > 0 ? v / peak - 1 : 0, mc = p !== null && p > 0 ? v / p - 1 : 0, crash = mc <= -0.12;
+      var dd = peak > 0 ? v / peak - 1 : 0;
       if (i < 6 || cum < 1200) next = 0;
       else {
-        var s2 = dd < -0.30 || v < 0.8 * cum || v < 0, s1 = dd <= -0.15 || v < cum || crash;
+        var s2 = dd < -0.35 || v < 0.8 * cum || v < 0, s1 = dd <= -0.20 || v < cum, held = i - since >= HOLD;
         if (s2) next = 2;
-        else if (cur === 2) next = dd >= -0.22 ? 1 : 2;
-        else if (cur === 1) next = dd >= -0.10 && v >= cum && !crash ? 0 : 1;
+        else if (cur === 2) next = held && dd >= -0.20 ? 1 : 2;
+        else if (cur === 1) next = held && dd >= -0.10 && v >= cum ? 0 : 1;
         else next = s1 ? 1 : 0;
-        if (next > cur || crash) e = { k: "hit", pct: crash ? mc : dd, month: crash, worse: next > cur };
+        if (next > cur) { e = { k: "hit", first: next === 2 && !wardSeen }; if (next === 2) wardSeen = true; }
         else if (cur === 2 && next === 1) e = { k: "heal" };
       }
+      if (next !== cur) since = i;
       s.push(next); ev.push(e); cur = next;
     }
     return { s: s, ev: ev };
@@ -1231,12 +1241,16 @@ function makeRace(f) {
     var old = box.querySelector(".por"), tmp = document.createElement("span");
     tmp.innerHTML = hp(id, "lg", stage); box.replaceChild(tmp.firstChild, old);
   }
-  function hitFX(el, id, e) {
-    var now = performance.now();
-    if (!e.worse && now - (hitAt[id] || 0) < 250) return;   /* 단계 악화는 늘 보여 주고, 단계 그대로인 급락만 0.25초에 한 번 */
-    hitAt[id] = now;
+  function wardFX(el) {
     var box = el.querySelector(".dpor");
-    if (e.worse) box.classList.remove("healed");                                   /* 퇴원 직후 다시 다치면 초록빛을 거둔다 */
+    box.classList.remove("ward", "healed"); void box.offsetWidth; box.classList.add("ward");
+    later(function () { box.classList.remove("ward"); }, 600);
+    R.slowUntil = performance.now() + 500; SFX.play("hit");
+  }
+  function hitFX(el, id, e) {
+    hitAt[id] = performance.now();
+    var box = el.querySelector(".dpor");
+    box.classList.remove("healed");                                                /* 호전 직후 다시 다치면 초록빛을 거둔다 */
     box.classList.remove("hit"); void box.offsetWidth; box.classList.add("hit");
     later(function () { box.classList.remove("hit"); }, 220);
     SFX.play("hit");
@@ -1262,7 +1276,7 @@ function makeRace(f) {
     /* 고통 단계 초상화(0 기본 · 1 경상 · 2 중상)와 피격·퇴원 연출 */
     setHurt(el, id, st.hurt.s[i]);
     var hev = st.hurt.ev[i];
-    if (!quiet && hev && !dead) { if (hev.k === "hit") hitFX(el, id, hev); else healFX(el); }
+    if (!quiet && hev && !dead) { if (hev.k === "heal") healFX(el); else if (hev.first) wardFX(el); else hitFX(el, id, hev); }
     /* 재화 아이콘 트레이 */
     var prev = i > 0 ? R.combo.nw[id][i - 1] : null;
     setTray(el, coinCount(nw, dead), !quiet, prev !== null && prev > 0 && (dead || nw === null || nw / prev - 1 <= -0.10));
@@ -1393,7 +1407,7 @@ function makeRace(f) {
     if (!R.playing) return;
     if (!R.last) R.last = t;
     if (t < R.holdUntil) { R.last = t; R.raf = requestAnimationFrame(frame); return; }   // 파산·1위 팝업 동안 잠깐 멈춤
-    R.acc += (t - R.last) * R.speed; R.last = t;
+    R.acc += (t - R.last) * R.speed * (t < (R.slowUntil || 0) ? 0.25 : 1); R.last = t;   // 첫 중상 입원 때 0.5초 느리게
     while (R.acc >= 90 && R.i < R.end) { R.acc -= 90; R.i++; draw(R.i); if (R.holdUntil > t) { R.acc = 0; break; } }
     if (R.i >= R.end) { R.finish(); return; }
     R.raf = requestAnimationFrame(frame);
