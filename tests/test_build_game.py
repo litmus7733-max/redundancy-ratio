@@ -179,7 +179,7 @@ class BuildGameTest(unittest.TestCase):
         """6전장 × 27경로 = 162건이 실리고, 코스피·황금 소개·테마와 6칸 배치가 화면 틀에 있다."""
         fields = [("SP500TR", "1전장 미국", "미국의 시대"), ("NIKKEI225", "2전장 니케이225", "무력감의 시대"),
                   ("AMZN", "3전장 아마존", "베조스의 시대"), ("HSI", "4전장 항셍", "공회전의 시대"),
-                  ("KOSPI", "5전장 코스피", "한국의 시대"), ("GOLD", "6전장 황금", "연금술의 시대")]
+                  ("KOSPI", "5전장 코스피", "역동의 시대"), ("GOLD", "6전장 황금", "연금술의 시대")]
         dash = {"generated_utc": "2099-01-01T00:00:00Z", "runs": [],
                 "battlefields": [{"code": c, "order": i, "title": t, "era": e} for i, (c, t, e) in enumerate(fields, 1)]}
         (self.tmp / "docs" / "index.html").write_text(

@@ -315,7 +315,7 @@ class BuildDashboardTest(unittest.TestCase):
 
     def test_kospi_is_fifth_battlefield(self):
         bf = build_dashboard.BATTLEFIELDS
-        self.assertEqual((bf["KOSPI"]["order"], bf["KOSPI"]["label"], bf["KOSPI"]["era"]), (5, "코스피", "한국의 시대"))
+        self.assertEqual((bf["KOSPI"]["order"], bf["KOSPI"]["label"], bf["KOSPI"]["era"]), (5, "코스피", "역동의 시대"))
         orders = [v["order"] for v in bf.values()]
         self.assertEqual(len(orders), len(set(orders)))
         self.assertEqual(sorted(bf, key=lambda c: bf[c]["order"])[:5],
@@ -330,6 +330,7 @@ class BuildDashboardTest(unittest.TestCase):
                          ["SP500TR", "NIKKEI225", "AMZN", "HSI", "KOSPI", "GOLD", "KOSDAQ", "OIL", "NASDAQ100"])
         # 앞 전장의 사전 예측 제목이 황금 전장으로 잘못 잡히지 않는다
         self.assertEqual(build_dashboard.detect_asset("# 「한국의 시대(코스피)」 사전 예측"), "KOSPI")
+        self.assertEqual(build_dashboard.detect_asset("# 「역동의 시대」 사전 예측"), "KOSPI")
         self.assertEqual(build_dashboard.detect_asset("# 6전장 「연금술의 시대(황금, XAU/USD)」 사전 예측"), "GOLD")
 
     def test_field_tabs_layout_six_battlefields(self):

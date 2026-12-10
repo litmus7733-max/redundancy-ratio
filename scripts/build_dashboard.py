@@ -43,7 +43,7 @@ BATTLEFIELDS = {
     "NIKKEI225": {"order": 2, "label": "니케이225", "era": "무력감의 시대", "keywords": ["니케이"]},
     "AMZN":      {"order": 3, "label": "아마존",    "era": "베조스의 시대", "keywords": ["아마존", "베조스"]},
     "HSI":       {"order": 4, "label": "항셍",      "era": "공회전의 시대", "keywords": ["항셍", "공회전", "HSI"]},
-    "KOSPI":     {"order": 5, "label": "코스피",    "era": "한국의 시대",   "keywords": ["코스피", "KOSPI", "한국"]},
+    "KOSPI":     {"order": 5, "label": "코스피",    "era": "역동의 시대",   "keywords": ["코스피", "KOSPI", "한국", "역동"]},
     "GOLD":      {"order": 6, "label": "황금",      "era": "연금술의 시대", "keywords": ["황금", "금(", "GOLD", "XAU", "연금술"]},
     "KOSDAQ":    {"order": 7, "label": "코스닥",    "era": None,           "keywords": ["코스닥"]},
     "OIL":       {"order": 8, "label": "석유",      "era": "공룡의 시대",   "keywords": ["석유", "공룡"]},
