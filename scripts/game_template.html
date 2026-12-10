@@ -676,13 +676,20 @@ var RATE = {
        face: "__ASSET_rate_H_face__", banner: "__ASSET_rate_H_banner__",
        lines: ["인플레 잡을 때까지 숨 참아라. 10% 빔!", "매파는 웃지 않는다. 금리 빔 발사!", "빚진 자들이여, 참회하라!"] }
 };
+/* 아시아 전장(니케이225·항셍·코스피)의 10% 캐릭터. 그림·이름·대사만 다르고 금리는 같다(대사는 지어낸 것). */
+var RATE_H_ASIA = { pct: "10%", name: "고금리", faces: "5·6", who: "엄지척 아시아 매파 (패러디)", bg: "#b3122b",
+  face: "__ASSET_rate_H_asia_face__", banner: "__ASSET_rate_H_asia_banner__",
+  lines: ["아시아도 10%입니다. 엄지 척! 👍", "현금 든 분들 축하드려요~ 빚진 분들은… 화이팅!", "웃으면서 올립니다. 10% 빔!"] };
+var ASIA_FIELDS = { NIKKEI225: true, HSI: true, KOSPI: true };
+function rateOf(c) { return c === "H" && S && ASIA_FIELDS[S.field] ? RATE_H_ASIA : RATE[c]; }
 function faceCode(n) { return n <= 2 ? "L" : n <= 4 ? "M" : "H"; }
 /* PM이 준 그림(1%·10% 캐릭터)은 data URI로 들어 있다. SVG 안에 넣어 도트 느낌 그대로(pixelated) 키운다. */
 function svgImg(src, w, h) {
   return '<svg class="px" viewBox="0 0 ' + w + " " + h + '" aria-hidden="true"><image class="pximg" href="' + src + '" width="' + w + '" height="' + h + '"/></svg>';
 }
 function rp(c, size) {
-  if (RATE[c].face) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + RATE[c].bg + ';padding:0;overflow:hidden">' + svgImg(RATE[c].face, 96, 96) + "</span>";
+  var r = rateOf(c);
+  if (r.face) return '<span class="por' + (size ? " " + size : "") + '" style="background:' + r.bg + ';padding:0;overflow:hidden">' + svgImg(r.face, 96, 96) + "</span>";
   return por(c, size, RATE[c].bg);
 }
 var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -862,8 +869,8 @@ function stage1() {
     '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">여섯 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
     "10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자). 마지막 달에 순위가 더 높은 쪽이 이긴다. 순자산이 0 아래로 떨어진 용사는 파산해 맨 아래로 간다.</div>" +
     '<div class="cast">' + ["L", "M", "H"].map(function (k) {
-      return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + RATE[k].faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + RATE[k].who + "</span></div></div>" +
-        '<div class="bubble">' + esc(RATE[k].lines[0]) + "</div></div>";
+      return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + rateOf(k).faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + rateOf(k).who + "</span></div></div>" +
+        '<div class="bubble">' + esc(rateOf(k).lines[0]) + "</div></div>";
     }).join("") + "</div></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="reroll">🔄 다른 전장 뽑기</button><button class="btn" type="button" data-next="2">용사 고르러 가기 →</button></div>';
 }
@@ -995,7 +1002,7 @@ function roll() {
     clearInterval(timer);
     var c = faceCode(n);
     SFX.play("rate" + c);
-    S.dice.push(n); S.lines.push(rnd(RATE[c].lines.length)); save();
+    S.dice.push(n); S.lines.push(rnd(rateOf(c).lines.length)); save();
     var k = S.dice.length - 1;
     rollerSay(k);
     document.getElementById("slots").innerHTML = [0, 1, 2].map(function (j) { return slotHTML(f, j); }).join("");
@@ -1006,7 +1013,7 @@ function roll() {
 /* 금리 캐릭터 컷인: 차트 위에 2초 크게 → 그 구간 썸네일로 날아가 작아진다 */
 /* 금리 캐릭터 컷인: 「1위 등극」 팝업처럼 화면 한가운데 크게 띄운다(차트 밖) → 2초 뒤 그 구간 썸네일로 날아간다 */
 function presentRate(k, cb) {
-  var n = S.dice[k], c = faceCode(n), r = RATE[c], line = r.lines[S.lines[k] || 0];
+  var n = S.dice[k], c = faceCode(n), r = rateOf(c), line = r.lines[(S.lines[k] || 0) % r.lines.length];
   var who = '<span class="who">' + (k + 1) + "구간 · 🎲 " + n + " → " + r.pct + " " + r.name + " · " + esc(r.who) + "</span>";
   var L = fxLayer(); L.querySelectorAll(".fxcut, .fxdim").forEach(function (x) { x.remove(); });
   var dim = document.createElement("div"); dim.className = "fxdim"; L.appendChild(dim);
