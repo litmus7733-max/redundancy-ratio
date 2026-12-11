@@ -868,10 +868,32 @@ document.getElementById("resetBtn").addEventListener("click", function () { newD
 function newDuel() { S = fresh(true); save(); go(1); }
 
 var race = null, CLICK = {}, AUTO = 0;
+/* 지연 작업(타이머)은 모두 later()·every() 로 건다. 단계 이동·새 판·시즌 전환 때 cancelPending() 이 EPOCH 를 올리고 걸려 있던
+   타이머를 모두 지운다. 지우기 전에 이미 실행 순서에 들어간 콜백도 EPOCH 가 다르면 아무것도 하지 않는다.
+   그래서 이전 화면·이전 시즌에서 건 컴퓨터 용사 뽑기·주사위·컷인이 새 상태(S)를 바꾸지 못한다. */
+var EPOCH = 0, TIMERS = [];
+function dropTimer(h) { var i = TIMERS.indexOf(h); if (i >= 0) TIMERS.splice(i, 1); }
+function later(fn, ms) {
+  var e = EPOCH, h = setTimeout(function () { dropTimer(h); if (e === EPOCH) fn(); }, ms);
+  TIMERS.push(h); return h;
+}
+function every(fn, ms) {
+  var e = EPOCH, h = setInterval(function () {
+    if (e !== EPOCH) { clearInterval(h); dropTimer(h); return; }
+    fn(function stop() { clearInterval(h); dropTimer(h); });
+  }, ms);
+  TIMERS.push(h); return h;
+}
+function cancelPending() {
+  EPOCH++; AUTO++;
+  TIMERS.forEach(function (h) { clearTimeout(h); clearInterval(h); }); TIMERS = [];
+  var L = fxLayer(); if (L) L.innerHTML = "";
+  var w = document.querySelector(".wrap"); if (w) w.classList.remove("shake", "shake2");
+}
 /* 잠깐 보여 준 뒤 다음 단계로 저절로 넘어간다. 그 사이 다른 단계로 가면 취소된다. */
 function autoGo(n, ms, from) { var tok = ++AUTO; later(function () { if (tok === AUTO && S.stage === from) go(n); }, ms); }
 function go(n) {
-  AUTO++;
+  cancelPending();
   if (race) { race.stop(); race = null; }
   S.stage = n; if (n > S.max) S.max = n; save(); renderSteps(); renderTally();
   document.getElementById("main").innerHTML = '<section class="stage">' + [null, stage1, stage2, stage3, stage4][n]() + "</section>";
@@ -904,7 +926,8 @@ function RULE2() {
   return "여섯 용사 모두 은퇴 자금 " + fmt(st.initial_wealth) + "으로 출정한다. " + fmt(st.initial_wealth - st.bucket) + "은 투자계좌, " + fmt(st.bucket) +
     "은 비상금(생활비 60개월 치)이다. 매달 생활비 " + fmt(st.monthly_withdrawal) + "(연 3%)을 꺼내 쓴다. 투자계좌가 지난달보다 줄어든 달에는 비상금부터, 아닌 달에는 투자계좌부터 꺼낸다. " +
     "비상금은 다시 채우지 않고, 생활비 때문에 새로 빚을 내지도 않는다. 10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자 = 비상금 이자). " +
-    "마지막 달에 순위가 더 높은 쪽이 이긴다. 투자계좌와 비상금을 합친 총순자산이 바닥난 용사는 파산해 맨 아래로 간다. 끝까지 살아남았어도 총순자산이 " + fmt(st.drained_below) + " 아래면 「고갈 임박」이다.";
+    "마지막 달에 순위가 더 높은 쪽이 이긴다. 투자계좌와 비상금을 합친 총순자산이 바닥난 용사는 파산해 맨 아래로 간다. " +
+    "투자계좌만 0 아래로 내려가고 비상금이 남아 있으면, 투자계좌를 청산해 빚을 갚고 모자란 만큼 비상금에서 갚은 뒤 계속 뛴다. 끝까지 살아남았어도 총순자산이 " + fmt(st.drained_below) + " 아래면 「고갈 임박」이다.";
 }
 function stage1() {
   pickField(false);
@@ -970,7 +993,7 @@ function cpuPick() {
     var id = k < steps ? others[k % others.length] : pick;
     cards.forEach(function (c) { c.classList.toggle("scan", c.dataset.h === id); });
     SFX.play(k < steps ? "tick" : "select");
-    if (k++ < steps) { setTimeout(spin, 60 + k * 10); return; }
+    if (k++ < steps) { later(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
     var note = document.querySelector("#main .lead"); if (note) note.textContent = "대진이 정해졌다. 곧 주사위 화면으로 넘어간다…";
     autoGo(3, 1800, 2);
@@ -1040,10 +1063,10 @@ function roll() {
   var n = 1 + rnd(6), t = 0, box = document.getElementById("bigDie"), f = F();
   document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
   SFX.play("dice");
-  var timer = setInterval(function () {
+  every(function (stop) {
     box.innerHTML = dieHTML(1 + rnd(6), "md roll");
     if ((t += 70) < 900) return;
-    clearInterval(timer);
+    stop();
     var c = faceCode(n);
     SFX.play("rate" + c);
     S.dice.push(n);
@@ -1100,7 +1123,6 @@ var CAUSE2 = { pre: "인출 전 바닥", after: "생활비 고갈" };
 var CROWN = ["모두 내 발아래!", "이 구역의 대장은 나다.", "왕관이 생각보다 무겁다…"];
 var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function fxLayer() { return document.getElementById("fx"); }
-function later(fn, ms) { setTimeout(fn, ms); }
 function shake(strong) {
   if (REDUCED) return;
   var w = document.querySelector(".wrap"); w.classList.remove("shake", "shake2"); void w.offsetWidth;
@@ -1530,6 +1552,10 @@ var WARN1 = document.getElementById("approxWarn").innerHTML;
 var WARN2 = "⚠️ <b>시즌2 근사 미리보기</b>: 공식 시즌2 결과가 나오기 전 화면 확인용이다. 공개된 시즌1 자료로 전장 지수를 대략 되살려 계산한 가짜 값이라 실제 결과와 다를 수 있다. 공개·해석에 쓰지 않는다.";
 var FOOT_COMMON = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
   "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
+/* 시즌2는 승인 규칙대로 투자계좌 청산이 있다: 비상금이 남아 총순자산은 양수인데 투자계좌 순자산이 0 아래면 투자계좌를 정리해 빚을 갚고, 모자란 만큼 비상금에서 갚는다 */
+var FOOT_S2 = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 단위 없음. " +
+  "투자계좌 순자산이 0 아래로 내려가도 비상금이 남아 총순자산이 0보다 크면 파산하지 않고, 투자계좌를 모두 정리(청산)해 빚을 갚은 뒤 모자란 만큼 비상금에서 갚는다. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
+  "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
 function renderSeason() {
   document.getElementById("seasonSw").innerHTML = [[1, "시즌1 사회초년생"], [2, "시즌2 은퇴자"]].map(function (x) {
     var on = SEASON === x[0], off = x[0] === 2 && !S2;
@@ -1542,14 +1568,13 @@ function renderSeason() {
   document.getElementById("footer").textContent = isS2()
     ? (S2.approx ? "시즌2 근사 미리보기(공식 결과 아님). " : "자료: 시즌2(은퇴자·인출기) 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
       "시작 총자산 " + fmt(S2.settings.initial_wealth) + "(투자계좌 " + fmt(S2.settings.initial_wealth - S2.settings.bucket) + " + 비상금 " + fmt(S2.settings.bucket) + "), 매달 생활비 " +
-      fmt(S2.settings.monthly_withdrawal) + "(연 3% 정액), 비상금 다시 채우지 않음, 생활비를 위한 새 빚 없음. " + FOOT_COMMON
+      fmt(S2.settings.monthly_withdrawal) + "(연 3% 정액), 비상금 다시 채우지 않음, 생활비를 위한 새 빚 없음. " + FOOT_S2
     : (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") + FOOT_COMMON;
 }
 document.getElementById("seasonSw").addEventListener("click", function (e) {
   var b = e.target.closest("[data-season]"); if (!b || b.disabled) return;
   var n = +b.dataset.season; if (n === SEASON) return;
-  save(); AUTO++; if (race) { race.stop(); race = null; }
-  fxLayer().innerHTML = "";
+  save(); cancelPending(); if (race) { race.stop(); race = null; }
   SEASON = n; setStored(SEASON_KEY, String(n)); loadState(); boot();
 });
 function boot() {

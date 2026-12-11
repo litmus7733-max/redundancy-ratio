@@ -311,6 +311,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 검산 기준: 첫 달 신중 총순자산 99,750, Dot B 매트릭스 18경기(`tests/fixtures/season2_b_matrix.json`) 완전 일치.
    - 가격: 확정 `monthly.csv`가 없는 컴퓨터에서는 `data/local/season2_prices/`의 검증 가격 CSV를 `--prices-dir`로 쓴다(`run.json`의 `input.data_source = price_csv`). 이 CSV로 시즌1 6용사를 다시 계산하면 공식 108행·대결 972행이 글자까지 같다(`scripts/season2_prices.py --check-season1 --duel`).
    - 게임(`docs/game.html`)은 시즌1/시즌2 전환 버튼을 두고, 시즌1 자료 뒤에 `season2` 항목만 붙인다(`scripts/season2_game.py`, 공개 범위: 순위·월별 총순자산·버킷·인출 표시·매매 구분·대략 비중). 시즌2 파산 연출에 붉은 화면 번쩍임·흔들림을 쓰지 않는다.
+     시즌2 설명에는 투자계좌 청산(투자계좌만 음수이고 총순자산은 양수일 때)을 적고 「강제청산 없음」은 시즌1 설명에만 둔다. 화면의 지연 작업은 `later()`·`every()`로만 걸고, 단계 이동·새 판·시즌 전환 때 `cancelPending()`으로 모두 무효로 한다(Dot QA-FAIL 1차, 2026-12-11).
 
 ## 5. 작업 원칙
 
@@ -361,7 +362,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 그 뒤 `python3 scripts/build_game.py --reskin docs/game.html` 로 게임에 시즌2 자료를 다시 붙인다(시즌1 자료는 그대로. 시즌2 월별 기록이 있는 컴퓨터에서 실행)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 26건·대결 게임 20건·시즌2 41건(`tests.test_season2` 31건, `tests.test_season2_game` 10건) 포함 333건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 26건·대결 게임 20건·시즌2 45건(`tests.test_season2` 31건, `tests.test_season2_game` 14건) 포함 337건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
 - 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서
