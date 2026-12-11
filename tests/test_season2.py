@@ -19,6 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import backtest as bt  # noqa: E402
 import season2 as s2  # noqa: E402
+import season2_prices as sp  # noqa: E402
 
 FIXTURE = json.loads((REPO / "tests" / "fixtures" / "season2_b_matrix.json").read_text(encoding="utf-8"))
 BY_SHORT = {p["short"]: p for p in s2.PARTICIPANTS}
@@ -339,18 +340,47 @@ def _have_pinned_data():
                for asset, _, run_id, _, _ in s2.FIELDS)
 
 
-@unittest.skipUnless(_have_pinned_data(), "확정 데이터(6전장 monthly.csv·매니페스트)가 이 컴퓨터에 없음")
+def _have_price_csvs():
+    """Dot 이 시즌1과 대조해 둔 6전장 가격 CSV(data/local/season2_prices/, Git 비추적)가 모두 있는가."""
+    return all(sp.price_path(REPO, sp.DEFAULT_DIR, f[0]).is_file() for f in s2.FIELDS)
+
+
+def _real_sources():
+    """돌릴 수 있는 실데이터 경로: [(이름, prices_dir)] — 확정 monthly.csv 는 None."""
+    out = []
+    if _have_pinned_data():
+        out.append(("monthly", None))
+    if _have_price_csvs():
+        out.append(("price_csv", sp.DEFAULT_DIR))
+    return out
+
+
+def _load_rows(sc, prices_dir):
+    if prices_dir:
+        rows, _, _ = sp.load_price_csv(REPO, prices_dir, sc["asset"])
+    else:
+        rows, _, _ = bt.load_monthly(REPO, sc["data_run_id"], asset=sc["asset"])
+    return rows
+
+
+@unittest.skipUnless(_real_sources(), "실데이터(확정 monthly.csv 또는 data/local/season2_prices/ 가격 CSV)가 이 컴퓨터에 없음")
 class TestDotBMatrixRealData(unittest.TestCase):
-    """공식 18경기(6전장 × 고정 금리 3)를 확정 데이터로 돌려 Dot 기획안 B 매트릭스와 칸마다 완전히 같은지 본다."""
+    """공식 18경기(6전장 × 고정 금리 3)를 실데이터로 돌려 Dot 기획안 B 매트릭스와 칸마다 완전히 같은지 본다.
+    확정 monthly.csv 와 검증된 가격 CSV 중 이 컴퓨터에 있는 것 모두로 확인한다."""
 
     def test_matrix(self):
+        for name, prices_dir in _real_sources():
+            with self.subTest(source=name):
+                self._check_matrix(prices_dir)
+
+    def _check_matrix(self, prices_dir):
         made = s2.make_scenarios()
         prefix = {f[0]: f[1] for f in s2.FIELDS}
         diffs = []
         for g in FIXTURE["games"]:
             sc = made[f"s2_{prefix[g['asset']]}_{g['rate']}.json"]
             with redirect_stdout(io.StringIO()):
-                _, _, summary = s2.compute(REPO, sc)
+                _, _, summary = s2.compute(REPO, sc, prices_dir=prices_dir)
             got = {s["participant"]: s2.matrix_cell(s) for s in summary}
             for hero, want in g["cells"].items():
                 if got[hero] != want:
@@ -362,11 +392,101 @@ class TestDotBMatrixRealData(unittest.TestCase):
 
     def test_first_month_prudence_real(self):
         sc = s2.make_scenarios()["s2_us_r1.json"]
-        rows, _, _ = bt.load_monthly(REPO, sc["data_run_id"], asset=sc["asset"])
-        months = bt.select_period(rows, sc["start_month"], sc.get("end_month"))
-        records, _ = s2.run(sc, months)
-        r = next(x for x in records if x["participant"] == "신중")
-        self.assertAlmostEqual(r["net_worth"], 99750, places=6)
+        for name, prices_dir in _real_sources():
+            with self.subTest(source=name):
+                months = bt.select_period(_load_rows(sc, prices_dir), sc["start_month"], sc.get("end_month"))
+                records, _ = s2.run(sc, months)
+                r = next(x for x in records if x["participant"] == "신중" and x["date"] == months[0]["date"])
+                self.assertAlmostEqual(r["stock"], 59325, places=6)
+                self.assertAlmostEqual(r["cash"], 25425, places=6)
+                self.assertAlmostEqual(r["debt"], 0, places=6)
+                self.assertAlmostEqual(r["bucket"], 15000, places=6)
+                self.assertAlmostEqual(r["net_worth"], 99750, places=6)
+
+
+class TestPriceCsv(unittest.TestCase):
+    """scripts/season2_prices.py: 가격 CSV 읽기 검사와 시즌2 엔진 연결(가짜 파일, 임시 폴더)."""
+
+    def _write(self, root, asset, text):
+        p = Path(root) / "prices" / f"{asset}.csv"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def _months(self, n, start=(1997, 1)):
+        import calendar
+        y, m = start
+        out = []
+        for _ in range(n):
+            out.append(f"{y:04d}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}")
+            m += 1
+            if m == 13:
+                y, m = y + 1, 1
+        return out
+
+    def test_load_ok(self):
+        with tempfile.TemporaryDirectory() as d:
+            ds = self._months(4)
+            self._write(d, "SP500TR", "date,sp500tr\n" + "".join(f"{x},{100 + i}\n" for i, x in enumerate(ds)))
+            rows, sha, rel = sp.load_price_csv(d, "prices", "SP500TR")
+            self.assertEqual(len(rows), 4)
+            self.assertEqual(rows[0]["price"], 100.0)
+            self.assertTrue(all(r["spread"] == 0.0 for r in rows))
+            self.assertEqual(len(sha), 64)
+            self.assertEqual(rel, "prices/SP500TR.csv")
+
+    def test_rejects_bad_files(self):
+        ds = self._months(3)
+        bad = {
+            "헤더": "date,price\n" + "".join(f"{x},1\n" for x in ds),
+            "음수": "date,gold\n" + f"{ds[0]},1\n{ds[1]},-2\n{ds[2]},3\n",
+            "숫자": "date,gold\n" + f"{ds[0]},1\n{ds[1]},x\n{ds[2]},3\n",
+            "nan": "date,gold\n" + f"{ds[0]},1\n{ds[1]},nan\n{ds[2]},3\n",
+            "빠진 달": "date,gold\n" + f"{ds[0]},1\n{ds[2]},3\n",
+        }
+        for why, text in bad.items():
+            with self.subTest(why=why), tempfile.TemporaryDirectory() as d:
+                self._write(d, "GOLD", text)
+                with self.assertRaises(bt.InputError):
+                    sp.load_price_csv(d, "prices", "GOLD")
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(bt.InputError):
+                sp.load_price_csv(d, "prices", "GOLD")             # 파일 없음
+            with self.assertRaises(bt.InputError):
+                sp.load_price_csv(d, "prices", "BTC")              # 모르는 전장
+
+    def test_compute_records_price_source(self):
+        """가격 CSV 로 돌린 결과는 run.json 에 data_source=price_csv 로 남고, 그대로 재현된다."""
+        sc = s2.make_scenarios()["s2_gold_r2.json"]
+        with tempfile.TemporaryDirectory() as d:
+            ds = self._months(40)
+            rnd = random.Random(7)
+            p, lines = 100.0, []
+            for x in ds:
+                p *= 1 + rnd.uniform(-0.08, 0.08)
+                lines.append(f"{x},{p!r}\n")
+            self._write(d, "GOLD", "date,gold\n" + "".join(lines))
+            outputs, info, summary = s2.compute(d, sc, prices_dir="prices")
+            self.assertEqual(info["data_source"], "price_csv")
+            self.assertEqual(info["data_file"], "prices/GOLD.csv")
+            self.assertEqual(len(summary), 6)
+            with redirect_stdout(io.StringIO()):
+                final, _ = s2.write_result(d, s2.scenario_bytes(sc), sc, "20261211T000000Z",
+                                           results_dir="out", prices_dir="prices")
+                self.assertTrue(s2.reproduce(d, final))
+            head = (Path(final) / "summary.csv").read_text(encoding="utf-8").splitlines()[1]
+            self.assertTrue(head.startswith("1,"))                 # 순위는 시즌1처럼 정수 글자
+
+
+@unittest.skipUnless(_have_price_csvs(), "검증된 6전장 가격 CSV(data/local/season2_prices/)가 이 컴퓨터에 없음")
+class TestSeason1UnchangedWithPriceCsv(unittest.TestCase):
+    """가격 CSV 로 시즌1 6용사를 다시 계산하면 공식 18건 × 6 = 108행, 대결 162건 × 6 = 972행이 글자까지 같다."""
+
+    def test_official_and_duel(self):
+        with redirect_stdout(io.StringIO()):
+            off = sp.check_dir(REPO, sp.DEFAULT_DIR, "results")
+            duel = sp.check_dir(REPO, sp.DEFAULT_DIR, "results/duel")
+        self.assertEqual(off, (18, 108, []))
+        self.assertEqual(duel, (162, 972, []))
 
 
 if __name__ == "__main__":

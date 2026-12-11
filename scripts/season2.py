@@ -31,6 +31,7 @@
   python3 scripts/season2.py --scenario scenarios/season2/s2_us_r1.json   → results/season2/backtest_s2_us_r1_<RUN_ID>/
   python3 scripts/season2.py --reproduce results/season2/backtest_<…>       (재계산·저장본·run.json SHA-256 대조)
   python3 scripts/season2.py --generate-scenarios                          (scenarios/season2/ 18건 + duel/ 162건 다시 쓰기)
+  python3 scripts/season2.py --all [--prices-dir data/local/season2_prices]   (180건 한 번에. 가격 CSV 는 scripts/season2_prices.py)
 종료 코드: 0 = 성공, 1 = 입력 오류·재현 불일치
 Python 표준 라이브러리만 쓴다. 월별 기록(monthly_records.csv)은 올리지 않는다(.gitignore).
 """
@@ -303,6 +304,8 @@ def _cell(v):
         return "1" if v else "0"
     if isinstance(v, str):
         return v
+    if isinstance(v, int):                                                   # 순위처럼 정수는 시즌1 summary.csv 와 같게 "1"
+        return str(v)
     return bt.fmt(v)
 
 
@@ -324,19 +327,28 @@ def summary_csv(summary):
     return buf.getvalue().encode("utf-8")
 
 
-def compute(root, scenario):
-    """시나리오를 실행해 출력 파일 바이트와 입력 정보를 돌려준다(아무것도 쓰지 않음)."""
+def compute(root, scenario, prices_dir=None):
+    """시나리오를 실행해 출력 파일 바이트와 입력 정보를 돌려준다(아무것도 쓰지 않음).
+
+    prices_dir 가 없으면 확정 데이터 monthly.csv(매니페스트 SHA-256 대조)를, 있으면 그 폴더의 검증된 가격 CSV
+    (scripts/season2_prices.py, 정크 스프레드 없음)를 쓴다. 어느 쪽을 썼는지는 run.json 의 input.data_source 에 남는다."""
     validate_scenario(scenario)
-    rows, data_sha, data_rel = bt.load_monthly(root, scenario["data_run_id"], asset=scenario["asset"])
+    if prices_dir:
+        import season2_prices as sp
+        rows, data_sha, data_rel = sp.load_price_csv(root, prices_dir, scenario["asset"])
+        source = "price_csv"
+    else:
+        rows, data_sha, data_rel = bt.load_monthly(root, scenario["data_run_id"], asset=scenario["asset"])
+        source = "manifest_monthly"
     months = bt.select_period(rows, scenario["start_month"], scenario.get("end_month"))
-    info = {"data_file": data_rel, "data_sha256": data_sha,
+    info = {"data_source": source, "data_file": data_rel, "data_sha256": data_sha,
             "first_month": months[0]["date"], "last_month": months[-1]["date"], "months": len(months)}
     records, summary = run(scenario, months)
     return {"monthly_records.csv": records_csv(records), "summary.csv": summary_csv(summary)}, info, summary
 
 
-def write_result(root, scenario_bytes, scenario, run_id, results_dir="results/season2"):
-    outputs, info, summary = compute(root, scenario)
+def write_result(root, scenario_bytes, scenario, run_id, results_dir="results/season2", prices_dir=None):
+    outputs, info, summary = compute(root, scenario, prices_dir=prices_dir)
     results = Path(root) / results_dir
     final = results / f"backtest_{scenario['scenario_id']}_{run_id}"
     staging = results / f".staging_backtest_{run_id}"
@@ -385,7 +397,11 @@ def reproduce(root, result_dir):
         raise InputError(f"결과 폴더의 run.json/scenario.json 을 읽을 수 없음: {result_dir}")
     ok = bt.sha256_bytes(scenario_bytes) == run_info.get("scenario_sha256")
     print(f"  scenario.json: 기록과 {'일치' if ok else '불일치'}")
-    outputs, info, _ = compute(root, scenario)
+    recorded_input = run_info.get("input") or {}
+    prices_dir = None
+    if recorded_input.get("data_source") == "price_csv":                    # 검증된 가격 CSV 로 만든 결과는 같은 폴더의 CSV 로 재현
+        prices_dir = str(Path(recorded_input["data_file"]).parent)
+    outputs, info, _ = compute(root, scenario, prices_dir=prices_dir)
     same_input = info["data_sha256"] == (run_info.get("input") or {}).get("data_sha256")
     ok = ok and same_input
     print(f"  입력 {info['data_file']}: 기록과 {'일치' if same_input else '불일치'}")
@@ -495,7 +511,10 @@ def main(argv=None):
     g.add_argument("--scenario", help="시즌2 시나리오 JSON 경로")
     g.add_argument("--reproduce", help="재현 확인할 결과 폴더")
     g.add_argument("--generate-scenarios", action="store_true", help="scenarios/season2/ 를 다시 쓴다")
+    g.add_argument("--all", action="store_true", help="scenarios/season2/ 의 공식 18건 + 대결 162건을 한 번에 실행")
     ap.add_argument("--run-id", help="실행 ID 지정(시험용, 형식 YYYYMMDDTHHMMSSZ)")
+    ap.add_argument("--prices-dir", default=None,
+                    help="확정 monthly.csv 대신 검증된 가격 CSV 폴더(예: data/local/season2_prices, scripts/season2_prices.py 참고)")
     ap.add_argument("--results-dir", default=None,
                     help="결과 상위 폴더(저장소 기준). 기본: 대결 시나리오는 results/season2/duel, 나머지는 results/season2")
     args = ap.parse_args(argv)
@@ -511,10 +530,21 @@ def main(argv=None):
         run_id = args.run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         if not bt.RUN_ID_RE.match(run_id):
             raise InputError("--run-id 형식 오류")
+        if args.all:
+            base = ROOT / "scenarios" / "season2"
+            n = 0
+            for p in sorted(base.glob("*.json")) + sorted((base / "duel").glob("*.json")):
+                raw = p.read_bytes()
+                sc = json.loads(raw.decode("utf-8"))
+                rd = args.results_dir or ("results/season2/duel" if sc.get("rate_schedule") else "results/season2")
+                write_result(ROOT, raw, sc, run_id, results_dir=rd, prices_dir=args.prices_dir)
+                n += 1
+            print(f"시즌2 {n}건 실행(run_id {run_id})")
+            return 0
         raw = Path(args.scenario).read_bytes()
         scenario = json.loads(raw.decode("utf-8"))
         results_dir = args.results_dir or ("results/season2/duel" if scenario.get("rate_schedule") else "results/season2")
-        final, summary = write_result(ROOT, raw, scenario, run_id, results_dir=results_dir)
+        final, summary = write_result(ROOT, raw, scenario, run_id, results_dir=results_dir, prices_dir=args.prices_dir)
         print(f"결과: {final}")
         for s in summary:
             print(f"  {s['rank']:>2}  {s['participant']:<6} {matrix_cell(s)}"

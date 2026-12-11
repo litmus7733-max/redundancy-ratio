@@ -1,0 +1,48 @@
+{
+ "run_id": "20261211T062058Z",
+ "season": 2,
+ "engine_version": "s2-1.0",
+ "engine_sha256": "50f13b2ffe301857af001760024b8bad076affad242ef35fe9304f697f888772",
+ "season1_engine_sha256": "ae2bcc8925e54e84e15c0ccbcd202a6b415e3a545a7227e108eff86078e19dd4",
+ "scenario_id": "s2_duel_hsi_HML",
+ "season2_rules_version": "season2-B",
+ "participant_rules_version": "v1.7",
+ "scenario_sha256": "a70451c020727ac21805f61ca963448a78b7fd1786562b6bb1782fae144116e5",
+ "data_run_id": "20261209T000358Z",
+ "asset": "HSI",
+ "input": {
+  "data_source": "price_csv",
+  "data_file": "data/local/season2_prices/HSI.csv",
+  "data_sha256": "2c20331b83add776416b6d5290affb20f6770072efd617c09f4c89b322f284de",
+  "first_month": "1997-01-31",
+  "last_month": "2026-10-30",
+  "months": 358
+ },
+ "outputs": {
+  "monthly_records.csv": "2f115109622f4c691d27326e980bd56df6cc5477120c941136adcac78521f18a",
+  "summary.csv": "8320d79bfca4e2a3a645e9eae32bff267a7d46074c32abc882cc0136b97c9a78"
+ },
+ "bankrupt": [
+  {
+   "participant": "인내MDD",
+   "date": "2023-03-31",
+   "cause": "after_withdrawal"
+  },
+  {
+   "participant": "용기",
+   "date": "2019-04-30",
+   "cause": "after_withdrawal"
+  }
+ ],
+ "assumptions": [
+  "시즌2 기획안 B: 총자산 100,000, 월 생활비 250(초기 자산의 연 3% ÷ 12) 정액 인출, 비상금 버킷 60개월 치(15,000)를 투자계좌와 따로 둔다.",
+  "첫 달은 수익률·이자 없이 인출부터 한다. 둘째 달부터 월말 종가 배수로 보유자산을, 연이율 ÷ 12 월복리로 투자계좌 현금·부채와 버킷을 정산한다.",
+  "인출 전 투자계좌 순자산이 직전 월 거래 후 투자계좌 순자산보다 낮으면 손실 월이며, 손실 월은 버킷 → 투자계좌, 평시는 투자계좌 → 버킷 순으로 인출한다.",
+  "투자계좌에서는 순자산 한도 안에서 현금부터 쓰고 부족분만 보유자산을 판다. 생활비 목적 신규 차입과 평시 버킷 보충은 없다.",
+  "총순자산(투자계좌 + 버킷)이 인출 전에 0 이하이거나 인출 후 0 이하(정확히 0 포함)가 되면 파산하고 부활하지 않는다. 투자계좌만 0 아래면 계좌를 청산하고 버킷으로 부족액을 먼저 갚는다.",
+  "목표 RR 은 시즌1 참가자 규칙 v1.7(고정 비중·전장 자체 월말 낙폭)을 그대로 쓰고, 인출 후 투자계좌 순자산에만 적용한다. 버킷은 리밸런싱·담보에서 뺀다.",
+  "MDD 계열은 각 전장 자체 지수의 시작 월 말부터 추적한 월말 고점 대비 하락률을 쓰고, 리밸런싱일 종가에 체결한다고 가정한다(시즌1과 같음).",
+  "종료 실질 고갈 = 마지막 달까지 생존했지만 최종 총순자산이 초기 자산의 20% 미만(0 초과)."
+ ],
+ "created_utc": "2026-12-11T06:21:01Z"
+}

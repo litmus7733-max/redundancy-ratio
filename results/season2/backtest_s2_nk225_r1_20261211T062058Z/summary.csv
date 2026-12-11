@@ -1,0 +1,7 @@
+rank,participant,name,status,last_date,final_net_worth,final_bucket,total_paid,unpaid_living,drained,bankrupt_date,bankrupt_cause
+1,인내MDD,주식순환맨(인내MDD),alive,2026-10-30,57788.43153418646,0.0,89500.0,0.0,0,,
+2,신중,자산배분맨(신중),alive,2026-10-30,41654.32852079572,0.0,89500.0,0.0,0,,
+3,성실,적립식투자(성실),alive,2026-10-30,4545.608073115741,0.0,89500.0,0.0,1,,
+4,절제MDD,주식순환맨(절제MDD),bankrupt,2026-04-30,0.0,0.0,87757.3143348549,242.6856651450989,0,2026-04-30,after_withdrawal
+5,유연MDD,주식추세맨(유연MDD),bankrupt,2025-11-28,0.0,0.0,86620.73868385858,129.2613161414176,0,2025-11-28,after_withdrawal
+6,용기,레버리지맨(용기),bankrupt,2011-09-30,0.0,0.0,44172.327499882136,77.67250011786382,0,2011-09-30,after_withdrawal
