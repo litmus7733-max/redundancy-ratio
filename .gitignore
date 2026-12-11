@@ -20,6 +20,11 @@ results/backtest_*/monthly_records.csv
 results/duel/backtest_*/monthly_records.csv
 results/duel/.staging_backtest_*
 results/.staging_backtest_*
+# 시즌2(은퇴자·인출기, 2026-12-11)도 같은 이유로 월별 기록과 준비 중 폴더를 올리지 않는다.
+results/season2/backtest_*/monthly_records.csv
+results/season2/duel/backtest_*/monthly_records.csv
+results/season2/.staging_backtest_*
+results/season2/duel/.staging_backtest_*
 
 # ------------------------------------------------------------------
 # 2) 로그인·비밀 정보
