@@ -4,6 +4,7 @@
 //   - 모든 전장·금리환경을 돌며 순위표·차트(선형/로그)·정렬·값 상자·범례·예측 카드·전장 소감 카드를 점검한다.
 //   - 금리 0%·v1.0 결과가 없는지, 구역 순서(예측 → 차트 → 순위표)가 맞는지 확인한다.
 //   - 전장 소감: localStorage 자동 저장·탭 이동 후 유지·기본값(docs/reflections.json)·클립보드 복사(대체 경로 포함).
+//   - v2.0: 거치식 자료(RR.data.decum)가 있으면 「적립식 / 거치식」 단추로 바꿔 거치식 전장·금리환경도 모두 점검한다.
 //   - broken: 내장 자료를 일부러 망가뜨려 '준비 중' 표시에 멈추지 않고 오류를 보이는지 점검한다.
 //   - nostorage: localStorage 접근이 처음부터 막힌 브라우저에서도 오류 없이 동작하는지 점검한다.
 // 결과는 JSON 한 줄(stdout). ok=false 이면 errors 에 이유가 있다.
@@ -146,7 +147,7 @@ for (const [i, src] of codeBlocks.entries()) {
   }
 }
 
-const out = { ok: false, errors, runs: [], statusText: status.textContent, statusHidden: !!status.hidden,
+const out = { ok: false, errors, runs: [], decumRuns: [], statusText: status.textContent, statusHidden: !!status.hidden,
               statusClass: status.className };
 
 if (broken) {
@@ -279,7 +280,88 @@ if (RR) {
   if (docEl.getAttribute("data-theme") !== "dark") fail("다크 테마로 바뀌지 않았다");
   document.getElementById("themeBtn").dispatch("click");
   checkNotes();
+  checkDecum();
 } else fail("window.RR 이 없다");
+
+/* ---------------- 거치식(v2.0): 방식 단추·전장·금리환경·순위표·차트·정렬·소감 ---------------- */
+function checkDecum() {
+  const modeTabs = document.getElementById("modeTabs"), modeRow = document.getElementById("modeRow");
+  const D = RR.data.decum;
+  if (!D) {
+    if (!modeRow.hidden) fail("거치식 자료가 없는데 방식 단추가 보인다");
+    return;
+  }
+  if (modeRow.hidden) fail("거치식 자료가 있는데 방식 단추가 숨겨져 있다");
+  for (const w of ["적립식", "거치식"]) if (!modeTabs.innerHTML.includes(`>${w}</button>`)) fail(`방식 단추에 '${w}' 이 없다`);
+  const accumFirst = RR.data.runs[0];
+  const fakeMode = m => ({ closest: () => ({ getAttribute: () => m }) });
+  modeTabs.dispatch("click", { target: fakeMode("decum") });
+  if (RR.state.mode !== "decum" || RR.view() !== D) { fail("거치식 단추로 바뀌지 않았다"); return; }
+  if (!noStorage && store["rr-mode"] !== "decum") fail("방식 선택이 저장되지 않았다");
+  if (!/파산: 총순자산/.test(document.getElementById("footer").innerHTML)) fail("거치식 바닥글이 아니다");
+  if (!/총순자산/.test(document.getElementById("nwDesc").textContent)) fail("거치식 차트 설명이 아니다");
+  const fieldTabs = document.getElementById("fieldTabs"), rateTabs = document.getElementById("rateTabs");
+  for (const run of D.runs) {
+    const fakeBtn = attr => ({ closest: () => ({ getAttribute: k => attr[k] }) });
+    fieldTabs.dispatch("click", { target: fakeBtn({ "data-field": run.asset }) });
+    rateTabs.dispatch("click", { target: fakeBtn({ "data-rate": String(run.borrow_rate) }) });
+    const info = { folder: run.folder, asset: run.asset, rate: run.borrow_rate };
+    if (RR.state.field !== run.asset || RR.state.rate !== run.borrow_rate) { fail(`${run.folder}: 거치식 단추로 선택되지 않았다`); continue; }
+    const table = document.getElementById("rankTable").innerHTML;
+    info.rows = (table.match(/<tr>/g) || []).length - 1;
+    if (info.rows !== run.ranking.length) fail(`${run.folder}: 거치식 순위표 행 ${info.rows} ≠ ${run.ranking.length}`);
+    for (const h of ["최종 총순자산", "비상금 잔액", "받은 생활비"]) if (!table.includes(h)) fail(`${run.folder}: 순위표에 '${h}' 열이 없다`);
+    const dead = run.ranking.filter(r => r.status !== "alive").length;
+    if ((table.match(/badge dead">파산 /g) || []).length !== dead) fail(`${run.folder}: 파산 표시 수가 ${dead}건과 다르다`);
+    if ((table.match(/badge drain">실질 고갈/g) || []).length !== run.ranking.filter(r => r.drained).length) fail(`${run.folder}: 실질 고갈 표시 수가 다르다`);
+    const meta = document.getElementById("meta").textContent;
+    if (!meta.includes(run.run_id) || !meta.startsWith("거치식")) fail(`${run.folder}: 거치식 설명이 아니다`);
+    const preds = document.getElementById("preds").innerHTML;
+    if (!preds.includes("실제 결과 (최종 총순자산 순)") || !preds.includes('id="reflectText"')) fail(`${run.folder}: 거치식 결과·소감 카드가 없다`);
+    if (!run.reflection_key.startsWith("거치식:") || !preds.includes(escHtml(run.reflection_key))) fail(`${run.folder}: 거치식 소감 키가 없다`);
+    if (run.monthly) {
+      const n = run.monthly.dates.length;
+      checkChart(RR.charts.nw, `${run.folder} 총순자산`, n);
+      checkChart(RR.charts.dd, `${run.folder} 낙폭`, n);
+      RR.charts.nw.setHoverIndex(n - 1);
+      if (RR.charts.nw.tip.children.length - 1 !== run.ranking.length) fail(`${run.folder}: 거치식 값 상자 행 수가 다르다`);
+      info.months = n;
+      info.legend = RR.charts.nw.legend.children.length;
+      if (info.legend !== run.ranking.length) fail(`${run.folder}: 거치식 범례 ${info.legend} ≠ ${run.ranking.length}`);
+    }
+    out.decumRuns.push(info);
+  }
+  const keys = RR.cols();
+  if (keys.join(",") !== "rank,short,final_nw,final_bucket,total_paid,cagr,mdd,avg_rr") fail("거치식 순위표 열이 다르다: " + keys);
+  const table = document.getElementById("rankTable");
+  for (const key of keys) {
+    for (let k = 0; k < 2; k++) {
+      table.dispatch("click", { target: { closest: () => ({ getAttribute: () => key }) } });
+      const dir = RR.state.sortDir, rows = RR.sortedRows();
+      const vals = rows.map(r => key === "short" ? r.short : (key === "final_nw" && r.status !== "alive") ? null : r[key]);
+      const present = vals.filter(v => v !== null && v !== undefined);
+      if (vals.slice(present.length).some(v => v !== null && v !== undefined)) fail(`거치식 정렬 ${key}: 빈 값이 맨 아래가 아니다`);
+      for (let i = 1; i < present.length; i++) {
+        const c = typeof present[i] === "string" ? present[i - 1].localeCompare(present[i], "ko") : present[i - 1] - present[i];
+        if (dir * c > 0) { fail(`거치식 정렬 ${key} 순서가 어긋났다`); break; }
+      }
+    }
+  }
+  // 소감: 적립식과 키가 섞이지 않는다
+  const A = D.runs[0];
+  RR.select(A.asset, A.borrow_rate);
+  document.getElementById("preds").dispatch("input", { target: { id: "reflectText", value: "거치식 소감" } });
+  if (!noStorage && store["rr-reflection:" + A.reflection_key] !== "거치식 소감") fail("거치식 소감이 저장되지 않았다");
+  if (!RR.note.markdown().startsWith("### 거치식 · ")) fail("거치식 복사용 마크다운 제목이 아니다");
+  document.getElementById("preds").dispatch("input", { target: { id: "reflectText", value: "" } });
+  // 적립식으로 돌아가면 처음 화면(첫 전장)과 적립식 열로 돌아온다
+  modeTabs.dispatch("click", { target: fakeMode("accum") });
+  if (RR.state.mode !== "accum" || RR.view() !== RR.data) fail("적립식 단추로 돌아오지 않았다");
+  if (RR.state.field !== accumFirst.asset || RR.state.rate !== accumFirst.borrow_rate) fail("적립식으로 돌아온 뒤 첫 전장이 아니다");
+  if (RR.cols().join(",") !== "rank,short,final_nw,cagr,irr,mdd,avg_rr") fail("적립식 순위표 열이 바뀌었다");
+  if (/파산: 총순자산/.test(document.getElementById("footer").innerHTML) || !/IRR:/.test(document.getElementById("footer").innerHTML)) fail("적립식 바닥글로 돌아오지 않았다");
+  if (ctx.__rrSectionErrors) fail(`거치식 조작 중 구역 오류 ${ctx.__rrSectionErrors}건`);
+}
 
 /* ---------------- 전장 소감: 자동 저장·유지·기본값·저장소 차단 ---------------- */
 function checkNotes() {

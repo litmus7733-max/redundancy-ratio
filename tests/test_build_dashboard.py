@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import backtest  # noqa: E402
 import build_dashboard  # noqa: E402
+import season2  # noqa: E402
+import season2_research  # noqa: E402
 
 NODE = shutil.which("node")
 DOM_CHECK = ROOT / "tests" / "dashboard_dom_check.js"
@@ -57,7 +59,9 @@ def load_scenario(name):
     return json.loads((ROOT / "scenarios" / name).read_text(encoding="utf-8"))
 
 
-class BuildDashboardTest(unittest.TestCase):
+class DashboardFixture(unittest.TestCase):
+    """임시 폴더에 가상 결과를 두고 빌드하는 공통 준비(시험 없음)."""
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         (self.tmp / "results").mkdir()
@@ -93,6 +97,26 @@ class BuildDashboardTest(unittest.TestCase):
                         "summary.csv": hashlib.sha256(summary_bytes).hexdigest()}}), encoding="utf-8")
         return d
 
+    def add_decum_result(self, name="s2r_nk225_r2.json", run_id="20990101T000000Z"):
+        """거치식 엔진(scripts/season2.py)으로 가상 거치식 연구용 결과 폴더를 만든다(11명, 가짜 지수)."""
+        scen = season2_research.make_scenarios(ROOT)[name]
+        months = [dict(row, sp500_drawdown=row["drawdown"]) for row in backtest.add_drawdowns(fake_months())]
+        records, summary = season2.run(scen, months)
+        d = self.tmp / "results" / "season2_research" / f"backtest_{scen['scenario_id']}_{run_id}"
+        d.mkdir(parents=True)
+        (d / "scenario.json").write_text(json.dumps(scen, ensure_ascii=False), encoding="utf-8")
+        summary_bytes, records_bytes = season2.summary_csv(summary), season2.records_csv(records)
+        (d / "summary.csv").write_bytes(summary_bytes)
+        (d / "monthly_records.csv").write_bytes(records_bytes)
+        (d / "run.json").write_text(json.dumps({
+            "run_id": run_id, "season": 2, "research_version": "s2r-1.0", "engine_version": "s2-1.0",
+            "scenario_id": scen["scenario_id"], "season2_rules_version": "season2-B", "participant_rules_version": "v1.7",
+            "asset": scen["asset"], "created_utc": "2099-01-01T00:00:00Z",
+            "input": {"first_month": "2000-01-28", "last_month": "2003-12-28", "months": 48},
+            "outputs": {"monthly_records.csv": hashlib.sha256(records_bytes).hexdigest(),
+                        "summary.csv": hashlib.sha256(summary_bytes).hexdigest()}}), encoding="utf-8")
+        return d, summary
+
     def write_reflections(self, obj_or_text):
         p = self.tmp / "docs" / "reflections.json"
         p.parent.mkdir(exist_ok=True)
@@ -110,6 +134,9 @@ class BuildDashboardTest(unittest.TestCase):
     def embedded(self):
         html = (self.tmp / "docs" / "index.html").read_text(encoding="utf-8")
         return html, json.loads(data_block(html))
+
+
+class BuildDashboardTest(DashboardFixture):
 
     def test_builds_with_monthly_and_bankruptcy(self):
         code, err = self.build()
@@ -387,6 +414,100 @@ class BuildDashboardTest(unittest.TestCase):
                 self.assertIn(why, err)
 
 
+class DecumDashboardTest(DashboardFixture):
+    """v2.0: 거치식 연구용 11명 자료(내장 자료의 "decum")와 「적립식 / 거치식」 전환, --reskin."""
+
+    def test_decum_attached_after_accum(self):
+        d, summary = self.add_decum_result()
+        self.write_reflections({"NIKKEI225:5%": "적립식 소감", "거치식:NIKKEI225:5%": "거치식 소감"})
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("경고", err)
+        html, data = self.embedded()
+        self.assertEqual(list(data), ["generated_utc", "battlefields", "runs", "reflections", "has_monthly",
+                                      "rename_note", "decum"])
+        self.assertEqual(data["reflections"], {"NIKKEI225:5%": "적립식 소감"})
+        dec = data["decum"]
+        self.assertEqual(dec["label"], "거치식")
+        self.assertEqual(dec["settings"], {"initial_wealth": 100000.0, "withdrawal_rate": 0.03, "monthly_withdrawal": 250.0,
+                                           "bucket_months": 60, "bucket": 15000.0, "drained_below": 20000.0})
+        self.assertEqual(dec["reflections"], {"거치식:NIKKEI225:5%": "거치식 소감"})
+        self.assertEqual(len(dec["runs"]), 1)
+        run = dec["runs"][0]
+        self.assertEqual((run["asset"], run["borrow_rate"], run["reflection_key"]), ("NIKKEI225", 0.05, "거치식:NIKKEI225:5%"))
+        self.assertEqual(run["folder"], f"season2_research/{d.name}")
+        self.assertEqual([r["raw"] for r in run["ranking"]], [s["participant"] for s in summary])
+        self.assertEqual(len(run["ranking"]), 11)
+        self.assertEqual(len(run["monthly"]["dates"]), 48)
+        for row in run["ranking"]:
+            self.assertIn("final_bucket", row)
+            self.assertIn("total_paid", row)
+            self.assertIsInstance(row["drained"], bool)
+        self.assertIn("v2.0", html)
+        if NODE:
+            res = run_dom_check(self.tmp / "docs" / "index.html")
+            self.assertEqual(res["errors"], [])
+            self.assertEqual(len(res["decumRuns"]), 1)
+            self.assertEqual(res["decumRuns"][0]["legend"], 11)
+            self.assertEqual(run_dom_check(self.tmp / "docs" / "index.html", mode="nostorage")["errors"], [])
+
+    def test_accum_part_is_same_with_or_without_decum(self):
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        before = json.loads(data_block(self.embedded()[0]))
+        self.assertNotIn("decum", before)
+        self.add_decum_result()
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        after = self.embedded()[1]
+        after.pop("decum")
+        before.pop("generated_utc"); after.pop("generated_utc")
+        self.assertEqual(before, after)
+
+    def test_reskin_keeps_accum_bytes(self):
+        code, err = self.build()
+        self.assertEqual(code, 0, err)
+        old = data_block(self.embedded()[0])
+        # 적립식 결과가 바뀌거나 월별 기록이 없어도 --reskin 은 기존 파일의 적립식 자료를 글자 그대로 둔다
+        (self.result_dir / "monthly_records.csv").unlink()
+        self.add_decum_result()
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = build_dashboard.main(["--reskin", "docs/index.html"])
+        self.assertEqual(code, 0, err.getvalue())
+        new = data_block(self.embedded()[0])
+        self.assertTrue(new.startswith(old[:-1] + ',"decum":'))
+        self.assertEqual(len(json.loads(new)["decum"]["runs"]), 1)
+        # 다시 입혀도 적립식 부분은 그대로(거치식 항목만 바뀐다)
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(build_dashboard.main(["--reskin", "docs/index.html"]), 0)
+        self.assertTrue(data_block(self.embedded()[0]).startswith(old[:-1] + ',"decum":'))
+
+    def test_tampered_decum_summary_fails(self):
+        d, _ = self.add_decum_result()
+        p = d / "summary.csv"
+        p.write_bytes(p.read_bytes().replace(b",alive,", b",alive ,", 1))
+        code, err = self.build()
+        self.assertEqual(code, 1)
+        self.assertIn("SHA-256", err)
+
+    def test_decum_participant_count_checked(self):
+        d, _ = self.add_decum_result()
+        lines = (d / "summary.csv").read_bytes().splitlines(keepends=True)
+        (d / "summary.csv").write_bytes(b"".join(lines[:-1]))
+        run = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        run["outputs"]["summary.csv"] = hashlib.sha256((d / "summary.csv").read_bytes()).hexdigest()
+        (d / "run.json").write_text(json.dumps(run), encoding="utf-8")
+        code, err = self.build()
+        self.assertEqual(code, 1)
+        self.assertIn("11명", err)
+
+
+# main 의 v1.7 대시보드(docs/index.html, 2026-12-10 생성)에 내장된 적립식 자료 전체(JSON 글자 그대로)의 SHA-256.
+# v2.0 은 이 글자 뒤에 "decum" 항목 하나만 덧붙인다(적립식 11명 수치 100% 유지).
+ACCUM_PAYLOAD_SHA256 = "937e10ce21fcdeb423a7cdc676779b6d83acfedb1bc2da36c4e20251fed68053"
+
+
 class PublishedDashboardTest(unittest.TestCase):
     """저장소에 올라가는 docs/index.html 자체 점검(외부 자원 없음, 스크립트 실행 정상)."""
     PATH = ROOT / "docs" / "index.html"
@@ -429,12 +550,48 @@ class PublishedDashboardTest(unittest.TestCase):
                                  ["PM(사용자)", "Planner(제미나이)"])
         self.assertIsInstance(data["reflections"], dict)
 
+    def test_v2_title_and_mode_labels(self):
+        self.assertIn("<title>Redundancy Ratio: 열한 용사 v2.0</title>", self.html)
+        self.assertIn('<span class="ver">v2.0</span>', self.html)
+        self.assertIn('accum: { label: "적립식"', self.html)
+        self.assertIn('decum: { label: "거치식"', self.html)
+        for w in ("시즌1", "시즌2", "사회초년생", "은퇴자"):
+            self.assertNotIn(w, self.html.replace(data_block(self.html), ""))
+
+    def test_accum_payload_unchanged_from_v17(self):
+        block = data_block(self.html)
+        i = block.index(',"decum":')
+        self.assertEqual(hashlib.sha256((block[:i] + "}").encode("utf-8")).hexdigest(), ACCUM_PAYLOAD_SHA256)
+        self.assertEqual(json.loads(block)["generated_utc"], "2026-12-10T00:02:04Z")
+
+    def test_decum_eleven_heroes_match_dot_table(self):
+        data = json.loads(data_block(self.html))
+        dec = data["decum"]
+        fixture = json.loads((ROOT / season2_research.MATRIX_FIXTURE).read_text(encoding="utf-8"))
+        self.assertEqual([b["title"] for b in dec["battlefields"]], [b["title"] for b in data["battlefields"]])
+        self.assertEqual(len(dec["runs"]), 18)
+        self.assertEqual(sorted(r["scenario_id"] for r in dec["runs"]), sorted(fixture["matrix"]))
+        cells = 0
+        for r in dec["runs"]:
+            exp = fixture["matrix"][r["scenario_id"]]
+            self.assertEqual(r["rules"], "v1.7")
+            self.assertEqual(r["season2_rules"], "season2-B")
+            self.assertTrue(r["reflection_key"].startswith("거치식:"))
+            for row in r["ranking"]:
+                cell = ("×" + row["bankrupt_date"][:7] if row["status"] == "bankrupt"
+                        else ("~" if row["drained"] else "") + str(int(round(row["final_nw"]))))
+                self.assertEqual(cell, exp["cells"][row["raw"]], f"{r['scenario_id']} {row['raw']}")
+                cells += 1
+            self.assertEqual([row["raw"] for row in r["ranking"] if row["rank"] == 1], exp["winner"])
+        self.assertEqual(cells, 198)
+
     @unittest.skipUnless(NODE, "node 가 없어 스크립트 실행 점검을 건너뜀")
     def test_script_runs_every_battlefield_and_rate(self):
         res = run_dom_check(self.PATH)
         self.assertEqual(res["errors"], [])
         data = json.loads(data_block(self.html))
         self.assertEqual(len(res["runs"]), len(data["runs"]))
+        self.assertEqual(len(res["decumRuns"]), len(data["decum"]["runs"]))
         self.assertTrue(all(r["reflect"] for r in res["runs"]))
         self.assertEqual(run_dom_check(self.PATH, mode="nostorage")["errors"], [])
 

@@ -1,0 +1,147 @@
+{
+ "scenario_id": "s2r_gold_r3",
+ "season": 2,
+ "season2_rules_version": "season2-B",
+ "description": "거치식(시즌2 기획안 B) 연구용 11명 · 황금 전장 · 연 10%(차입 = 저축 = 버킷). 총자산 100,000, 월 생활비 250(연 3% 정액) 인출, 비상금 버킷 60개월 치 15,000(리필 없음, 손실 월 우선 사용). 참가자 규칙 v1.7 11명(적립식 공식 시나리오와 같은 정의), 거래비용·세금 0.",
+ "participant_rules_version": "v1.7",
+ "data_run_id": "20261209T234849Z",
+ "asset": "GOLD",
+ "start_month": "1997-01",
+ "end_month": null,
+ "initial_wealth": 100000,
+ "withdrawal_rate": 0.03,
+ "bucket_months": 60,
+ "depletion_threshold": 0.2,
+ "borrow_rate": 0.1,
+ "cash_rate": 0.1,
+ "transaction_cost": 0,
+ "tax": 0,
+ "participants": [
+  {
+   "short": "성실",
+   "name": "적립식투자(성실)",
+   "style": "patient",
+   "signal": {
+    "type": "fixed",
+    "rr": 0.0
+   }
+  },
+  {
+   "short": "용기",
+   "name": "레버리지맨(용기)",
+   "style": "patient",
+   "signal": {
+    "type": "fixed",
+    "rr": -0.3
+   }
+  },
+  {
+   "short": "신중",
+   "name": "자산배분맨(신중)",
+   "style": "restrained",
+   "signal": {
+    "type": "fixed",
+    "rr": 0.3
+   }
+  },
+  {
+   "short": "절제JS",
+   "name": "채권순환맨(절제JS)",
+   "style": "restrained",
+   "signal": {
+    "type": "junk_spread",
+    "x_low": 3.0,
+    "rr_at_low": 0.3,
+    "x_high": 9.0,
+    "rr_at_high": -0.3
+   }
+  },
+  {
+   "short": "절제MDD",
+   "name": "주식순환맨(절제MDD)",
+   "style": "restrained",
+   "signal": {
+    "type": "drawdown",
+    "x_low": -0.3,
+    "rr_at_low": -0.3,
+    "x_high": 0.0,
+    "rr_at_high": 0.3
+   }
+  },
+  {
+   "short": "인내JS",
+   "name": "채권순환맨(인내JS)",
+   "style": "patient",
+   "signal": {
+    "type": "junk_spread",
+    "x_low": 3.0,
+    "rr_at_low": 0.3,
+    "x_high": 9.0,
+    "rr_at_high": -0.3
+   }
+  },
+  {
+   "short": "인내MDD",
+   "name": "주식순환맨(인내MDD)",
+   "style": "patient",
+   "signal": {
+    "type": "drawdown",
+    "x_low": -0.3,
+    "rr_at_low": -0.3,
+    "x_high": 0.0,
+    "rr_at_high": 0.3
+   }
+  },
+  {
+   "short": "유연JS",
+   "name": "채권추세맨(유연JS)",
+   "style": "restrained",
+   "signal": {
+    "type": "junk_spread",
+    "x_low": 3.0,
+    "rr_at_low": -0.3,
+    "x_high": 9.0,
+    "rr_at_high": 0.3
+   }
+  },
+  {
+   "short": "유연MDD",
+   "name": "주식추세맨(유연MDD)",
+   "style": "restrained",
+   "signal": {
+    "type": "drawdown",
+    "x_low": -0.3,
+    "rr_at_low": 0.3,
+    "x_high": 0.0,
+    "rr_at_high": -0.3
+   }
+  },
+  {
+   "short": "기다려전문가",
+   "name": "기다려전문가",
+   "style": "patient",
+   "signal": {
+    "type": "sp500_mdd_quadratic",
+    "base_rr": 0.3,
+    "coeff": 3.2,
+    "max_mdd": 0.5,
+    "floor_rr": -0.5,
+    "sp500_data_run_id": "20261128T050030Z",
+    "sp500_alignment": "prior_nyse_close"
+   }
+  },
+  {
+   "short": "눈치가백단",
+   "name": "눈치가백단",
+   "style": "restrained",
+   "signal": {
+    "type": "junk_spread",
+    "x_low": 3.0,
+    "rr_at_low": -0.5,
+    "x_high": 9.0,
+    "rr_at_high": 0.3
+   }
+  }
+ ],
+ "research_version": "s2r-1.0"
+}

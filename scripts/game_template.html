@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v1.1</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.0</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -398,9 +398,9 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v1.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.0</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
-      <span class="seasons" id="seasonSw" role="group" aria-label="시즌 선택"></span>
+      <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
       <button class="ghost" id="resetBtn" type="button">새 대결</button>
@@ -621,7 +621,7 @@ var HEROES = [
     q: "오르는 말에 올라타고, 넘어지는 말에선 내린다.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 빚을 내 130%로 올라타고, 30% 넘게 빠지면 팔아서 70%로 몸을 사린다. 절제와 정반대로 움직인다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
-/* 시즌2(은퇴자): 월급 대신 투자계좌·비상금에서 생활비를 꺼내 쓴다. 주식 비중 규칙(v1.7)은 시즌1과 같다. */
+/* 거치식(시즌2): 월급 대신 투자계좌·비상금에서 생활비를 꺼내 쓴다. 주식 비중 규칙(v1.7)은 적립식(시즌1)과 같다. */
 var D2 = {
   성실: "투자계좌를 주식 100%로 들고 간다. 빚도 현금도 없어서 생활비는 주식을 조금씩 팔아 마련한다.",
   용기: "투자계좌의 30%를 빌려 주식 130%로 버틴다. 폭락에도 팔지 않고, 생활비만큼만 판다. 빚에는 이자가 붙는다.",
@@ -717,7 +717,7 @@ function rp(c, size, n, k) {
 var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 /* ---------- 저장 (막힌 환경에서도 오류 없이) ---------- */
-/* ---------- 시즌: 1 = 사회초년생(적립기), 2 = 은퇴자(인출기). 시즌2 자료(DATA.season2)가 없으면 시즌1만 연다 ---------- */
+/* ---------- 방식(내부 이름 SEASON): 1 = 적립식, 2 = 거치식. 거치식 자료(DATA.season2)가 없으면 적립식만 연다 ---------- */
 var S2 = DATA.season2 || null, SEASON = 1;
 function isS2() { return SEASON === 2; }
 function FIELDS() { return isS2() ? S2.battlefields : DATA.battlefields; }
@@ -933,7 +933,7 @@ function stage1() {
   pickField(false);
   var f = F(), d = f.dates, th = themeOf(f.code);
   function seg(k) { var r = segRange(f, k); return "<div><span class=\"note\">" + (k + 1) + "구간</span><b>" + ym(d[r[0]]) + " ~ " + ym(d[r[1]]) + "</b>" + (r[1] - r[0] + 1) + "개월</div>"; }
-  return "<h2>1. 오늘의 전장" + (isS2() ? '<span class="sbadge">시즌2 · 은퇴자</span>' : "") + "</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
+  return "<h2>1. 오늘의 전장" + (isS2() ? '<span class="sbadge">거치식</span>' : "") + "</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
     fieldStrip(f.code) +
     '<div class="card field" style="--fc:' + th.col + '"><span class="emblem" aria-hidden="true">' + th.icon + '</span><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(fieldName(f)) +
     '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
@@ -1549,7 +1549,7 @@ function bind4() {
 
 /* ---------- 시작 ---------- */
 var WARN1 = document.getElementById("approxWarn").innerHTML;
-var WARN2 = "⚠️ <b>시즌2 근사 미리보기</b>: 공식 시즌2 결과가 나오기 전 화면 확인용이다. 공개된 시즌1 자료로 전장 지수를 대략 되살려 계산한 가짜 값이라 실제 결과와 다를 수 있다. 공개·해석에 쓰지 않는다.";
+var WARN2 = "⚠️ <b>거치식 근사 미리보기</b>: 공식 거치식 결과가 나오기 전 화면 확인용이다. 공개된 적립식 자료로 전장 지수를 대략 되살려 계산한 가짜 값이라 실제 결과와 다를 수 있다. 공개·해석에 쓰지 않는다.";
 var FOOT_COMMON = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
   "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
 /* 시즌2는 승인 규칙대로 투자계좌 청산이 있다: 비상금이 남아 총순자산은 양수인데 투자계좌 순자산이 0 아래면 투자계좌를 정리해 빚을 갚고, 모자란 만큼 비상금에서 갚는다 */
@@ -1557,7 +1557,7 @@ var FOOT_S2 = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 
   "투자계좌 순자산이 0 아래로 내려가도 비상금이 남아 총순자산이 0보다 크면 파산하지 않고, 투자계좌를 모두 정리(청산)해 빚을 갚은 뒤 모자란 만큼 비상금에서 갚는다. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
   "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
 function renderSeason() {
-  document.getElementById("seasonSw").innerHTML = [[1, "시즌1 사회초년생"], [2, "시즌2 은퇴자"]].map(function (x) {
+  document.getElementById("seasonSw").innerHTML = [[1, "적립식"], [2, "거치식"]].map(function (x) {
     var on = SEASON === x[0], off = x[0] === 2 && !S2;
     return '<button type="button" class="sbtn' + (on ? " on" : "") + '" data-season="' + x[0] + '" aria-pressed="' + on + '"' + (off ? " disabled" : "") + ">" + x[1] +
       (off ? " <small>준비 중</small>" : "") + "</button>";
@@ -1566,10 +1566,10 @@ function renderSeason() {
   var w = document.getElementById("approxWarn");
   w.innerHTML = isS2() ? WARN2 : WARN1; w.hidden = !(isS2() ? S2.approx : DATA.approx);
   document.getElementById("footer").textContent = isS2()
-    ? (S2.approx ? "시즌2 근사 미리보기(공식 결과 아님). " : "자료: 시즌2(은퇴자·인출기) 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
+    ? (S2.approx ? "거치식 근사 미리보기(공식 결과 아님). " : "자료: 거치식 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
       "시작 총자산 " + fmt(S2.settings.initial_wealth) + "(투자계좌 " + fmt(S2.settings.initial_wealth - S2.settings.bucket) + " + 비상금 " + fmt(S2.settings.bucket) + "), 매달 생활비 " +
       fmt(S2.settings.monthly_withdrawal) + "(연 3% 정액), 비상금 다시 채우지 않음, 생활비를 위한 새 빚 없음. " + FOOT_S2
-    : (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") + FOOT_COMMON;
+    : (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 적립식 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") + FOOT_COMMON;
 }
 document.getElementById("seasonSw").addEventListener("click", function (e) {
   var b = e.target.closest("[data-season]"); if (!b || b.disabled) return;

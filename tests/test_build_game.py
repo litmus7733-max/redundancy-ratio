@@ -4,6 +4,7 @@
 가짜 결과는 이 시험 안에서만 쓰고 저장소에는 남기지 않는다.
 """
 import csv
+import hashlib
 import io
 import json
 import re
@@ -495,6 +496,53 @@ class PublishedGameTest(unittest.TestCase):
         text = re.sub(r"data:image/png;base64,[A-Za-z0-9+/=]+", "", self.html)   # 그림 자료(base64) 글자는 빼고 본다
         m = re.search(r"(?<![A-Za-z])(?:JS|MDD)(?![A-Za-z])", text)
         self.assertIsNone(m, m and text[max(0, m.start() - 40):m.end() + 40])
+
+
+
+# main 의 v1.1 게임(docs/game.html)에 내장된 게임 자료(rr-game, 적립식 + 거치식 순혈 6용사)의 SHA-256.
+# v2.0 은 화면 명칭·버전만 바꾸고 게임 수치는 글자 하나 바꾸지 않는다.
+GAME_PAYLOAD_SHA256 = "e1628fe03f9fcea75de8b47e27e0db592f9c0acc1dd1832e098caa51031dc924"
+
+
+def _visible(src):
+    """주석을 뺀 템플릿(화면에 나올 수 있는 글자와 코드)."""
+    src = re.sub(r"/\*[\s\S]*?\*/", "", src)
+    src = re.sub(r"<!--[\s\S]*?-->", "", src)
+    return re.sub(r"(?m)^\s*//.*$|\s//\s.*$", "", src)
+
+
+class GameV2NamingTest(unittest.TestCase):
+    """v2.0: 화면 명칭 적립식·거치식, 버전 v2.0. 게임 수치는 main 과 같다."""
+    TEMPLATE = ROOT / "scripts" / "game_template.html"
+    PAGE = ROOT / "docs" / "game.html"
+
+    def test_template_names_and_version(self):
+        src = self.TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.0</title>", src)
+        self.assertIn('<span class="ver">v2.0</span>', src)
+        self.assertNotIn("v1.1", src)
+        self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
+        self.assertIn('<span class="sbadge">거치식</span>', src)
+        vis = _visible(src)
+        for w in ("시즌1", "시즌2", "사회초년생", "은퇴자"):
+            self.assertNotIn(w, vis)
+        self.assertNotIn("시즌", re.sub(r"[A-Za-z_]*[Ss]eason[A-Za-z_0-9]*", "", vis))
+
+    def test_published_page(self):
+        if not self.PAGE.exists():
+            self.skipTest("docs/game.html 없음")
+        html = self.PAGE.read_text(encoding="utf-8")
+        m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
+        self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
+        self.assertIn("v2.0", html)
+        self.assertNotIn("v1.1", html)
+        for w in ("라운드", "Round", "사회초년생", "은퇴자"):
+            self.assertNotIn(w, html)
+        self.assertNotRegex(html, r"(?i)https?://")
+        self.assertNotRegex(html, r"<script[^>]*\bsrc\s*=")
+        game = json.loads(m.group(1))
+        self.assertEqual(sorted({r["hero"] for r in game["season2"]["battlefields"][0]["combos"]["LLL"]["ranking"]}),
+                         sorted(["성실", "신중", "용기", "인내", "절제", "유연"]))
 
 
 if __name__ == "__main__":

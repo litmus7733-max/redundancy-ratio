@@ -25,6 +25,9 @@ results/season2/backtest_*/monthly_records.csv
 results/season2/duel/backtest_*/monthly_records.csv
 results/season2/.staging_backtest_*
 results/season2/duel/.staging_backtest_*
+# 거치식 연구용 11명(v2.0, 2026-12-12)도 같은 이유로 월별 기록과 준비 중 폴더를 올리지 않는다.
+results/season2_research/backtest_*/monthly_records.csv
+results/season2_research/.staging_backtest_*
 
 # ------------------------------------------------------------------
 # 2) 로그인·비밀 정보
