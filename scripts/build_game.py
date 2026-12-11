@@ -24,9 +24,19 @@
   결과 자료는 한 글자도 바꾸지 않으므로 월별 기록이 없는 컴퓨터에서도 화면(그림·문구·연출)만 고칠 수 있다.
   결과 자체가 바뀌었을 때(새 실행·새 전장)는 쓰지 않고, 작업 컴퓨터에서 기본 빌드를 한다.
 
+시즌2(은퇴자·인출기, 기획안 B, 2026-12-11)
+- 시즌2 대결 결과(results/season2/duel/backtest_*/, scripts/season2.py 가 만든 것)가 있으면 게임 자료 맨 끝에
+  "season2" 항목 하나를 덧붙인다(자세한 공개 범위는 scripts/season2_game.py). 시즌1 자료(battlefields)는 한 글자도 바뀌지 않는다.
+  결과가 없으면 덧붙이지 않고, 게임 화면의 시즌2 선택은 「준비 중」으로 잠긴다.
+- --reskin 은 시즌1 자료를 그대로 두고, results/season2/duel 에 시즌2 결과가 있으면 그것으로 season2 항목을 새로 만들고,
+  없으면 기존 페이지의 season2 항목을 그대로 옮긴다.
+- --season2-preview <파일>: 공개된 시즌1 게임 자료의 성실(주식 100%) 순자산으로 전장 지수를 대략 되살려 시즌2 엔진을 돌린
+  근사 미리보기(docs/ 밖에만 저장, 화면에 경고 표시).
+
 사용법: python3 scripts/build_game.py [--out docs/game.html]
         python3 scripts/build_game.py --approx-preview /tmp/game_preview.html
         python3 scripts/build_game.py --reskin docs/game.html
+        python3 scripts/build_game.py --season2-preview /tmp/game_season2_preview.html
 종료 코드: 0 = 성공, 1 = 입력 오류·검산 불일치·결과 부족
 Python 표준 라이브러리만 쓴다.
 """
@@ -41,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_dashboard as bd  # noqa: E402  (결과 읽기·검산·안전 점검을 그대로 재사용)
+import season2_game as s2g  # noqa: E402  (시즌2 게임 자료. 시즌1 자료와 따로 만든다)
 
 ROOT = bd.ROOT
 PLACEHOLDER = "__RR_GAME_JSON__"
@@ -354,8 +365,38 @@ def build_game(dash, official, approx=False):
     return {"generated_utc": dash["generated_utc"], "approx": approx, "battlefields": fields}
 
 
+# ---------------------------------------------------------------- 시즌2
+def season2_from_results(root, game):
+    """results/season2/duel 의 시즌2 대결 결과 → season2 자료(없으면 None). 시즌1 전장 이름·월 목록을 따른다."""
+    results = s2g.load_results(Path(root) / "results" / "season2" / "duel", schedule_code, bd.sha256_file)
+    s1_dates = {f["code"]: f["dates"] for f in game["battlefields"]}
+    return s2g.build(game["battlefields"], results, COMBOS, assign_ranks, segment_of, season1_dates=s1_dates)
+
+
+def season2_preview(game):
+    """공개된 시즌1 게임 자료로 만든 시즌2 근사 자료(화면 확인용, 공식 결과 아님)."""
+    s1_dates = {f["code"]: f["dates"] for f in game["battlefields"]}
+    return s2g.build(game["battlefields"], s2g.approx_results(game), COMBOS, assign_ranks, segment_of,
+                     season1_dates=s1_dates, approx=True)
+
+
+def attach_season2(game, season):
+    """시즌1 자료 뒤에 season2 항목을 붙인 새 dict(시즌1 항목 순서·값은 그대로)."""
+    out = {k: v for k, v in game.items() if k != "season2"}
+    if season is not None:
+        out["season2"] = season
+    return out
+
+
 def render(game):
     check_public(game)
+    if "season2" in game:
+        try:
+            s2g.check_public(game["season2"], assign_ranks)
+        except s2g.Season2GameError as e:
+            raise GameBuildError(str(e))
+        if set(game) != {"generated_utc", "approx", "battlefields", "season2"}:
+            raise GameBuildError("게임 자료에 공개하지 않는 최상위 항목이 들어감")
     template = (Path(__file__).resolve().parent / "game_template.html").read_text(encoding="utf-8")
     if template.count(PLACEHOLDER) != 1:
         raise GameBuildError("템플릿 자리표시자가 정확히 한 번 있어야 함")
@@ -388,11 +429,31 @@ def main(argv=None, root=None):
     ap.add_argument("--out", default="docs/game.html", help="출력 파일(저장소 기준 상대 경로)")
     ap.add_argument("--approx-preview", metavar="FILE", help="근사 미리보기 파일 경로(docs/ 밖)")
     ap.add_argument("--reskin", metavar="FILE", help="기존 게임 페이지의 자료를 그대로 쓰고 화면만 다시 만든다(저장소 기준 상대 경로)")
+    ap.add_argument("--season2-preview", metavar="FILE", help="시즌2 근사 미리보기 파일 경로(docs/ 밖). 공개된 docs/game.html 자료로 만든다")
     args = ap.parse_args(argv)
-    if args.reskin:
-        if args.approx_preview:
-            print("오류: --reskin 과 --approx-preview 는 함께 쓰지 않는다", file=sys.stderr)
+    if sum(bool(x) for x in (args.reskin, args.approx_preview, args.season2_preview)) > 1:
+        print("오류: --reskin · --approx-preview · --season2-preview 는 함께 쓰지 않는다", file=sys.stderr)
+        return 1
+    if args.season2_preview:
+        out = Path(args.season2_preview).resolve()
+        if (root / "docs").resolve() in out.parents:
+            print("오류: 근사 미리보기는 docs/ 안에 저장하지 않는다(공개 방지)", file=sys.stderr)
             return 1
+        try:
+            m = GAME_RE.search((root / "docs" / "game.html").read_text(encoding="utf-8"))
+            if not m:
+                raise GameBuildError("docs/game.html 에서 게임 자료(rr-game)를 찾지 못함")
+            game = json.loads(m.group(1))
+            game = attach_season2(game, season2_preview(game))
+            html = render(game)
+        except (GameBuildError, s2g.Season2GameError, s2g.s2.InputError, OSError, ValueError, KeyError) as e:
+            print(f"오류: {e}", file=sys.stderr)
+            return 1
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(html, encoding="utf-8")
+        print(f"생성: {out} ({len(html):,} bytes)  ※ 시즌2 근사 미리보기(공식 결과 아님)")
+        return 0
+    if args.reskin:
         try:
             m = GAME_RE.search((root / args.reskin).read_text(encoding="utf-8"))
             if not m:
@@ -402,13 +463,19 @@ def main(argv=None, root=None):
                 raise GameBuildError("근사 미리보기 자료로는 다시 입히지 않는다")
             if len(game.get("battlefields", [])) == 0 or any(sorted(f["combos"]) != sorted(COMBOS) for f in game["battlefields"]):
                 raise GameBuildError("게임 자료의 조합 구성이 27개가 아님")
+            if (game.get("season2") or {}).get("approx"):
+                raise GameBuildError("시즌2 근사 미리보기 자료로는 다시 입히지 않는다")
+            season = season2_from_results(root, game)
+            note = "시즌2 결과로 새로 만듦" if season else ("시즌2 자료 그대로" if "season2" in game else "시즌2 자료 없음")
+            if season is not None:
+                game = attach_season2(game, season)
             html = render(game)
-        except (GameBuildError, OSError, ValueError, KeyError) as e:
+        except (GameBuildError, s2g.Season2GameError, OSError, ValueError, KeyError) as e:
             print(f"오류: {e}", file=sys.stderr)
             return 1
         out = root / args.out
         out.write_text(html, encoding="utf-8")
-        print(f"다시 입힘: {args.reskin} → {args.out} ({len(html):,} bytes, 자료 그대로)")
+        print(f"다시 입힘: {args.reskin} → {args.out} ({len(html):,} bytes, 시즌1 자료 그대로, {note})")
         return 0
     approx = bool(args.approx_preview)
     out = Path(args.approx_preview).resolve() if approx else (root / args.out)
@@ -419,8 +486,10 @@ def main(argv=None, root=None):
         dash = read_dashboard_data(root / "docs" / "index.html")
         official = load_official(root / "results" / "duel")
         game = build_game(dash, official, approx=approx)
+        if not approx:
+            game = attach_season2(game, season2_from_results(root, game))
         html = render(game)
-    except (GameBuildError, bd.BuildError, OSError, ValueError, KeyError) as e:
+    except (GameBuildError, s2g.Season2GameError, bd.BuildError, OSError, ValueError, KeyError) as e:
         print(f"오류: {e}", file=sys.stderr)
         return 1
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -430,6 +499,8 @@ def main(argv=None, root=None):
         n = sum(1 for c in COMBOS if c in official.get(f["code"], {}))
         has_pos = all("act" in c for c in f["combos"].values())
         print(f"  {f['title']:<12} 공식 {n}/27" + (f", 근사 {27 - n}" if approx else "") + f", 대략 포지션 {'있음' if has_pos else '없음'}")
+    if "season2" in game:
+        print(f"  시즌2(은퇴자) 전장 {len(game['season2']['battlefields'])}개 × 27조합")
     return 0
 
 

@@ -209,8 +209,9 @@ class BuildGameTest(unittest.TestCase):
         self.assertIn("@media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }", html)
         self.assertIn(".fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }", html)
         self.assertNotIn("repeat(5, minmax(0, 1fr))", html)
-        # 전장 뽑기는 내장된 전장 목록 전체에서 고른다(전장 코드를 따로 적지 않음)
-        self.assertIn("var list = DATA.battlefields.filter(", html)
+        # 전장 뽑기는 내장된 전장 목록 전체에서 고른다(전장 코드를 따로 적지 않음). 시즌2를 고르면 시즌2 전장 목록에서 고른다.
+        self.assertIn("var all = FIELDS(), list = all.filter(", html)
+        self.assertIn("function FIELDS() { return isS2() ? S2.battlefields : DATA.battlefields; }", html)
         self.assertNotIn("라운드", html)
         self.assertNotIn("Round", html)
 

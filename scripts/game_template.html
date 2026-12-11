@@ -35,6 +35,26 @@
   .tally b { color: var(--ink); }
   .ghost.sound { font-size: 1.05rem; padding: 4px 11px; line-height: 1.4; }
   .ghost.sound[aria-pressed="false"] { opacity: .6; }
+  /* 시즌 전환(16비트 버튼 두 칸) */
+  .seasons { display: inline-flex; border: 2px solid #0b0e18; border-radius: 8px; overflow: hidden; box-shadow: 0 3px 0 #0b0e18; }
+  .seasons .sbtn { background: #1a2036; color: var(--muted); border: 0; padding: 5px 10px; font: inherit; font-weight: 800; font-size: .8rem; cursor: pointer; }
+  .seasons .sbtn + .sbtn { border-left: 2px solid #0b0e18; }
+  .seasons .sbtn.on { background: var(--gold); color: var(--gold-ink); }
+  .seasons .sbtn:disabled { opacity: .5; cursor: not-allowed; }
+  .seasons .sbtn small { font-weight: 600; font-size: .68rem; }
+  .sbadge { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 2px solid #0b0e18; border-radius: 6px; background: #173a36; color: #8ff0e1;
+    font-size: .78rem; font-weight: 800; vertical-align: middle; box-shadow: 0 2px 0 #0b0e18; }
+  /* 시즌2 비상금 게이지·생활비 인출 표시(깜빡임 없음) */
+  .dbk { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+  .bkbar { display: inline-flex; gap: 2px; padding: 2px; background: #0b0e18; border-radius: 3px; }
+  .bkbar i { width: 7px; height: 10px; background: #26304a; }
+  .bkbar i.f { background: #3fc1b0; box-shadow: inset 0 -2px 0 #1e7f73; }
+  .dbk b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .dbk.empty .bkl, .dbk.empty b { opacity: .55; }
+  .dwd { margin-top: 2px; font-size: .78rem; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dwd.a { color: #8fb8ff; } .dwd.b { color: #3fc1b0; } .dwd.m { color: var(--gold); } .dwd.l { color: #ffb84d; }
+  body.s2 .stamp.bad { color: #ffb84d; border-color: #ffb84d; text-shadow: 3px 3px 0 #4a3208; }
+  body.s2 .drank.dead { background: #2a2f40; color: #c9d1e4; border-color: #4a5272; }
   .warn { background: #3a1820; border: 1px solid #7a2d3a; color: #ffc9cf; border-radius: 12px; padding: 10px 14px; margin-top: 14px; font-size: 0.88rem; }
 
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 18px 0 22px; padding: 0; list-style: none; }
@@ -380,6 +400,7 @@
   <header class="top">
     <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v1.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
+      <span class="seasons" id="seasonSw" role="group" aria-label="시즌 선택"></span>
       <span class="tally" id="tally"></span>
       <a class="ghost" href="index.html">결과 대시보드</a>
       <button class="ghost" id="resetBtn" type="button">새 대결</button>
@@ -600,6 +621,16 @@ var HEROES = [
     q: "오르는 말에 올라타고, 넘어지는 말에선 내린다.", d: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 빚을 내 130%로 올라타고, 30% 넘게 빠지면 팔아서 70%로 몸을 사린다. 절제와 정반대로 움직인다." }
 ];
 var HERO = {}; HEROES.forEach(function (h) { HERO[h.id] = h; });
+/* 시즌2(은퇴자): 월급 대신 투자계좌·비상금에서 생활비를 꺼내 쓴다. 주식 비중 규칙(v1.7)은 시즌1과 같다. */
+var D2 = {
+  성실: "투자계좌를 주식 100%로 들고 간다. 빚도 현금도 없어서 생활비는 주식을 조금씩 팔아 마련한다.",
+  용기: "투자계좌의 30%를 빌려 주식 130%로 버틴다. 폭락에도 팔지 않고, 생활비만큼만 판다. 빚에는 이자가 붙는다.",
+  신중: "투자계좌를 주식 70, 현금 30으로 맞춘다. 생활비는 현금에서 먼저 꺼낸다. 현금에는 이자가 붙는다.",
+  인내: "전장이 고점에서 30% 넘게 빠지면 빚을 내 130%로 돌격한다. 생활비 말고는 주식을 절대 팔지 않는다.",
+  절제: "전장이 고점에서 얼마나 떨어졌는지 잰다. 고점 근처면 70%, 30% 넘게 빠지면 130%. 매달 저울처럼 비중을 맞춘다.",
+  유연: "고점 근처면 빚을 내 130%로 올라타고, 30% 넘게 빠지면 팔아서 70%로 몸을 사린다. 절제와 정반대로 움직인다."
+};
+function heroDesc(h) { return (isS2() && D2[h.id]) || h.d; }
 /* 용사 초상화: PM이 준 그림이 있으면 그 그림, 없으면 도트 지도.
    hurt: 고통 단계(0 기본, 1 경상 = 울상·반창고, 2 중상 = 병상·목발). 경주 화면의 나·컴퓨터 카드에서만 쓴다. */
 function hp(id, size, hurt) {
@@ -630,7 +661,7 @@ function themeOf(code) { return FIELD_THEME[code] || { icon: "🚩", col: "#f2c4
 function fieldName(f) { return f.title.replace(/^\S+전장\s/, ""); }
 /* 전장 목록(보여 주기만 한다. 전장은 컴퓨터가 뽑는다) */
 function fieldStrip(cur) {
-  return '<ul class="fields" aria-label="전장 목록">' + DATA.battlefields.map(function (b) {
+  return '<ul class="fields" aria-label="전장 목록">' + FIELDS().map(function (b) {
     var t = themeOf(b.code), on = b.code === cur;
     return '<li class="' + (on ? "on" : "") + '"' + (on ? ' aria-current="true"' : "") + ' style="--fc:' + t.col + '"><span class="ico" aria-hidden="true">' + t.icon +
       "</span><span><b>" + esc(fieldName(b)) + "</b><small>" + esc(b.era) + "</small></span></li>";
@@ -686,7 +717,12 @@ function rp(c, size, n, k) {
 var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
 /* ---------- 저장 (막힌 환경에서도 오류 없이) ---------- */
-var STORE_KEY = "rr-duel6-state", mem = {};
+/* ---------- 시즌: 1 = 사회초년생(적립기), 2 = 은퇴자(인출기). 시즌2 자료(DATA.season2)가 없으면 시즌1만 연다 ---------- */
+var S2 = DATA.season2 || null, SEASON = 1;
+function isS2() { return SEASON === 2; }
+function FIELDS() { return isS2() ? S2.battlefields : DATA.battlefields; }
+function FLOW() { return isS2() ? -S2.settings.monthly_withdrawal : 200; }   /* 매달 계좌로 들어오는 돈(시즌1 월급 +200, 시즌2 생활비 −250) */
+var STORE_KEY = "rr-duel6-state", STORE_KEY2 = "rr-duel6-s2-state", SEASON_KEY = "rr-season", mem = {};
 function getStored(k) { try { var v = localStorage.getItem(k); return v === null ? (k in mem ? mem[k] : null) : v; } catch (e) { return k in mem ? mem[k] : null; } }
 function setStored(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
 var S = null;
@@ -694,10 +730,15 @@ function fresh(keepRecord) {
   return { stage: 1, max: 1, field: null, me: null, cpu: null, dice: [], lines: [], raced: 0, counted: false,
     record: keepRecord && S && S.record ? S.record : { w: 0, l: 0, d: 0 } };
 }
-S = fresh(false);
-try { var sv = JSON.parse(getStored(STORE_KEY) || "null"); if (sv && typeof sv === "object") S = Object.assign(S, sv); } catch (e) {}
-if (!S.lines) S.lines = [];
-function save() { setStored(STORE_KEY, JSON.stringify(S)); }
+function storeKey() { return isS2() ? STORE_KEY2 : STORE_KEY; }
+function loadState() {
+  S = fresh(false);
+  try { var sv = JSON.parse(getStored(storeKey()) || "null"); if (sv && typeof sv === "object") S = Object.assign(S, sv); } catch (e) {}
+  if (!S.lines) S.lines = [];
+}
+SEASON = S2 && getStored(SEASON_KEY) === "2" ? 2 : 1;
+loadState();
+function save() { setStored(storeKey(), JSON.stringify(S)); }
 
 /* ---------- 8비트 효과음: Web Audio API로 그때그때 합성한다(음원 파일 없음) ----------
    브라우저는 사용자가 한 번 누르기 전에는 소리를 막으므로, 첫 클릭·터치 때 오디오를 깨운다.
@@ -805,7 +846,7 @@ function dieHTML(n, cls) {
   return '<span class="die ' + (n === 1 ? "red " : "") + (cls || "") + '">' + out + "</span>";
 }
 function rateTag(c) { return '<span class="rate-' + c + '">' + RATE[c].pct + " " + RATE[c].name + "</span>"; }
-function F() { for (var i = 0; i < DATA.battlefields.length; i++) if (DATA.battlefields[i].code === S.field) return DATA.battlefields[i]; return null; }
+function F() { var L = FIELDS(); for (var i = 0; i < L.length; i++) if (L[i].code === S.field) return L[i]; return null; }
 function segRange(f, k) { var a = k === 0 ? 0 : f.seg_end[k - 1] + 1; return [a, f.seg_end[k]]; }
 /* 아직 정하지 않은 구간은 L로 채운다. 앞 구간까지의 경로는 뒤 구간 금리와 상관없으므로 화면 값이 같다. */
 function codeOf(dice) { var c = dice.map(faceCode).join(""); while (c.length < 3) c += "L"; return c; }
@@ -827,10 +868,32 @@ document.getElementById("resetBtn").addEventListener("click", function () { newD
 function newDuel() { S = fresh(true); save(); go(1); }
 
 var race = null, CLICK = {}, AUTO = 0;
+/* 지연 작업(타이머)은 모두 later()·every() 로 건다. 단계 이동·새 판·시즌 전환 때 cancelPending() 이 EPOCH 를 올리고 걸려 있던
+   타이머를 모두 지운다. 지우기 전에 이미 실행 순서에 들어간 콜백도 EPOCH 가 다르면 아무것도 하지 않는다.
+   그래서 이전 화면·이전 시즌에서 건 컴퓨터 용사 뽑기·주사위·컷인이 새 상태(S)를 바꾸지 못한다. */
+var EPOCH = 0, TIMERS = [];
+function dropTimer(h) { var i = TIMERS.indexOf(h); if (i >= 0) TIMERS.splice(i, 1); }
+function later(fn, ms) {
+  var e = EPOCH, h = setTimeout(function () { dropTimer(h); if (e === EPOCH) fn(); }, ms);
+  TIMERS.push(h); return h;
+}
+function every(fn, ms) {
+  var e = EPOCH, h = setInterval(function () {
+    if (e !== EPOCH) { clearInterval(h); dropTimer(h); return; }
+    fn(function stop() { clearInterval(h); dropTimer(h); });
+  }, ms);
+  TIMERS.push(h); return h;
+}
+function cancelPending() {
+  EPOCH++; AUTO++;
+  TIMERS.forEach(function (h) { clearTimeout(h); clearInterval(h); }); TIMERS = [];
+  var L = fxLayer(); if (L) L.innerHTML = "";
+  var w = document.querySelector(".wrap"); if (w) w.classList.remove("shake", "shake2");
+}
 /* 잠깐 보여 준 뒤 다음 단계로 저절로 넘어간다. 그 사이 다른 단계로 가면 취소된다. */
 function autoGo(n, ms, from) { var tok = ++AUTO; later(function () { if (tok === AUTO && S.stage === from) go(n); }, ms); }
 function go(n) {
-  AUTO++;
+  cancelPending();
   if (race) { race.stop(); race = null; }
   S.stage = n; if (n > S.max) S.max = n; save(); renderSteps(); renderTally();
   document.getElementById("main").innerHTML = '<section class="stage">' + [null, stage1, stage2, stage3, stage4][n]() + "</section>";
@@ -851,22 +914,31 @@ document.getElementById("main").addEventListener("click", function (e) {
 });
 function pickField(force) {
   if (S.field && !force && F()) return;
-  var list = DATA.battlefields.filter(function (b) { return b.code !== S.field || DATA.battlefields.length === 1; });
+  var all = FIELDS(), list = all.filter(function (b) { return b.code !== S.field || all.length === 1; });
   S.field = list[rnd(list.length)].code; S.me = null; S.cpu = null; S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.max = 1; save();
 }
 
 /* ---------- 1. 전장 소개 ---------- */
+var RULE1 = "여섯 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. " +
+  "10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자). 마지막 달에 순위가 더 높은 쪽이 이긴다. 순자산이 0 아래로 떨어진 용사는 파산해 맨 아래로 간다.";
+function RULE2() {
+  var st = S2.settings;
+  return "여섯 용사 모두 은퇴 자금 " + fmt(st.initial_wealth) + "으로 출정한다. " + fmt(st.initial_wealth - st.bucket) + "은 투자계좌, " + fmt(st.bucket) +
+    "은 비상금(생활비 60개월 치)이다. 매달 생활비 " + fmt(st.monthly_withdrawal) + "(연 3%)을 꺼내 쓴다. 투자계좌가 지난달보다 줄어든 달에는 비상금부터, 아닌 달에는 투자계좌부터 꺼낸다. " +
+    "비상금은 다시 채우지 않고, 생활비 때문에 새로 빚을 내지도 않는다. 10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자 = 비상금 이자). " +
+    "마지막 달에 순위가 더 높은 쪽이 이긴다. 투자계좌와 비상금을 합친 총순자산이 바닥난 용사는 파산해 맨 아래로 간다. " +
+    "투자계좌만 0 아래로 내려가고 비상금이 남아 있으면, 투자계좌를 청산해 빚을 갚고 모자란 만큼 비상금에서 갚은 뒤 계속 뛴다. 끝까지 살아남았어도 총순자산이 " + fmt(st.drained_below) + " 아래면 「고갈 임박」이다.";
+}
 function stage1() {
   pickField(false);
   var f = F(), d = f.dates, th = themeOf(f.code);
   function seg(k) { var r = segRange(f, k); return "<div><span class=\"note\">" + (k + 1) + "구간</span><b>" + ym(d[r[0]]) + " ~ " + ym(d[r[1]]) + "</b>" + (r[1] - r[0] + 1) + "개월</div>"; }
-  return "<h2>1. 오늘의 전장</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
+  return "<h2>1. 오늘의 전장" + (isS2() ? '<span class="sbadge">시즌2 · 은퇴자</span>' : "") + "</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
     fieldStrip(f.code) +
     '<div class="card field" style="--fc:' + th.col + '"><span class="emblem" aria-hidden="true">' + th.icon + '</span><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(fieldName(f)) +
     '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
     '<div class="timeline">' + seg(0) + seg(1) + seg(2) + "</div></div>" +
-    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">여섯 용사 모두 시작 자산 0, 매달 월급 200으로 출정한다. 너와 컴퓨터가 한 명씩 응원할 용사를 고른다. ' +
-    "10년마다 주사위를 던져 그 10년의 금리를 정한다(빚 이자 = 현금 이자). 마지막 달에 순위가 더 높은 쪽이 이긴다. 순자산이 0 아래로 떨어진 용사는 파산해 맨 아래로 간다.</div>" +
+    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">' + (isS2() ? RULE2() : RULE1) + "</div>" +
     '<div class="cast">' + ["L", "M", "H"].map(function (k) {
       return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + rateOf(k).faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + rateOf(k).who + "</span></div></div>" +
         '<div class="bubble">' + esc(rateOf(k).lines[0]) + "</div></div>";
@@ -884,7 +956,7 @@ function stage2() {
       return '<button type="button" class="hero' + cls + '" data-h="' + h.id + '"' + (locked ? " disabled" : "") + ">" +
         (h.id === S.me ? '<span class="who-badge me">🧑 나</span>' : h.id === S.cpu ? '<span class="who-badge cpu">🤖 컴퓨터</span>' : "") +
         '<div class="head">' + hp(h.id, "md") + '<div><div class="nm">' + h.id + "<span>" + h.ani + " · " + h.t + '</span></div><span class="tag">' + h.cls + '</span><div class="quote">“' + h.q + "”</div></div></div>" +
-        "<p>" + h.d + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
+        "<p>" + heroDesc(h) + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
         '<span class="fill" style="left:' + l + "%;width:" + w + "%;background:" + h.col + '"></span></div></button>';
     }).join("") + "</div>" +
     '<div class="cta">' + (locked ? '<button class="btn" type="button" data-next="3">주사위 던지러 가기 →</button>'
@@ -921,7 +993,7 @@ function cpuPick() {
     var id = k < steps ? others[k % others.length] : pick;
     cards.forEach(function (c) { c.classList.toggle("scan", c.dataset.h === id); });
     SFX.play(k < steps ? "tick" : "select");
-    if (k++ < steps) { setTimeout(spin, 60 + k * 10); return; }
+    if (k++ < steps) { later(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
     var note = document.querySelector("#main .lead"); if (note) note.textContent = "대진이 정해졌다. 곧 주사위 화면으로 넘어간다…";
     autoGo(3, 1800, 2);
@@ -991,10 +1063,10 @@ function roll() {
   var n = 1 + rnd(6), t = 0, box = document.getElementById("bigDie"), f = F();
   document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
   SFX.play("dice");
-  var timer = setInterval(function () {
+  every(function (stop) {
     box.innerHTML = dieHTML(1 + rnd(6), "md roll");
     if ((t += 70) < 900) return;
-    clearInterval(timer);
+    stop();
     var c = faceCode(n);
     SFX.play("rate" + c);
     S.dice.push(n);
@@ -1045,10 +1117,12 @@ function runSeg(k) {
 }
 
 var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "계좌가 영혼째 털렸다.", "마진콜 없이도 알아서 무너졌다.", "남은 건 빚과 추억뿐."];
+/* 시즌2 파산 원인별 대사: pre = 생활비를 꺼내기 전에 이미 총순자산이 0 이하, after = 생활비를 꺼내고 나니 바닥 */
+var DEATH2 = { pre: ["빚이 투자계좌와 비상금을 모두 삼켰다.", "총순자산이 바닥 아래로 내려갔다."], after: ["생활비를 꺼낼 곳이 더는 없다.", "투자계좌도 비상금도 텅 비었다."] };
+var CAUSE2 = { pre: "인출 전 바닥", after: "생활비 고갈" };
 var CROWN = ["모두 내 발아래!", "이 구역의 대장은 나다.", "왕관이 생각보다 무겁다…"];
 var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function fxLayer() { return document.getElementById("fx"); }
-function later(fn, ms) { setTimeout(fn, ms); }
 function shake(strong) {
   if (REDUCED) return;
   var w = document.querySelector(".wrap"); w.classList.remove("shake", "shake2"); void w.offsetWidth;
@@ -1076,13 +1150,14 @@ function bankruptFX(id, d, line) {
   var big = id === S.me || id === S.cpu;
   popup('<div class="fxcard"><div class="fxpor">' + hp(id, "xl") + '<span class="fxskull">' + pix("skull") + '</span></div><br><div class="stamp bad">파산!</div>' +
     '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">' + esc(line) + "</div></div>", "bank" + (big ? "" : " small"), big ? 2000 : 1200);
-  flash("rgba(255,30,30," + (big ? ".42" : ".22") + ")"); shake(big); SFX.play(big ? "bankrupt" : "bankruptSmall");
+  if (isS2()) SFX.play("bankruptSmall");                                     /* 시즌2: 화면 깜빡임·흔들림 없이 팝업과 작은 소리만 */
+  else { flash("rgba(255,30,30," + (big ? ".42" : ".22") + ")"); shake(big); SFX.play(big ? "bankrupt" : "bankruptSmall"); }
   return big ? 1800 : 1000;
 }
 function leadFX(id, d) {
   popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(id, "xl") + '</div><br><div class="stamp good">1위 등극!</div>' +
     '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">“' + esc(CROWN[rnd(CROWN.length)]) + "”</div></div>", "lead", 1600);
-  flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
+  if (!isS2()) flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
   return 1300;
 }
 var ACT_LABEL = { b: "🟢 매수 확대", s: "🔴 비중 축소/매도", r: "💸 빚 상환 중", h: "🧊 홀딩" };
@@ -1110,8 +1185,12 @@ var TALK = {
 /* 전장 지수(시작 = 100): 성실은 늘 주식 100%·빚 0이라 순자산 변화가 곧 전장 수익률이다.
    (공개된 성실의 월별 순자산으로만 계산한다. 원래 지수 값은 쓰지 않는다.) */
 function indexSeries(f) {
+  if (isS2()) { for (var j = 0; j < DATA.battlefields.length; j++) if (DATA.battlefields[j].code === f.code) return indexSeries1(DATA.battlefields[j], 200); }
+  return indexSeries1(f, FLOW());
+}
+function indexSeries1(f, flow) {
   var nw = f.combos.LLL.nw["성실"], out = [100];
-  for (var i = 1; i < nw.length; i++) out.push(nw[i - 1] > 0 && nw[i] !== null ? out[i - 1] * (nw[i] - 200) / nw[i - 1] : out[i - 1]);
+  for (var i = 1; i < nw.length; i++) out.push(nw[i - 1] > 0 && nw[i] !== null ? out[i - 1] * (nw[i] - flow) / nw[i - 1] : out[i - 1]);
   return out;
 }
 function makeRace(f) {
@@ -1131,10 +1210,10 @@ function makeRace(f) {
       var nw = R.combo.nw[h.id], bj = bkIndex(h.id), ri = [1], dd = [0], peak = 1;
       for (var i = 1; i < N; i++) {
         var p = nw[i - 1], v = nw[i], r = null;
-        if (p !== null && p > 0 && v !== null) r = i === bj ? v / p : (v - 200) / p;
+        if (p !== null && p > 0 && v !== null) r = i === bj ? v / p : (v - FLOW()) / p;
         var x = r === null ? ri[i - 1] : ri[i - 1] * r; ri.push(x); peak = Math.max(peak, x); dd.push(peak > 0 ? x / peak - 1 : 0);
       }
-      st[h.id] = { ri: ri, dd: dd, bj: bj, hurt: hurtTrack(nw, bj) };
+      st[h.id] = { ri: ri, dd: dd, bj: bj, hurt: isS2() ? hurtTrack2(nw, bj, ri) : hurtTrack(nw, bj) };
     });
     R.stats = st;
   }
@@ -1169,6 +1248,32 @@ function makeRace(f) {
     }
     return { s: s, ev: ev };
   }
+  /* 시즌2 고통 단계: 생활비를 꺼내 쓰므로 순자산이 줄어드는 것은 당연하다. 낙폭은 생활비 효과를 뺀 수익률 지수(ri)의 고점 대비로,
+     바닥 기준은 시작 총자산(W0)의 비율로 본다. 2단계: 낙폭 35% 초과 또는 총순자산 < W0의 40%. 1단계: 낙폭 20% 이상 또는 < W0의 70%.
+     호전·퇴원 조건과 6개월 머무름은 시즌1과 같은 방식이다. */
+  function hurtTrack2(nw, bj, ri) {
+    var W0 = S2.settings.initial_wealth, s = [], ev = [], cur = 0, peak = 0, since = 0, wardSeen = false;
+    for (var i = 0; i < N; i++) {
+      var v = nw[i];
+      if (v === null || (bj >= 0 && i >= bj)) { cur = 2; s.push(2); ev.push(null); continue; }
+      var x = ri[i], e = null, next;
+      if (x > peak) peak = x;
+      var dd = peak > 0 ? x / peak - 1 : 0;
+      if (i < 6) next = 0;
+      else {
+        var s2 = dd < -0.35 || v < 0.4 * W0, s1 = dd <= -0.20 || v < 0.7 * W0, held = i - since >= HOLD;
+        if (s2) next = 2;
+        else if (cur === 2) next = held && dd >= -0.20 ? 1 : 2;
+        else if (cur === 1) next = held && dd >= -0.10 && v >= 0.7 * W0 ? 0 : 1;
+        else next = s1 ? 1 : 0;
+        if (next > cur) { e = { k: "hit", first: next === 2 && !wardSeen }; if (next === 2) wardSeen = true; }
+        else if (cur === 2 && next === 1) e = { k: "heal" };
+      }
+      if (next !== cur) since = i;
+      s.push(next); ev.push(e); cur = next;
+    }
+    return { s: s, ev: ev };
+  }
   function order(i) {
     var d = f.dates[i];
     var vals = HEROES.map(function (h) { var b = bk(h.id); return { id: h.id, v: R.combo.nw[h.id][i], dead: !!(b && b <= d), b: b }; });
@@ -1187,7 +1292,8 @@ function makeRace(f) {
   function cardShell(id, who) {
     return '<span class="dpor" data-hurt="0">' + hp(id, "lg", 0) + '<span class="dskull">' + pix("skull") + '</span><span class="dcrown">' + pix("crown") + "</span></span>" +
       '<div class="dinfo"><div class="dtop"><span class="dwho">' + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + " · " + id + '</span><span class="drank"></span></div>' +
-      '<div class="dnw">0</div><div class="dsub"></div></div>';
+      '<div class="dnw">0</div><div class="dsub"></div>' +
+      (isS2() ? '<div class="dbk"><span class="bkl">🛟 비상금</span><span class="bkbar">' + "<i></i>".repeat(10) + '</span><b class="bkv">0</b></div><div class="dwd"></div>' : "") + "</div>";
   }
   var cards = { me: document.getElementById("dc-me"), cpu: document.getElementById("dc-cpu") };
   cards.me.innerHTML = cardShell(S.me, "me"); cards.cpu.innerHTML = cardShell(S.cpu, "cpu");
@@ -1218,6 +1324,18 @@ function makeRace(f) {
     var box = el.querySelector(".dpor");
     box.classList.add("healed"); later(function () { box.classList.remove("healed"); }, 1000);
   }
+  /* 시즌2: 비상금 게이지(10칸, 한 칸 = 시작 비상금의 10%, 이자로 불어나도 10칸까지)와 이번 달 생활비를 어디서 꺼냈는지 */
+  var WD_LABEL = { a: "생활비 ← 투자계좌", b: "생활비 ← 비상금", m: "생활비 ← 투자계좌 + 비상금" };
+  function updateBucket(el, id, i, dead) {
+    var b0 = S2.settings.bucket, bv = R.combo.bk[id][i], v = dead || bv === null ? 0 : Math.max(0, bv);
+    var cells = v <= 0 ? 0 : Math.max(1, Math.min(10, Math.ceil(v / b0 * 10)));
+    var box = el.querySelector(".dbk"); box.classList.toggle("empty", cells === 0);
+    box.querySelectorAll(".bkbar i").forEach(function (c, k) { c.className = k < cells ? "f" : ""; });
+    box.querySelector(".bkv").textContent = fmt(v);
+    var w = R.combo.wd[id].charAt(i), a = R.combo.act[id].charAt(i), line = el.querySelector(".dwd");
+    var txt = dead ? "생활비를 더 꺼낼 곳이 없다" : (WD_LABEL[w] || "") + (a === "l" ? " · 투자계좌 청산, 남은 빚은 비상금으로" : "");
+    line.textContent = txt; line.className = "dwd " + (dead ? "x" : a === "l" ? "l" : w);
+  }
   function segAt(i) { for (var k = 0; k < 3; k++) if (i <= f.seg_end[k]) return k; return 2; }
   function updateCard(el, id, i, o, quiet) {
     var pos = 0; for (var k = 0; k < o.list.length; k++) if (o.list[k].id === id) pos = k;
@@ -1236,6 +1354,7 @@ function makeRace(f) {
     var dd = st.dd[i] || 0;
     el.querySelector(".dsub").textContent = dead ? "파산 · 중환자실 입원"
       : (stockPct !== null ? "주식 " + stockPct + "% · " : "") + (dd > -0.0005 ? "고점 경신 중" : "고점 대비 " + (dd * 100).toFixed(1) + "%");
+    if (isS2()) updateBucket(el, id, i, dead);
   }
 
 
@@ -1298,7 +1417,7 @@ function makeRace(f) {
     o.list.forEach(function (x) {
       if (x.dead && !R.talk[x.id + ":fx"]) {
         R.talk[x.id + ":fx"] = true;
-        if (!quiet && (x.id === S.me || x.id === S.cpu)) { var line = DEATH[rnd(DEATH.length)];
+        if (!quiet && (x.id === S.me || x.id === S.cpu)) { var dl = isS2() ? DEATH2[(rankOf(R.combo, x.id) || {}).cause] || DEATH2.after : DEATH, line = dl[rnd(dl.length)];
           say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : " 컴퓨터 용사가 쓰러졌다!"));
           R.hold(bankruptFX(x.id, d, line)); }
       }
@@ -1318,7 +1437,7 @@ function makeRace(f) {
     updateCard(cards.me, S.me, i, o, quiet); updateCard(cards.cpu, S.cpu, i, o, quiet);
     drawChart(i);
     document.getElementById("clock").firstChild.nodeValue = ym(d);
-    document.getElementById("income").textContent = "누적 월급 " + fmt(200 * (i + 1));
+    document.getElementById("income").textContent = isS2() ? "누적 생활비 " + fmt(-FLOW() * (i + 1)) : "누적 월급 " + fmt(200 * (i + 1));
     for (var k = 0; k < 3; k++) {
       var sr = segRange(f, k), p = i >= sr[1] ? 1 : i < sr[0] ? 0 : (i - sr[0] + 1) / (sr[1] - sr[0] + 1);
       document.getElementById("pg" + k).style.width = (p * 100) + "%";
@@ -1378,7 +1497,7 @@ function stage4() {
     var champ = x.rank === 1, dead = x.status === "bankrupt";
     return '<div class="card ' + who + (lost ? " lost" : "") + (champ ? " champ" : "") + '"><span class="fpw">' + (champ ? '<span class="fcrown">' + pix("crown") + "</span>" : "") +
       hp(x.hero, "md") + (dead ? '<span class="fskull">' + pix("skull") + "</span>" : "") + "</span><div><div class=\"note\">" + (who === "me" ? "🧑 나" : "🤖 컴퓨터") + '</div><div style="font-weight:900;font-size:1.2rem">' + x.hero +
-      '</div><div class="note">' + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "최종 순자산 " + fmt(x.final_nw)) + '</div></div><div class="rank">' + x.rank + "위<small> /" + total + "</small></div></div>";
+      '</div><div class="note">' + statusText(x, true) + '</div></div><div class="rank">' + x.rank + "위<small> /" + total + "</small></div></div>";
   }
   var all = ["L", "M", "H"], cells = "", tally = { w: 0, l: 0, d: 0 };
   all.forEach(function (a) { all.forEach(function (b) { all.forEach(function (c) {
@@ -1389,7 +1508,7 @@ function stage4() {
     var who = x.hero === S.me ? "me" : x.hero === S.cpu ? "cpu" : "";
     var mark = x.rank === 1 ? '<span class="icon16">' + pix("crown") + "</span>" : x.status === "bankrupt" ? '<span class="icon16">' + pix("skull") + "</span>" : "";
     return '<tr class="' + who + '"><td>' + x.rank + '</td><td><span class="whocell">' + hp(x.hero, "sm") + x.hero + mark + (who === "me" ? " 🧑" : who === "cpu" ? " 🤖" : "") +
-      '</span></td><td class="num">' + fmt(x.final_nw) + "</td><td>" + (x.status === "bankrupt" ? "💀 " + ym(x.bankrupt) + " 파산" : "생존") + "</td></tr>";
+      '</span></td><td class="num">' + fmt(x.final_nw) + "</td><td>" + statusText(x, false) + "</td></tr>";
   }).join("");
   return "<h2>4. 승부</h2>" +
     '<div class="card verdict ' + V.cls + '"><div class="big pop">' + V.t + '</div><div class="tagline">' + esc(V.lines[S.vline || 0] || V.lines[0]) + '</div><div class="note" style="margin-top:6px">' + esc(f.title) + "「" + esc(f.era) + "」</div>" +
@@ -1400,10 +1519,16 @@ function stage4() {
     '<div class="card"><h3>🎲 주사위가 달랐다면?</h3><div class="note">같은 전장, 같은 대진으로 금리 경로 27가지를 모두 겨루면 내가 <b style="color:var(--good)">' + tally.w +
     "승</b> " + tally.l + "패 " + tally.d + "무. 칸 이름은 구간 순서대로 L=1%, M=5%, H=10%이고, 노란 테두리가 이번 판이다.</div>" +
     '<div class="grid27">' + cells + '</div><div class="legend"><span>🟩 내가 이김</span><span>🟥 컴퓨터가 이김</span><span>⬛ 무승부</span></div></div>' +
-    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (여섯 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">최종 순자산</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
+    '<div class="card tblwrap" style="margin-top:12px"><h3>최종 순위 (여섯 용사)</h3><table><thead><tr><th>순위</th><th>용사</th><th class="num">' + (isS2() ? "최종 총순자산" : "최종 순자산") + '</th><th>상태</th></tr></thead><tbody>' + table + "</tbody></table></div>" +
     '<div class="cta"><button class="btn sub" type="button" data-act="again">🎲 같은 대진으로 다시 굴리기</button><button class="btn" type="button" data-act="new">새 대결 →</button></div>';
 }
 
+/* 승부 화면의 상태 글: 시즌2는 파산 원인과 「고갈 임박」(생존했지만 총순자산이 기준 아래)을 함께 적는다 */
+function statusText(x, withNw) {
+  if (x.status === "bankrupt") return "💀 " + ym(x.bankrupt) + " 파산" + (isS2() && CAUSE2[x.cause] ? " · " + CAUSE2[x.cause] : "");
+  var t = withNw ? (isS2() ? "최종 총순자산 " : "최종 순자산 ") + fmt(x.final_nw) : "생존";
+  return t + (isS2() && x.drained ? " · ⚠️ 고갈 임박" : "");
+}
 function endShare(combo) {
   function v(id) { var x = rankOf(combo, id); return x.status === "bankrupt" ? 0 : Math.max(0, x.final_nw); }
   var a = v(S.me), c = v(S.cpu); return a + c > 0 ? a / (a + c) : 0.5;
@@ -1413,20 +1538,47 @@ function bind4() {
   if (!FX4) return;                        // 처음 결과를 볼 때만 효과(새로고침 때는 조용히)
   var f = F(), combo = f.combos[codeOf(S.dice)], res = outcome(combo), me = rankOf(combo, S.me);
   if (me.rank === 1) {
-    later(function () { flash("rgba(242,196,90,.3)"); confetti(120, true); SFX.play("fanfare"); }, 250);
+    later(function () { if (!isS2()) flash("rgba(242,196,90,.3)"); confetti(120, true); SFX.play("fanfare"); }, 250);
     later(function () { popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(S.me, "xl") +
       '</div><br><div class="stamp good">전장 정복!</div><div class="fxsub"><b>' + S.me + "</b> " + HEROES.length + "명 중 1위</div></div>", "lead", 2200); }, 400);
   } else if (res === "w") later(function () { confetti(80, false); SFX.play("fanfare"); }, 250);
+  else if (isS2()) return;                 // 시즌2: 패배·파산에 깜빡임·흔들림 없음
   else if (me.status === "bankrupt") later(function () { flash("rgba(255,30,30,.35)"); shake(true); }, 250);
   else if (res === "l") later(function () { shake(false); }, 250);
 }
 
 /* ---------- 시작 ---------- */
-document.getElementById("approxWarn").hidden = !DATA.approx;
-document.getElementById("footer").textContent = (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
-  "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
+var WARN1 = document.getElementById("approxWarn").innerHTML;
+var WARN2 = "⚠️ <b>시즌2 근사 미리보기</b>: 공식 시즌2 결과가 나오기 전 화면 확인용이다. 공개된 시즌1 자료로 전장 지수를 대략 되살려 계산한 가짜 값이라 실제 결과와 다를 수 있다. 공개·해석에 쓰지 않는다.";
+var FOOT_COMMON = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 강제청산 없음, 단위 없음. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
   "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
-(function start() {
+/* 시즌2는 승인 규칙대로 투자계좌 청산이 있다: 비상금이 남아 총순자산은 양수인데 투자계좌 순자산이 0 아래면 투자계좌를 정리해 빚을 갚고, 모자란 만큼 비상금에서 갚는다 */
+var FOOT_S2 = "순위는 게임에 나오는 여섯 용사 안에서 매긴다. 여섯 용사는 모두 고정 비중이거나 그 전장 자체의 고점 대비 낙폭만 본다(전장 밖 신호를 쓰는 용사까지 11명 전체 결과는 결과 대시보드에 있다). 거래비용·세금 0, 단위 없음. " +
+  "투자계좌 순자산이 0 아래로 내려가도 비상금이 남아 총순자산이 0보다 크면 파산하지 않고, 투자계좌를 모두 정리(청산)해 빚을 갚은 뒤 모자란 만큼 비상금에서 갚는다. 과거 자료로 한 실험이며 투자 권유가 아니다. " +
+  "10% 금리 캐릭터는 실존 인물을 패러디한 그림이고, 모든 캐릭터의 대사는 지어낸 것이다.";
+function renderSeason() {
+  document.getElementById("seasonSw").innerHTML = [[1, "시즌1 사회초년생"], [2, "시즌2 은퇴자"]].map(function (x) {
+    var on = SEASON === x[0], off = x[0] === 2 && !S2;
+    return '<button type="button" class="sbtn' + (on ? " on" : "") + '" data-season="' + x[0] + '" aria-pressed="' + on + '"' + (off ? " disabled" : "") + ">" + x[1] +
+      (off ? " <small>준비 중</small>" : "") + "</button>";
+  }).join("");
+  document.body.classList.toggle("s2", isS2());
+  var w = document.getElementById("approxWarn");
+  w.innerHTML = isS2() ? WARN2 : WARN1; w.hidden = !(isS2() ? S2.approx : DATA.approx);
+  document.getElementById("footer").textContent = isS2()
+    ? (S2.approx ? "시즌2 근사 미리보기(공식 결과 아님). " : "자료: 시즌2(은퇴자·인출기) 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") +
+      "시작 총자산 " + fmt(S2.settings.initial_wealth) + "(투자계좌 " + fmt(S2.settings.initial_wealth - S2.settings.bucket) + " + 비상금 " + fmt(S2.settings.bucket) + "), 매달 생활비 " +
+      fmt(S2.settings.monthly_withdrawal) + "(연 3% 정액), 비상금 다시 채우지 않음, 생활비를 위한 새 빚 없음. " + FOOT_S2
+    : (DATA.approx ? "근사 미리보기(공식 결과 아님). " : "자료: 공식 대결 백테스트 결과(전장별 금리 경로 27가지). ") + FOOT_COMMON;
+}
+document.getElementById("seasonSw").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-season]"); if (!b || b.disabled) return;
+  var n = +b.dataset.season; if (n === SEASON) return;
+  save(); cancelPending(); if (race) { race.stop(); race = null; }
+  SEASON = n; setStored(SEASON_KEY, String(n)); loadState(); boot();
+});
+function boot() {
+  renderSeason();
   if (!S.record) S.record = { w: 0, l: 0, d: 0 };
   if (S.field && !F()) S = fresh(true);
   if ((S.me && !HERO[S.me]) || (S.cpu && !HERO[S.cpu])) { S = fresh(true); }
@@ -1434,7 +1586,8 @@ document.getElementById("footer").textContent = (DATA.approx ? "근사 미리보
   if (S.stage >= 3 && !(S.me && S.cpu)) S.stage = 2;
   if (S.stage === 4 && (S.dice.length < 3 || S.raced < 3)) S.stage = 3;
   go(S.stage);
-})();
+}
+boot();
 </script>
 </body>
 </html>
