@@ -513,14 +513,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.2: 화면 명칭 적립식·거치식, 버전 v2.2. 게임 수치는 main 과 같다."""
+    """v2.3: 화면 명칭 적립식·거치식, 버전 v2.3. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.2</title>", src)
-        self.assertIn('<span class="ver">v2.2</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.3</title>", src)
+        self.assertIn('<span class="ver">v2.3</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -535,7 +535,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.2", html)
+        self.assertIn("v2.3", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -573,6 +573,46 @@ class GameLiveTest(unittest.TestCase):
 
     def test_replay_switch_and_reset(self):
         self.assertTrue(self.data["replay"])
+
+    def test_hero_lines_all_paths(self):
+        # v2.3: 용사 선은 양수이고 파산 전 달에서 끝난다. 비교 눈금 세로 폭(자릿수)은 지수만보다 조금 넓다.
+        self.assertEqual(self.data["chart"]["lines"], [
+            {"paths": 972, "stops": 54, "pairs": 4860, "idx": 3.56, "cmp": 3.98},
+            {"paths": 972, "stops": 157, "pairs": 4860, "idx": 3.56, "cmp": 4.01}])
+
+    def test_chart_draws_and_mode_switch(self):
+        d = self.data["chart"]["draws"]
+        # 적립식 아마존 LLL 용기·인내: 둘 다 파산해 점선 둘, 현재 점은 지수뿐
+        self.assertEqual((d["1"]["dashes"], d["1"]["arcs"], d["1"]["bj"]), (2, 2, [43, 45]))
+        # 거치식 항셍 MHL 인내·신중: 가장 낮은 선 1.19가 눈금 1부터 들어온다
+        self.assertEqual((d["2"]["dashes"], d["2"]["arcs"], d["2"]["bj"], d["2"]["low"]), (1, 3, [309, -1], 1.19))
+        self.assertEqual(d["2"]["ticks"][0], "1")
+        self.assertEqual(d["stored"], 0)
+
+    def test_retiree_steady_talk(self):
+        t = self.data["chart"]["talk2"]
+        self.assertEqual(t["replaced"], ["H", "down", "idle", "top", "up"])
+        self.assertEqual(t["s1Bad"], 8)
+
+
+class GameV23TemplateTest(unittest.TestCase):
+    """v2.3: 3선 차트는 저장·타이머·화면 효과를 늘리지 않고, 안 쓰는 코드는 지웠다."""
+    SRC = (ROOT / "scripts" / "game_template.html").read_text(encoding="utf-8")
+
+    def test_removed_unused_code(self):
+        for w in (".speaker", ".roller.big", ".flash-L", "@keyframes party", ".dcard.stress", "hitAt"):
+            self.assertNotIn(w, self.SRC)
+
+    def test_chart_mode_is_not_saved(self):
+        self.assertIn('var CHART_MODE = "cmp";', self.SRC)
+        self.assertIn('id="chartHead"', self.SRC)
+        self.assertEqual(len(re.findall(r"setStored\(", self.SRC)), 5)   # v2.2와 같음(정의 1 + 저장·소리·방식 4)
+        body = self.SRC.split("function drawChart(i) {")[1].split("function speak(")[0]
+        for w in ("setTimeout", "setInterval", "later(", "every(", "flash(", "shake(", "setStored", "S."+"stage"):
+            self.assertNotIn(w, body)
+        head = self.SRC.split("var CHART_MODE")[1].split("function tugHTML(")[0]
+        for w in ("setTimeout", "setInterval", "later(", "every(", "setStored", "localStorage"):
+            self.assertNotIn(w, head)
 
 
 if __name__ == "__main__":

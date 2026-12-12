@@ -336,6 +336,12 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 금리·급등락·1위·파산·긴 침묵 뒤 대사는 나와 컴퓨터의 소식 줄에만 넣는다. 월 수익률 ±15% 이상 변동은 같은 용사 24개월, 두 용사를 합해 6개월 간격으로 고르고 다른 소식에 양보한다. 매매 표시·새 타이머·저장 항목은 추가하지 않는다.
    - 게임 6명·대시보드 11명, 기존 내장 자료·엔진·결과와 거치식 사건 규칙을 유지한다.
 
+28. **게임 v2.3 3선 대결 차트**(2026-12-12, PM 확정 A안, `reports/2026-12-12_game_v2.3.md`).
+   - 적립식·거치식 모두 3단계 차트에 전장 지수와 함께 내 용사·컴퓨터 용사의 수익률 선(시작 = 100, 월급·생활비 효과 뺌, 로그 눈금)을 그린다. 「비교 / 지수만」 단추로 바꾸고, 지수만은 v2.2 그림과 같다. 보기 방식은 저장하지 않는다(새로고침하면 비교).
+   - 용사 선은 파산 전 달에서 끊고, 나·컴퓨터 해골은 선 끝 높이에 둔다. 눈금은 보이는 세 선 전체에 맞춘다.
+   - 거치식 성실 대사에서 월급·적립·출근 표현을 뺐다. 안 쓰던 화면 스타일과 피격 시각 기록을 지웠다.
+   - 게임 6명·대시보드 11명, 기존 내장 자료·엔진·결과, 저장 항목·타이머 규칙을 유지한다.
+
 ## 5. 작업 원칙
 
 1. 원본 데이터 수정 금지.
@@ -381,7 +387,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (34건, Node DOM·Canvas·소감 저장/복사·적립식/거치식 전환 및 실제 `docs/index.html` 6전장 × 적립식·거치식 검증, 적립식 내장 자료 SHA-256 고정 포함)
 - **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임은 자체 신호 6명, PM 결정 23번)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 27건, 이 중 `PublishedGameTest` 4건이 실제 `docs/game.html` 972쌍 전수 검증이며 월별 기록 대조 1건은 작업 컴퓨터에서만 돈다)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html --keep-season2` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
-  - **게임 버전**: 현재 **v2.2**(2026-12-12, v2.1 기준 `6b0372e`에서 분기, 게임 자료 동일, `reports/2026-12-12_game_v2.2.md`). 이전: v2.1(기준 커밋 `9cbf8f9`, `reports/2026-12-12_game_v2.1.md`), v2.0(기준 커밋 `9cbf8f9`, `reports/2026-12-12_v2.0_update.md`), v1.1(기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`), v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
+  - **게임 버전**: 현재 **v2.3**(2026-12-12, v2.2 기준 `faa8b18`에서 분기, 게임 자료 동일, `reports/2026-12-12_game_v2.3.md`). 이전: v2.2(기준 커밋 `6b0372e`, `reports/2026-12-12_game_v2.2.md`), v2.1(기준 커밋 `9cbf8f9`, `reports/2026-12-12_game_v2.1.md`), v2.0(기준 커밋 `9cbf8f9`, `reports/2026-12-12_v2.0_update.md`), v1.1(기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`), v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
 - **시즌2(화면 이름 거치식) 실행** → `python3 scripts/season2.py --all --prices-dir data/local/season2_prices` (공식 18건 → `results/season2/`, 대결 162건 → `results/season2/duel/`. 한 건만은 `--scenario scenarios/season2/<파일>.json`, 재현은 `--reproduce <결과 폴더>`, 시나리오 다시 쓰기는 `--generate-scenarios`)
   - 가격 CSV로 시즌1 무변화 대조 → `python3 scripts/season2_prices.py --check-season1 --duel` (공식 108행 + 대결 972행, 종료 코드 0 = 전부 일치)
   - 그 뒤 `python3 scripts/build_game.py --reskin docs/game.html` 로 게임에 시즌2 자료를 다시 붙인다(시즌1 자료는 그대로. 시즌2 월별 기록이 있는 컴퓨터에서 실행)

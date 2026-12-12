@@ -248,4 +248,94 @@ function replay() {
   assert.equal(ctx.race,null);
   return true;
 }
-console.log(JSON.stringify({result,strips,quotes,replay:replay()}));
+// v2.3 3선 대결 차트: 용사 선 범위와 실제 그리기(모의 캔버스).
+function chartLines() {
+  const out = [];
+  for (const mode of [1, 2]) {
+    ctx.SEASON = mode;
+    const c0 = {paths: 0, stops: 0, pairs: 0, idx: 0, cmp: 0};
+    for (const f of ctx.FIELDS()) {
+      ctx.S.me = ids[0]; ctx.S.cpu = ids[1];
+      const race = ctx.makeRace(f), n = f.dates.length, IDX = ctx.indexSeries(f);
+      const span = a => Math.log10(Math.max(...a) / Math.min(...a));
+      c0.idx = Math.max(c0.idx, span(IDX));
+      for (const c of Object.values(f.combos)) {
+        race.setCombo(c);
+        const L = {};
+        for (const id of ids) {
+          const st = race.stats[id], line = ctx.heroLine(st.ri, st.bj, n - 1);
+          c0.paths++;
+          assert(line.every(v => Number.isFinite(v) && v > 0));
+          assert.equal(line[0], 100);
+          if (st.bj >= 0) { c0.stops++; assert.equal(line.length, st.bj); }
+          else assert.equal(line.length, n);
+          assert.deepEqual(ctx.heroLine(st.ri, st.bj, 5), line.slice(0, Math.min(6, line.length)));
+          L[id] = line;
+        }
+        for (const a of ids) for (const b of ids) if (a !== b) { c0.pairs++; c0.cmp = Math.max(c0.cmp, span(IDX.concat(L[a], L[b]))); }
+      }
+      race.stop();
+    }
+    out.push({paths: c0.paths, stops: c0.stops, pairs: c0.pairs, idx: +c0.idx.toFixed(2), cmp: +c0.cmp.toFixed(2)});
+  }
+  return out;
+}
+function recorder() {
+  const log = [];
+  const cx = new Proxy({}, {
+    get: (t, k) => k in t ? t[k] : (t[k] = (...a) => { log.push([k, ...a.map(x => typeof x === "number" ? +x.toFixed(2) : x)]); return {addColorStop() {}}; }),
+    set: (t, k, v) => { log.push(["=" + k, typeof v === "object" ? "obj" : v]); t[k] = v; return true; }
+  });
+  return {log, cx};
+}
+function chartDraws() {
+  const chart = byId("chart"), rec = recorder();
+  Object.assign(chart, {clientWidth: 600, clientHeight: 300, getContext: () => rec.cx});
+  ctx.window.devicePixelRatio = 1;
+  const stored = [], setStored = ctx.setStored;
+  ctx.setStored = (k, v) => { stored.push(k); setStored(k, v); };
+  const res = {};
+  for (const [mode, field, dice, cpu] of [[1, "AMZN", [1,1,1], "인내"], [2, "HSI", [3,5,1], "신중"]]) {
+    ctx.SEASON = mode;
+    Object.assign(ctx.S, {field, dice, me: mode === 1 ? "용기" : "인내", cpu});
+    const saved = JSON.stringify(ctx.S);
+    const race = ctx.makeRace(ctx.F()), n = ctx.F().dates.length;
+    const draw = m => { ctx.CHART_MODE = m; ctx.renderChartHead(); rec.log.length = 0; race.jump(n - 1); return rec.log.slice(); };
+    const cmp = draw("cmp"), idx = draw("idx");
+    const strokes = l => l.filter(x => x[0] === "=strokeStyle").map(x => x[1]);
+    const dashes = l => l.filter(x => x[0] === "setLineDash" && x[1].length === 2 && x[1][0] === 3 && x[1][1] === 3).length;
+    assert(strokes(cmp).includes("#4cc3ff") && strokes(cmp).includes("#ff8a5b"));
+    assert(!strokes(idx).includes("#4cc3ff") && !strokes(idx).includes("#ff8a5b"));
+    assert.equal(dashes(idx), 0);
+    assert.equal(idx.filter(x => x[0] === "arc").length, 2);
+    assert.equal(byId("chartLbl").textContent, "전장 지수 · 시작 = 100 · 로그 눈금");
+    ctx.CHART_MODE = "cmp"; ctx.renderChartHead();
+    assert.equal(byId("chartLbl").textContent, "시작 = 100 · 로그 눈금 · 용사는 " + (mode === 1 ? "월급" : "생활비") + " 효과 뺌");
+    race.redraw();
+    assert.equal(JSON.stringify(ctx.S), saved);
+    const st = race.stats;
+    res[mode] = {dashes: dashes(cmp), arcs: cmp.filter(x => x[0] === "arc").length,
+      bj: [st[ctx.S.me].bj, st[ctx.S.cpu].bj], low: +Math.min(...ctx.heroLine(st[ctx.S.me].ri, st[ctx.S.me].bj, n - 1)).toFixed(2),
+      ticks: cmp.filter(x => x[0] === "fillText" && typeof x[1] === "string" && /^[0-9.]+k?$/.test(x[1])).map(x => x[1]).slice(0, 3)};
+    race.stop();
+  }
+  ctx.setStored = setStored;
+  res.stored = stored.length;
+  ctx.CHART_MODE = "cmp";
+  return res;
+}
+// 거치식 성실 대사: 월급·적립·출근·야근 0, 적립식 대사는 그대로.
+function talk2() {
+  const kinds = Object.keys(ctx.TALK["성실"]), bad = /월급|적립|출근|야근/;
+  const eff = kinds.flatMap(k => (ctx.TALK2["성실"][k] || ctx.TALK["성실"][k]));
+  assert(!eff.some(x => bad.test(x)));
+  ctx.SEASON = 2;
+  for (let t = 0; t < 200; t++) for (const k of kinds) assert(!bad.test(ctx.quote("성실", k)));
+  ctx.SEASON = 1;
+  const s1 = kinds.flatMap(k => ctx.TALK["성실"][k]);
+  for (let t = 0; t < 200; t++) for (const k of kinds) { const q = ctx.quote("성실", k); assert(s1.some(x => q.includes(x)), q + " " + k + " " + ctx.SEASON); }
+  return {replaced: Object.keys(ctx.TALK2["성실"]).sort(), s1Bad: s1.filter(x => bad.test(x)).length};
+}
+const replayed = replay();
+const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2()};
+console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart}));
