@@ -500,7 +500,7 @@ class PublishedGameTest(unittest.TestCase):
 
 
 # main 의 v1.1 게임(docs/game.html)에 내장된 게임 자료(rr-game, 적립식 + 거치식 순혈 6용사)의 SHA-256.
-# v2.0 은 화면 명칭·버전만 바꾸고 게임 수치는 글자 하나 바꾸지 않는다.
+# v2.1 게임 내장 자료는 v2.0과 같다.
 GAME_PAYLOAD_SHA256 = "e1628fe03f9fcea75de8b47e27e0db592f9c0acc1dd1832e098caa51031dc924"
 
 
@@ -512,14 +512,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.0: 화면 명칭 적립식·거치식, 버전 v2.0. 게임 수치는 main 과 같다."""
+    """v2.1: 화면 명칭 적립식·거치식, 버전 v2.1. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.0</title>", src)
-        self.assertIn('<span class="ver">v2.0</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.1</title>", src)
+        self.assertIn('<span class="ver">v2.1</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -534,7 +534,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.0", html)
+        self.assertIn("v2.1", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)

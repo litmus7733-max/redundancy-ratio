@@ -7,6 +7,7 @@
 """
 import calendar
 import copy
+import csv
 import io
 import json
 import random
@@ -16,8 +17,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -280,6 +283,179 @@ class TestPageMatchesResults(unittest.TestCase):
         game = json.loads(_page_payload()[1])
         rebuilt = bg.season2_from_results(ROOT, {k: v for k, v in game.items() if k != "season2"})
         self.assertEqual(rebuilt, game["season2"])
+
+
+class TestKeepSeason2(unittest.TestCase):
+    def test_reskin_without_monthly_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            page = Path(d) / "game.html"
+            shutil.copyfile(GAME, page)
+            with mock.patch.object(bg, "season2_from_results", side_effect=AssertionError("결과 폴더 접근")):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(bg.main(["--reskin", page.name, "--keep-season2", "--out", page.name], root=d), 0)
+            self.assertEqual(page.read_bytes(), GAME.read_bytes())
+
+    def test_keep_exact_json_format_and_default_refresh(self):
+        html, raw = _page_payload()
+        original = html.replace(raw, "\r\n  " + raw + "\n")
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()):
+            page = Path(d) / "game.html"
+            page.write_bytes(original.encode())
+            args = ["--reskin", page.name, "--out", page.name]
+            self.assertEqual(bg.main(args + ["--keep-season2"], root=d), 0)
+            self.assertEqual(page.read_bytes(), original.encode())
+            with mock.patch.object(bg, "season2_from_results", return_value=None) as load:
+                self.assertEqual(bg.main(args, root=d), 0)
+                load.assert_called_once()
+            self.assertEqual(page.read_bytes(), GAME.read_bytes())
+
+    def test_requires_reskin(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            self.assertEqual(bg.main(["--keep-season2"], root=d), 1)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
+    def test_no_screen_flash_or_private_keys(self):
+        html, _ = _page_payload()
+        for word in ("redflash", "flash(\"rgba(255,30", "unpaid_living", "total_paid", "final_bucket"):
+            self.assertNotIn(word, html, word)
+        for name in ("s2EventTrack", "showS2Event"):
+            self.assertNotRegex(_func(html, name), r"\b(?:flash|shake)\(")
+        self.assertIn("if (!quiet && st.events[i])", _func(html, "updateCard"))
+
+
+@unittest.skipUnless(NODE, "Node.js 필요")
+class TestGameV21(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.src = TEMPLATE.read_text(encoding="utf-8")
+
+    def js(self, names, code, data=""):
+        script = "\n".join(_func(self.src, n) for n in names.split()) + "\n" + code
+        proc = subprocess.run([NODE, "-e", script], input=data, text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_event_track_all_paths(self):
+        result = self.js("s2EventTrack", """
+const s2 = JSON.parse(require('fs').readFileSync(0, 'utf8')).season2;
+const counts = {paths:0, guard:0, empty:0, liq:0, low:0};
+for (const field of s2.battlefields) for (const c of Object.values(field.combos)) {
+  for (const id of Object.keys(c.nw)) {
+    counts.paths++;
+    let lows = 0;
+    s2EventTrack(c.nw[id], c.bk[id], c.wd[id], c.act[id], s2.settings.drained_below).forEach((events,i)=>{
+      if (!i || 'x-'.includes(c.wd[id][i])) throw Error('invalid month');
+      for (const e of events) counts[e]++;
+      if (events.includes('low') && ++lows > 1) throw Error('repeated warning');
+    });
+  }
+}
+console.log(JSON.stringify(counts));
+""", _page_payload()[1])
+        self.assertEqual(result, dict(paths=972, guard=49056, empty=705, liq=43, low=141))
+
+    def test_event_priority_and_threshold(self):
+        events = self.js("s2EventTrack", """
+const track = s2EventTrack([20000,19999,21000,19500,0,null], [1,0,0,0,0,null], 'abamx-', 'hlhhll', 20000);
+console.log(JSON.stringify([track[1], track[3], track[4], track[5]]));
+""")
+        self.assertEqual(events, [["liq", "empty", "low", "guard"], ["guard"], None, None])
+
+    def test_badge_lifetime_sound_and_news(self):
+        out = self.js("showS2Event", """
+const S = {me:'A'}, f={dates:[]}, ym=()=>'', R={hold:()=>{}}, S2_EVENTS={guard:'G',empty:'E',low:'L',liq:'Q'};
+const sounds=[], news=[], timers=[], SFX={play:k=>sounds.push(k)}, say=t=>news.push(t.slice(-1));
+let lastGuard=-12, badge=null;
+const document={createElement:()=>({remove(){if(badge===this) badge=null}})};
+const el={appendChild:n=>{badge=n},querySelector:()=>badge};
+function later(cb,ms){if(ms!==1200) throw Error('lifetime');timers.push(cb)}
+showS2Event(el,'A',2,['guard']);
+showS2Event(el,'A',13,['guard']);
+showS2Event(el,'A',14,['guard']);
+showS2Event(el,'B',15,['empty']);
+showS2Event(el,'A',16,['liq','low','guard']);
+timers.slice(0,-1).forEach(cb=>cb());
+const last=badge.textContent;
+timers.at(-1)();
+console.log(JSON.stringify([sounds, news, last, badge]));
+""")
+        self.assertEqual(out, [["guard", "guard", "alert"], ["E", "Q", "L"], "Q", None])
+
+    def test_reports_match_all_duel_summaries(self):
+        reports = self.js("s2Report rankOf", """
+const s2 = JSON.parse(require('fs').readFileSync(0, 'utf8')).season2;
+const reports = {};
+for (const field of s2.battlefields) for (const [key,c] of Object.entries(field.combos)) {
+  for (const id of Object.keys(c.nw)) {
+    reports[[field.code,key,id].join('/')] = s2Report(c,id,field.dates.length);
+  }
+}
+console.log(JSON.stringify(reports));
+""", _page_payload()[1])
+        self.assertEqual(len(reports), 972)
+        counts = Counter()
+        for path in sorted((ROOT / "results/season2/duel").glob("backtest_s2_duel_*/summary.csv")):
+            scenario = json.loads(path.with_name("scenario.json").read_text(encoding="utf-8"))
+            asset, code = scenario["asset"], bg.schedule_code(scenario, path.parent.name)
+            with path.open(encoding="utf-8", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    hero = s2g.GAME_HEROES[row["participant"]]
+                    key = f"{asset}/{code}/{hero}"
+                    report = reports.pop(key)
+                    cause = row["bankrupt_cause"] or row["status"]
+                    counts[cause] += 1
+                    delta = float(row["total_paid"]) - report["paid"]
+                    self.assertEqual(report["partial"], cause == "after_withdrawal", key)
+                    if report["partial"]:
+                        self.assertTrue(0 < delta < 250, key)
+                    else:
+                        self.assertEqual(delta, 0, key)
+                    n = 354 if asset == "AMZN" else 358
+                    self.assertEqual(report["interrupted"], 250 * n - report["paid"], key)
+                    if cause == "alive":
+                        self.assertAlmostEqual(report["total"], float(row["final_net_worth"]), delta=.5, msg=key)
+                        self.assertAlmostEqual(report["bucket"], float(row["final_bucket"]), delta=.5, msg=key)
+                        self.assertEqual(report["total"], report["account"] + report["bucket"], key)
+                    else:
+                        self.assertIsNone(report["total"], key)
+        self.assertFalse(reports)
+        self.assertEqual(counts, {"alive": 815, "pre_withdrawal": 102, "after_withdrawal": 55})
+
+    def test_flip_preserves_match_and_separate_records(self):
+        out = self.js("flipDuel fresh isS2 loadState save storeKey getStored setStored", """
+let S2={}, SEASON=1, race={stop:()=>calls.push('stop')}, S=fresh(false);
+const STORE_KEY='a', STORE_KEY2='b', SEASON_KEY='rr-season', mem={}, calls=[];
+const cancelPending=()=>calls.push('cancel'), boot=()=>calls.push('boot');
+Object.assign(S,{field:'NIKKEI225',me:'용기',cpu:'성실',lines:[2,0,1],dice:[6,1,5],stage:4,max:4,raced:3,counted:true});
+S.record.w=4;
+mem.b=JSON.stringify({record:{w:0,l:2,d:0},dice:[4],stage:3});
+const original=JSON.stringify(S);
+flipDuel();
+console.log(JSON.stringify([calls,mem.a===original,mem.b===JSON.stringify(S),mem['rr-season'],race,S]));
+""")
+        calls, source, target, mode, race, state = out
+        self.assertEqual((calls, source, target, mode, race), (["cancel", "stop", "boot"], True, True, "2", None))
+        self.assertEqual(state, dict(field="NIKKEI225", me="용기", cpu="성실", lines=[2, 0, 1], dice=[6, 1, 5],
+                                     stage=3, max=3, raced=0, counted=False, record=dict(w=0, l=2, d=0)))
+        flip = _func(self.src, "flipDuel")
+        self.assertLess(flip.index("cancelPending()"), flip.index("loadState()"))
+
+    def test_preloaded_and_ordinary_segments(self):
+        out = self.js("runSeg nextSegment codeOf faceCode segRange", """
+const F=()=>({combos:{},seg_end:[119,239,357]}), save=()=>{}, rollerSay=()=>{};
+let S, log;
+function play(dice,raced) {
+  S={dice,raced}; log=[];
+  nextSegment(); return log;
+}
+const race={setCombo(){},run(a,b,done){log.push([a,b]);done()}};
+function showRoller(){log.push('roller')}
+function autoGo(n){log.push('stage'+n)}
+function presentRate(k,done){log.push(k);done()}
+console.log(JSON.stringify([play([6,1,5],0),play([6],0),play([6,1,5],1),play([],0)]));
+""")
+        chain = [0, [0, 119], 1, [119, 239], 2, [239, 357], "roller", "stage4"]
+        self.assertEqual(out, [chain, [0, [0, 119], "roller"], chain[2:], ["roller"]])
 
 
 if __name__ == "__main__":
