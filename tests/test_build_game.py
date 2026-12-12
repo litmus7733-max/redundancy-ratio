@@ -513,14 +513,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.3: 화면 명칭 적립식·거치식, 버전 v2.3. 게임 수치는 main 과 같다."""
+    """v2.3.1: 화면 명칭 적립식·거치식, 버전 v2.3.1. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.3</title>", src)
-        self.assertIn('<span class="ver">v2.3</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.3.1</title>", src)
+        self.assertIn('<span class="ver">v2.3.1</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -535,7 +535,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.3", html)
+        self.assertIn("v2.3.1", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -576,28 +576,41 @@ class GameLiveTest(unittest.TestCase):
 
     def test_hero_lines_all_paths(self):
         # v2.3: 용사 선은 양수이고 파산 전 달에서 끝난다. 비교 눈금 세로 폭(자릿수)은 지수만보다 조금 넓다.
+        # v2.3.1: 두 선만 볼 때(duel) 눈금은 두 용사 선에만 맞춘다.
         self.assertEqual(self.data["chart"]["lines"], [
-            {"paths": 972, "stops": 54, "pairs": 4860, "idx": 3.56, "cmp": 3.98},
-            {"paths": 972, "stops": 157, "pairs": 4860, "idx": 3.56, "cmp": 4.01}])
+            {"paths": 972, "stops": 54, "pairs": 4860, "idx": 3.56, "cmp": 3.98, "duel": 3.98},
+            {"paths": 972, "stops": 157, "pairs": 4860, "idx": 3.56, "cmp": 4.01, "duel": 4.01}])
 
     def test_chart_draws_and_mode_switch(self):
         d = self.data["chart"]["draws"]
-        # 적립식 아마존 LLL 용기·인내: 둘 다 파산해 점선 둘, 현재 점은 지수뿐
-        self.assertEqual((d["1"]["dashes"], d["1"]["arcs"], d["1"]["bj"]), (2, 2, [43, 45]))
+        # [두 선 기본, 지수 겹침] 순. 적립식 아마존 LLL 용기·인내: 둘 다 파산해 점선 둘,
+        # 현재 점(지수)과 ×배수는 지수를 켰을 때만. 눈금 꼭대기는 두 선이면 20k, 지수를 켜면 500k
+        self.assertEqual((d["1"]["dashes"], d["1"]["arcs"], d["1"]["bj"], d["1"]["mult"]), ([2, 2], [0, 2], [43, 45], [0, 1, 1]))
+        self.assertEqual(d["1"]["ticksTop"], ["20k", "500k", "500k"])
         # 거치식 항셍 MHL 인내·신중: 가장 낮은 선 1.19가 눈금 1부터 들어온다
-        self.assertEqual((d["2"]["dashes"], d["2"]["arcs"], d["2"]["bj"], d["2"]["low"]), (1, 3, [309, -1], 1.19))
+        self.assertEqual((d["2"]["dashes"], d["2"]["arcs"], d["2"]["bj"], d["2"]["low"]), ([1, 1], [1, 3], [309, -1], 1.19))
         self.assertEqual(d["2"]["ticks"][0], "1")
+        # 「전장 지수 표시」는 두 선 보기에서만 켜고 끈다(지수만에서는 눌린 채 잠김)
+        self.assertEqual(d["toggle"], [[True, "true"], [False, "false"], [False, "true", True]])
         self.assertEqual(d["stored"], 0)
+
+    def test_index_only_view_unchanged(self):
+        # v2.3.1: 「지수만」 그리기 호출 144번의 SHA-256이 v2.3 템플릿(main 1cc9a63)에서 잰 값과 같다.
+        self.assertEqual(self.data["chart"]["idxPrint"],
+                         {"draws": 144, "sha256": "7ca0a8109da9a917840668d9ed94908bfacf5098c9f4cda4c1c244d9f3dfab2f"})
 
     def test_skulls_stay_and_labels_fit(self):
         k = self.data["chart"]["skulls"]
         # 닷 QA(v2.3 fix1): 아마존 LLL 용기·인내, 첫 10년 직후 인내 해골이 자기 점선 끝, 이름표는 바로 위
         self.assertEqual(k["case1"], {"i": 115, "skullOnEnd": True, "labelGap": 14})
-        # 375px 거치식 니케이225 LLL 용기·유연 2026-04: 이름표 윗변이 차트 안(비교·지수만)
+        # 375px 거치식 니케이225 LLL 용기·유연 2026-04: 이름표 윗변이 차트 안(두 선·지수 겹침·지수만)
+        self.assertEqual(len(k["case2"]), 3)
         self.assertTrue(all(y >= 0 for y in k["case2"]), k["case2"])
-        # 두 방식·전 전장·LLL/HHH/LMH·30쌍·두 시점·두 보기
-        self.assertEqual((k["draws"], k["pairSkulls"]), (4323, 374))
+        # 두 방식·전 전장·LLL/HHH/LMH·30쌍·두 시점·세 보기
+        self.assertEqual((k["draws"], k["pairSkulls"]), (6484, 746))
         self.assertEqual((k["off"], k["out"], k["overlap"], k["onSkull"]), (0, 0, 0, 0))
+        # v2.3.1: 지수가 꺼져 있으면 나·컴퓨터 해골만(다른 용사 해골 0)
+        self.assertEqual((k["duelSkulls"], k["duelOthers"]), (374, 0))
 
     def test_retiree_steady_talk(self):
         t = self.data["chart"]["talk2"]
@@ -614,7 +627,8 @@ class GameV23TemplateTest(unittest.TestCase):
             self.assertNotIn(w, self.SRC)
 
     def test_chart_mode_is_not_saved(self):
-        self.assertIn('var CHART_MODE = "cmp";', self.SRC)
+        self.assertIn('var CHART_MODE = "cmp", SHOW_IDX = false;', self.SRC)
+        self.assertIn('id="cmIdx" aria-label="전장 지수 표시"', self.SRC)
         self.assertIn('id="chartHead"', self.SRC)
         self.assertEqual(len(re.findall(r"setStored\(", self.SRC)), 5)   # v2.2와 같음(정의 1 + 저장·소리·방식 4)
         body = self.SRC.split("function drawChart(i) {")[1].split("function speak(")[0]

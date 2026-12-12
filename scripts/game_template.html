@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v2.3</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.3.1</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -292,11 +292,12 @@
   .chartleg { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); }
   .chartleg span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
   .chartleg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: #f2e6c4; }
-  .chartleg .me i { background: var(--me); } .chartleg .cpu i { background: var(--cpu); }
+  .chartleg .me i { background: var(--me); } .chartleg .cpu i { background: var(--cpu); } .chartleg .soft i { background: #f6e28c; opacity: .8; }
   .chartleg .me { color: var(--me); } .chartleg .cpu { color: var(--cpu); }
   .chartmode { display: flex; gap: 4px; }
   .chartmode button { font: inherit; font-weight: 700; color: var(--muted); background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
   .chartmode button[aria-pressed="true"] { color: #0b0e18; background: var(--gold); border-color: var(--gold); }
+  .chartmode button:disabled { cursor: default; opacity: .55; }
   .chartlbl { position: absolute; right: 10px; top: 6px; font-size: .7rem; color: var(--muted); background: rgba(14,18,32,.75); padding: 1px 8px; border-radius: 999px; }
   /* 주사위 결과 컷인: 화면 한가운데(효과 레이어) */
   .fxdim { position: absolute; inset: 0; background: rgba(6,8,16,.55); animation: fxin .25s ease-out; transition: opacity .5s; }
@@ -386,6 +387,7 @@
     .face { grid-template-columns: 1fr; } .verdict .big { font-size: 2.3rem; }
     .grid27 { gap: 2px; } .grid27 div { font-size: 0.55rem; }
     .chartbox { height: 230px; } .chartlbl { display: none; }
+    .charthead { gap: 6px; font-size: .7rem; } .chartleg { gap: 8px; } .chartmode button { padding: 2px 8px; } .cmLong { display: none; }
     .fxcut .cutin .bubble { position: absolute; left: 6px; bottom: 6px; max-width: 80%; font-size: .8rem; padding: 6px 9px; border-radius: 10px; box-shadow: 0 2px 0 #0b0e18; }
     .fxcut .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
     .cutin.plain .por.xl { width: 96px; height: 96px; }
@@ -406,7 +408,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.3</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.3.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
@@ -1037,7 +1039,7 @@ function stage3() {
     '<div class="slots" id="slots">' + [0, 1, 2].map(function (k) { return slotHTML(f, k); }).join("") + "</div>" +
     '<div class="card" id="raceCard">' +
     '<div class="charthead" id="chartHead"><div class="chartleg" id="chartLeg"></div><div class="chartmode" role="group" aria-label="차트 보기">' +
-    '<button type="button" data-cm="cmp">비교</button><button type="button" data-cm="idx">지수만</button></div></div>' +
+    '<button type="button" id="cmIdx" aria-label="전장 지수 표시"><span class="cmLong">전장 </span>지수 표시</button><button type="button" data-cm="idx">지수만</button></div></div>' +
     '<div class="chartbox" id="chartBox"><canvas id="chart"></canvas><span class="chartlbl" id="chartLbl">전장 지수 · 시작 = 100 · 로그 눈금</span></div>' +
     '<div class="racehead"><div class="clock" id="clock">' + ym(f.dates[0]) + '<small id="income"></small></div>' +
     '<div class="ctrl"><button type="button" data-sp="1">느리게</button><button type="button" data-sp="2" class="on">보통</button><button type="button" data-sp="4">빠르게</button>' +
@@ -1048,14 +1050,16 @@ function stage3() {
     '<div class="roller" id="roller"></div><div class="ticker" id="ticker"></div></div>' +
     '<div class="cta" id="cta3"></div>';
 }
-/* 3선 대결 차트: 보기 방식은 저장하지 않는다(새로고침하면 비교). */
-var CHART_MODE = "cmp";
+/* 대결 차트: 기본은 나·컴퓨터 두 선, 「전장 지수 표시」를 켜면 지수를 연노랑으로 겹친다(v2.3.1).
+   「지수만」은 v2.2와 같은 그림이다. 두 설정 모두 저장하지 않는다(새로고침하면 두 선만). */
+var CHART_MODE = "cmp", SHOW_IDX = false;
 function chartLabel() { return CHART_MODE === "idx" ? "전장 지수 · 시작 = 100 · 로그 눈금" : "시작 = 100 · 로그 눈금 · 용사는 " + (isS2() ? "생활비" : "월급") + " 효과 뺌"; }
 function renderChartHead() {
-  var leg = document.getElementById("chartLeg"), lbl = document.getElementById("chartLbl");
-  if (leg) leg.innerHTML = '<span><i></i>전장 지수</span>' + (CHART_MODE === "cmp" ?
-    '<span class="me"><i></i>' + esc(S.me) + '</span><span class="cpu"><i></i>' + esc(S.cpu) + '</span>' : "");
+  var leg = document.getElementById("chartLeg"), lbl = document.getElementById("chartLbl"), cmp = CHART_MODE === "cmp", ib = document.getElementById("cmIdx");
+  if (leg) leg.innerHTML = cmp ? '<span class="me"><i></i>' + esc(S.me) + '</span><span class="cpu"><i></i>' + esc(S.cpu) + '</span>' +
+    (SHOW_IDX ? '<span class="soft"><i></i>전장 지수</span>' : "") : '<span><i></i>전장 지수</span>';
   if (lbl) lbl.textContent = chartLabel();
+  if (ib) { ib.setAttribute("aria-pressed", cmp ? (SHOW_IDX ? "true" : "false") : "true"); ib.disabled = !cmp; }
   document.querySelectorAll("[data-cm]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.cm === CHART_MODE ? "true" : "false"); });
 }
 /* 용사 수익률 선(시작 = 100): 0달부터 i까지, 파산했으면 파산 전 달까지만. 파산 달은 0 이하일 수 있다. */
@@ -1114,8 +1118,9 @@ function bind3() {
     b.onclick = function () { race.speed = +b.dataset.sp; document.querySelectorAll("[data-sp]").forEach(function (x) { x.classList.toggle("on", x === b); }); };
   });
   document.querySelectorAll("[data-cm]").forEach(function (b) {
-    b.onclick = function () { CHART_MODE = b.dataset.cm; renderChartHead(); if (race) race.redraw(); };
+    b.onclick = function () { CHART_MODE = CHART_MODE === "idx" ? "cmp" : "idx"; renderChartHead(); if (race) race.redraw(); };
   });
+  document.getElementById("cmIdx").onclick = function () { if (CHART_MODE !== "cmp") return; SHOW_IDX = !SHOW_IDX; renderChartHead(); if (race) race.redraw(); };
   renderChartHead();
   CLICK[3] = function (e) { if (e.target.closest("#rollBtn")) roll(); };
   /* 이어 보기: 끝난 구간까지는 바로 그리고, 주사위만 던지고 경주를 못 본 구간은 컷인부터 다시 */
@@ -1525,8 +1530,9 @@ function makeRace(f) {
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
     var L = 44, Rr = 12, T = 14, B = 22, pw = W - L - Rr, ph = H - T - B;
     function X(j) { return L + j / (N - 1) * pw; }
-    var lo = Infinity, hi = -Infinity; for (var j = 0; j <= i; j++) { lo = Math.min(lo, IDX[j]); hi = Math.max(hi, IDX[j]); }
-    var cmp = CHART_MODE === "cmp", lines = cmp ? [S.cpu, S.me].map(function (id) {
+    var cmp = CHART_MODE === "cmp", idxOn = !cmp || SHOW_IDX;                   /* 눈금·해골·현재 점은 보이는 선에만 맞춘다 */
+    var lo = Infinity, hi = -Infinity; if (idxOn) for (var j = 0; j <= i; j++) { lo = Math.min(lo, IDX[j]); hi = Math.max(hi, IDX[j]); }
+    var lines = cmp ? [S.cpu, S.me].map(function (id) {
       var st = R.stats[id]; return { id: id, v: heroLine(st.ri, st.bj, i), bj: st.bj, col: id === S.me ? "#4cc3ff" : "#ff8a5b" };
     }) : [];
     lines.forEach(function (ln) { ln.v.forEach(function (v) { lo = Math.min(lo, v); hi = Math.max(hi, v); }); });
@@ -1548,12 +1554,16 @@ function makeRace(f) {
     }
     cx.textAlign = "center"; cx.fillStyle = "#7d86a3";
     for (var j2 = 0; j2 < N; j2++) { var d = f.dates[j2]; if (d.slice(5, 7) === "01" && +d.slice(0, 4) % 5 === 0) cx.fillText(d.slice(0, 4), X(j2), H - 6); }
-    /* 지수 선(지금까지) */
-    var grad = cx.createLinearGradient(0, T, 0, T + ph); grad.addColorStop(0, "rgba(242,196,90,.22)"); grad.addColorStop(1, "rgba(242,196,90,0)");
-    cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (var a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
-    cx.lineTo(X(i), T + ph); cx.lineTo(X(0), T + ph); cx.closePath(); cx.fillStyle = grad; cx.fill();
-    cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
-    cx.strokeStyle = "#f2e6c4"; cx.lineWidth = 2; cx.lineJoin = "round"; cx.stroke(); cx.lineWidth = 1;
+    /* 지수 선(지금까지): 지수만은 v2.2 그대로, 두 선 위에 겹칠 때는 채움 없이 연노랑 */
+    if (!cmp) {
+      var grad = cx.createLinearGradient(0, T, 0, T + ph); grad.addColorStop(0, "rgba(242,196,90,.22)"); grad.addColorStop(1, "rgba(242,196,90,0)");
+      cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (var a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
+      cx.lineTo(X(i), T + ph); cx.lineTo(X(0), T + ph); cx.closePath(); cx.fillStyle = grad; cx.fill();
+    }
+    if (idxOn) {
+      cx.beginPath(); cx.moveTo(X(0), Y(IDX[0])); for (a = 1; a <= i; a++) cx.lineTo(X(a), Y(IDX[a]));
+      cx.strokeStyle = cmp ? "rgba(246,226,140,.8)" : "#f2e6c4"; cx.lineWidth = cmp ? 1.5 : 2; cx.lineJoin = "round"; cx.stroke(); cx.lineWidth = 1;
+    }
     /* 비교: 컴퓨터, 나 순으로 수익률 선. 파산하면 선 끝에서 파산 달까지 점선 */
     var lineEnd = {};
     lines.forEach(function (ln) {
@@ -1568,7 +1578,7 @@ function makeRace(f) {
     });
     /* 파산 해골은 언제나 자기 자리(비교에서 나·컴퓨터는 자기 점선 끝, 나머지는 지수 위)에 둔다.
        겹치면 이름표만 옮긴다: 위로 한 칸씩, 차트 위로 잘리면 해골 아래로. 나·컴퓨터 이름표가 먼저 자리를 잡는다. */
-    var dead = HEROES.filter(function (h) { var bj = R.stats[h.id].bj; return bj >= 0 && bj <= i; }).map(function (h) {
+    var dead = HEROES.filter(function (h) { var bj = R.stats[h.id].bj; return bj >= 0 && bj <= i && (idxOn || h.id in lineEnd); }).map(function (h) {
       var bj = R.stats[h.id].bj, y0 = h.id in lineEnd ? lineEnd[h.id] : Y(IDX[bj]);
       return { id: h.id, x: X(bj), ys: Math.max(y0 - 4, 13), pri: h.id === S.me ? 0 : h.id === S.cpu ? 1 : 2 };
     });
@@ -1594,7 +1604,8 @@ function makeRace(f) {
       cx.font = "13px sans-serif"; cx.fillText("💀", d.x, d.ys);
       cx.font = "700 10px sans-serif"; cx.fillStyle = d.pri === 0 ? "#4cc3ff" : d.pri === 1 ? "#ff8a5b" : "#9aa3bd"; cx.fillText(d.id, d.x, d.ly);
     });
-    /* 현재 점 */
+    /* 현재 점(지수가 보일 때만) */
+    if (!idxOn) return;
     var cxp = X(i), cyp = Y(IDX[i]);
     cx.fillStyle = "#f2c45a"; cx.beginPath(); cx.arc(cxp, cyp, 4.5, 0, Math.PI * 2); cx.fill();
     cx.strokeStyle = "rgba(242,196,90,.35)"; cx.lineWidth = 6; cx.beginPath(); cx.arc(cxp, cyp, 8, 0, Math.PI * 2); cx.stroke(); cx.lineWidth = 1;
