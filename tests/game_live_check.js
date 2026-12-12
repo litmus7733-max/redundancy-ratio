@@ -248,4 +248,139 @@ function replay() {
   assert.equal(ctx.race,null);
   return true;
 }
-console.log(JSON.stringify({result,strips,quotes,replay:replay()}));
+// v2.3 3선 대결 차트: 용사 선 범위와 실제 그리기(모의 캔버스).
+function chartLines() {
+  const out = [];
+  for (const mode of [1, 2]) {
+    ctx.SEASON = mode;
+    const c0 = {paths: 0, stops: 0, pairs: 0, idx: 0, cmp: 0};
+    for (const f of ctx.FIELDS()) {
+      ctx.S.me = ids[0]; ctx.S.cpu = ids[1];
+      const race = ctx.makeRace(f), n = f.dates.length, IDX = ctx.indexSeries(f);
+      const span = a => Math.log10(Math.max(...a) / Math.min(...a));
+      c0.idx = Math.max(c0.idx, span(IDX));
+      for (const c of Object.values(f.combos)) {
+        race.setCombo(c);
+        const L = {};
+        for (const id of ids) {
+          const st = race.stats[id], line = ctx.heroLine(st.ri, st.bj, n - 1);
+          c0.paths++;
+          assert(line.every(v => Number.isFinite(v) && v > 0));
+          assert.equal(line[0], 100);
+          if (st.bj >= 0) { c0.stops++; assert.equal(line.length, st.bj); }
+          else assert.equal(line.length, n);
+          assert.deepEqual(ctx.heroLine(st.ri, st.bj, 5), line.slice(0, Math.min(6, line.length)));
+          L[id] = line;
+        }
+        for (const a of ids) for (const b of ids) if (a !== b) { c0.pairs++; c0.cmp = Math.max(c0.cmp, span(IDX.concat(L[a], L[b]))); }
+      }
+      race.stop();
+    }
+    out.push({paths: c0.paths, stops: c0.stops, pairs: c0.pairs, idx: +c0.idx.toFixed(2), cmp: +c0.cmp.toFixed(2)});
+  }
+  return out;
+}
+function recorder() {
+  const log = [];
+  const cx = new Proxy({}, {
+    get: (t, k) => k in t ? t[k] : (t[k] = (...a) => { log.push([k, ...a.map(x => typeof x === "number" ? +x.toFixed(2) : x)]); return {addColorStop() {}}; }),
+    set: (t, k, v) => { log.push(["=" + k, typeof v === "object" ? "obj" : v]); t[k] = v; return true; }
+  });
+  return {log, cx};
+}
+function chartDraws() {
+  const chart = byId("chart"), rec = recorder();
+  Object.assign(chart, {clientWidth: 600, clientHeight: 300, getContext: () => rec.cx});
+  ctx.window.devicePixelRatio = 1;
+  const stored = [], setStored = ctx.setStored;
+  ctx.setStored = (k, v) => { stored.push(k); setStored(k, v); };
+  const res = {};
+  for (const [mode, field, dice, cpu] of [[1, "AMZN", [1,1,1], "인내"], [2, "HSI", [3,5,1], "신중"]]) {
+    ctx.SEASON = mode;
+    Object.assign(ctx.S, {field, dice, me: mode === 1 ? "용기" : "인내", cpu});
+    const saved = JSON.stringify(ctx.S);
+    const race = ctx.makeRace(ctx.F()), n = ctx.F().dates.length;
+    const draw = m => { ctx.CHART_MODE = m; ctx.renderChartHead(); rec.log.length = 0; race.jump(n - 1); return rec.log.slice(); };
+    const cmp = draw("cmp"), idx = draw("idx");
+    const strokes = l => l.filter(x => x[0] === "=strokeStyle").map(x => x[1]);
+    const dashes = l => l.filter(x => x[0] === "setLineDash" && x[1].length === 2 && x[1][0] === 3 && x[1][1] === 3).length;
+    assert(strokes(cmp).includes("#4cc3ff") && strokes(cmp).includes("#ff8a5b"));
+    assert(!strokes(idx).includes("#4cc3ff") && !strokes(idx).includes("#ff8a5b"));
+    assert.equal(dashes(idx), 0);
+    assert.equal(idx.filter(x => x[0] === "arc").length, 2);
+    assert.equal(byId("chartLbl").textContent, "전장 지수 · 시작 = 100 · 로그 눈금");
+    ctx.CHART_MODE = "cmp"; ctx.renderChartHead();
+    assert.equal(byId("chartLbl").textContent, "시작 = 100 · 로그 눈금 · 용사는 " + (mode === 1 ? "월급" : "생활비") + " 효과 뺌");
+    race.redraw();
+    assert.equal(JSON.stringify(ctx.S), saved);
+    const st = race.stats;
+    res[mode] = {dashes: dashes(cmp), arcs: cmp.filter(x => x[0] === "arc").length,
+      bj: [st[ctx.S.me].bj, st[ctx.S.cpu].bj], low: +Math.min(...ctx.heroLine(st[ctx.S.me].ri, st[ctx.S.me].bj, n - 1)).toFixed(2),
+      ticks: cmp.filter(x => x[0] === "fillText" && typeof x[1] === "string" && /^[0-9.]+k?$/.test(x[1])).map(x => x[1]).slice(0, 3)};
+    race.stop();
+  }
+  ctx.setStored = setStored;
+  res.stored = stored.length;
+  ctx.CHART_MODE = "cmp";
+  return res;
+}
+// 거치식 성실 대사: 월급·적립·출근·야근 0, 적립식 대사는 그대로.
+function talk2() {
+  const kinds = Object.keys(ctx.TALK["성실"]), bad = /월급|적립|출근|야근/;
+  const eff = kinds.flatMap(k => (ctx.TALK2["성실"][k] || ctx.TALK["성실"][k]));
+  assert(!eff.some(x => bad.test(x)));
+  ctx.SEASON = 2;
+  for (let t = 0; t < 200; t++) for (const k of kinds) assert(!bad.test(ctx.quote("성실", k)));
+  ctx.SEASON = 1;
+  const s1 = kinds.flatMap(k => ctx.TALK["성실"][k]);
+  for (let t = 0; t < 200; t++) for (const k of kinds) { const q = ctx.quote("성실", k); assert(s1.some(x => q.includes(x)), q + " " + k + " " + ctx.SEASON); }
+  return {replaced: Object.keys(ctx.TALK2["성실"]).sort(), s1Bad: s1.filter(x => bad.test(x)).length};
+}
+// 파산 해골은 자기 자리(비교에서 나·컴퓨터는 자기 점선 끝)에 있고, 겹침은 이름표만 옮긴다. 이름표는 차트 안.
+function skulls() {
+  const chart = byId("chart"), rec = recorder();
+  ctx.window.devicePixelRatio = 1;
+  const faces = {L: 1, M: 3, H: 5}, out = {draws: 0, pairSkulls: 0, off: 0, out: 0, overlap: 0, onSkull: 0};
+  const look = (W, H, mode, field, dice, me, cpu, at, cm) => {
+    Object.assign(chart, {clientWidth: W, clientHeight: H, getContext: () => rec.cx});
+    ctx.SEASON = mode; Object.assign(ctx.S, {field, dice, me, cpu}); ctx.CHART_MODE = cm;
+    const f = ctx.F(), race = ctx.makeRace(f), i = typeof at === "number" ? at : f.dates.indexOf(at);
+    rec.log.length = 0; race.jump(i); race.stop();
+    const ends = [], sk = [], lb = []; let dash = false;
+    for (const x of rec.log) {
+      if (x[0] === "setLineDash" && x[1].length === 2 && x[1][0] === 3 && x[1][1] === 3) dash = true;
+      else if (x[0] === "moveTo" && dash) { ends.push(x[2]); dash = false; }
+      if (x[0] === "fillText" && x[1] === "💀") sk.push({x: x[2], y: x[3]});
+      else if (x[0] === "fillText" && ids.includes(x[1])) lb.push({id: x[1], x: x[2], y: x[3]});
+    }
+    assert.equal(sk.length, lb.length);
+    out.draws++;
+    lb.forEach((l, k) => {
+      const s = sk[k];
+      if (cm === "cmp" && (l.id === me || l.id === cpu)) { out.pairSkulls++; if (!ends.some(y => Math.abs(Math.max(y - 4, 13) - s.y) < 0.02)) out.off++; }
+      if (s.y - 12 < 0 || l.y - 10 < 0 || l.y > H) out.out++;
+      lb.forEach((m, j) => { if (j > k && Math.abs(m.x - l.x) < 30 && Math.abs(m.y - l.y) < 10) out.overlap++; });
+      sk.forEach(q => { if (Math.abs(q.x - l.x) < 10 && l.y > q.y - 12 && l.y - 10 < q.y + 1) out.onSkull++; });
+    });
+    return {ends, sk, lb, i};
+  };
+  // 닷 QA: 적립식 아마존 LLL 용기 대 인내, 첫 10년 건너뛰기 직후
+  ctx.SEASON = 1;
+  const seg0 = ctx.segRange(ctx.FIELDS().find(f => f.code === "AMZN"), 0)[1];
+  const a = look(900, 300, 1, "AMZN", [1, 1, 1], "용기", "인내", seg0, "cmp");
+  const inn = a.lb.findIndex(l => l.id === "인내");
+  out.case1 = {i: a.i, skullOnEnd: a.ends.some(y => Math.abs(y - 4 - a.sk[inn].y) < 0.02), labelGap: +(a.sk[inn].y - a.lb[inn].y).toFixed(2)};
+  // 닷 QA: 375px 거치식 니케이225 LLL 용기 대 유연, 2026-04
+  out.case2 = ["cmp", "idx"].map(cm => { const b = look(335, 230, 2, "NIKKEI225", [1, 1, 1], "용기", "유연", "2026-04", cm); return +Math.min(...b.lb.map(l => l.y - 10)).toFixed(2); });
+  for (const mode of [1, 2]) {
+    ctx.SEASON = mode;
+    for (const f of ctx.FIELDS()) for (const code of ["LLL", "HHH", "LMH"]) for (const me of ids) for (const cpu of ids) if (me !== cpu)
+      for (const at of [ctx.segRange(f, 0)[1], f.dates.length - 1]) for (const cm of ["cmp", "idx"])
+        look(335, 230, mode, f.code, Array.from(code, c => faces[c]), me, cpu, at, cm);
+  }
+  ctx.SEASON = 1; ctx.CHART_MODE = "cmp";
+  return out;
+}
+const replayed = replay();
+const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2(), skulls: skulls()};
+console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart}));
