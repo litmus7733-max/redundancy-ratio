@@ -441,6 +441,30 @@ function idxPrint() {
 }
 const replayed = replay();
 const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2(), skulls: skulls(), idxPrint: idxPrint()};
+function prepChecks() {
+  return [1, 2].map(mode => {
+    ctx.SEASON = mode;
+    Object.assign(ctx.S, {field: ctx.FIELDS()[0].code, me: null, cpu: null, stage: 1});
+    const intro = ctx.stage1();
+    assert.match(intro, /data-next="2">용사 고르기[^]*<details class="card rules"><summary>/);
+    assert(intro.split("<details")[1].includes(mode === 1 ? ctx.RULE1 : ctx.RULE2()));
+    ctx.S.stage = 2;
+    assert.match(ctx.stage2(), /id="lockBtn" disabled/);
+    ctx.bind2();
+    const labels = ids.map(id => {
+      ctx.CLICK[2]({target: {closest: q => q === "[data-h]" ? {dataset: {h: id}} : null}});
+      const btn = byId("lockBtn");
+      assert.equal(btn.disabled, false);
+      assert(ctx.stage2().includes('id="lockBtn">' + btn.textContent + '</button>'));
+      return btn.textContent;
+    });
+    ctx.S.cpu = ids[0];
+    assert(!ctx.stage2().includes('id="lockBtn"'));
+    assert(ctx.stage2().includes('data-next="3"'));
+    return {start: intro.match(/class="fieldStart"><p><b>([^<]+)/)[1], labels};
+  });
+}
+
 function uxChecks() {
   ctx.SEASON = 1;
   Object.assign(ctx.S, {field:"AMZN", dice:[], raced:0, max:4, me:"용기", cpu:"유연"});
@@ -469,4 +493,4 @@ function uxChecks() {
   const portraits = ids.map(id => [0,1,2].map(hurt => ctx.hp(id,"lg",hurt).includes("por courage")));
   return {news,reasons,verdicts,portraits,ids};
 }
-console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart,ux:uxChecks()}));
+console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart,ux:uxChecks(),prep:prepChecks()}));

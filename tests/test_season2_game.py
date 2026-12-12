@@ -363,7 +363,7 @@ console.log(JSON.stringify([track[1], track[3], track[4], track[5]]));
 
     def test_badge_lifetime_sound_and_news(self):
         out = self.js("showS2Event", """
-const S = {me:'A'}, f={dates:[]}, ym=()=>'', R={hold:()=>{}}, S2_EVENTS={guard:'G',empty:'E',low:'L',liq:'Q'};
+const S = {me:'A'}, f={dates:[]}, ym=()=>'', R={hold:()=>{}}, S2_EVENTS={empty:'E',low:'L',liq:'Q'};
 const sounds=[], news=[], timers=[], SFX={play:k=>sounds.push(k)}, say=t=>news.push(t.slice(-1));
 let lastGuard=-12, badge=null;
 const document={createElement:()=>({remove(){if(badge===this) badge=null}})};
@@ -372,7 +372,10 @@ function later(cb,ms){if(ms!==1200) throw Error('lifetime');timers.push(cb)}
 showS2Event(el,'A',2,['guard']);
 showS2Event(el,'A',13,['guard']);
 showS2Event(el,'A',14,['guard']);
+if (badge || timers.length || news.length) throw Error('unexpected guard notification');
 showS2Event(el,'B',15,['empty']);
+showS2Event(el,'B',16,['guard']);
+if (badge.textContent!=='E' || timers.length!==1) throw Error('guard replaced the warning');
 showS2Event(el,'A',16,['liq','low','guard']);
 timers.slice(0,-1).forEach(cb=>cb());
 const last=badge.textContent;

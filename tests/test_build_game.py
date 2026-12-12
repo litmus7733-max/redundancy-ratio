@@ -514,14 +514,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.4.1: 화면 명칭 적립식·거치식, 버전 v2.4.1. 게임 수치는 main 과 같다."""
+    """v2.4.2: 화면 명칭 적립식·거치식, 버전 v2.4.2. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.1</title>", src)
-        self.assertIn('<span class="ver">v2.4.1</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.2</title>", src)
+        self.assertIn('<span class="ver">v2.4.2</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -543,7 +543,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.4.1", html)
+        self.assertIn("v2.4.2", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -563,6 +563,15 @@ class GameLiveTest(unittest.TestCase):
         if proc.returncode:
             raise AssertionError(proc.stderr)
         cls.data = json.loads(proc.stdout)
+
+    def test_field_start_before_collapsed_rules(self):
+        self.assertEqual([mode["start"] for mode in self.data["prep"]],
+                         ["시작 자산 0 · 매달 월급 200", "은퇴 자금 100,000 · 매달 생활비 250"])
+
+    def test_pick_button_follows_selection(self):
+        for mode in self.data["prep"]:
+            self.assertEqual(mode["labels"], ["성실로 결정", "용기로 결정", "신중으로 결정",
+                                               "인내로 결정", "절제로 결정", "유연으로 결정"])
 
     def test_talk_plan_all_pairs(self):
         self.assertEqual([(x["pairs"], x["up"], x["down"], x["max"]) for x in self.data["result"]],
