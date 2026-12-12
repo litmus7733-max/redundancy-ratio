@@ -19,7 +19,7 @@
 - 대결 결과가 아직 없을 때 화면 흐름만 확인하려고 쓴다. 대시보드에 공개된 고정 금리 결과(R1~R3)의
   월별 순자산 변화율을 구간마다 이어 붙인 가짜 경로다. 화면에 경고를 띄우며 docs/ 안에는 저장하지 않는다.
 
-화면만 다시 입히기(--reskin <기존 game.html>)
+화면만 다시 입히기(--reskin <기존 game.html> --keep-season2)
 - 이미 만든 게임 페이지에 들어 있는 자료(rr-game)를 그대로 꺼내 지금 템플릿·그림으로 다시 만든다.
   결과 자료는 한 글자도 바꾸지 않으므로 월별 기록이 없는 컴퓨터에서도 화면(그림·문구·연출)만 고칠 수 있다.
   결과 자체가 바뀌었을 때(새 실행·새 전장)는 쓰지 않고, 작업 컴퓨터에서 기본 빌드를 한다.
@@ -30,12 +30,13 @@
   결과가 없으면 덧붙이지 않고, 게임 화면의 시즌2 선택은 「준비 중」으로 잠긴다.
 - --reskin 은 시즌1 자료를 그대로 두고, results/season2/duel 에 시즌2 결과가 있으면 그것으로 season2 항목을 새로 만들고,
   없으면 기존 페이지의 season2 항목을 그대로 옮긴다.
+- --reskin 과 --keep-season2 를 함께 쓰면 결과 폴더를 읽지 않고 기존 rr-game 전체를 그대로 유지한다.
 - --season2-preview <파일>: 공개된 시즌1 게임 자료의 성실(주식 100%) 순자산으로 전장 지수를 대략 되살려 시즌2 엔진을 돌린
   근사 미리보기(docs/ 밖에만 저장, 화면에 경고 표시).
 
 사용법: python3 scripts/build_game.py [--out docs/game.html]
         python3 scripts/build_game.py --approx-preview /tmp/game_preview.html
-        python3 scripts/build_game.py --reskin docs/game.html
+        python3 scripts/build_game.py --reskin docs/game.html --keep-season2
         python3 scripts/build_game.py --season2-preview /tmp/game_season2_preview.html
 종료 코드: 0 = 성공, 1 = 입력 오류·검산 불일치·결과 부족
 Python 표준 라이브러리만 쓴다.
@@ -388,7 +389,7 @@ def attach_season2(game, season):
     return out
 
 
-def render(game):
+def render(game, *, original_payload=None):
     check_public(game)
     if "season2" in game:
         try:
@@ -401,16 +402,24 @@ def render(game):
     if template.count(PLACEHOLDER) != 1:
         raise GameBuildError("템플릿 자리표시자가 정확히 한 번 있어야 함")
     try:
-        html = template.replace(PLACEHOLDER, bd.embed_json(game))
+        payload = bd.embed_json(game)
     except ValueError as e:
         raise GameBuildError(f"내장 자료에 유한하지 않은 수치: {e}")
+
+    if original_payload is not None and original_payload != payload:
+        # 공개 범위와 수치 검사를 거친 원문만 쓰고 HTML 태그 해석을 막는다.
+        if json.loads(original_payload) != game:
+            raise GameBuildError("기존 rr-game 자료와 검증한 자료가 다름")
+        if "<" in original_payload:
+            raise GameBuildError("기존 rr-game 자료에 이스케이프하지 않은 < 문자가 있음")
+        payload = original_payload
 
     def asset(m):
         p = ASSET_DIR / f"{m.group(1)}.png"
         if not p.exists():
             raise GameBuildError(f"그림 파일 없음: scripts/game_assets/{p.name}")
         return "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode("ascii")
-    html = ASSET_RE.sub(asset, html)
+    html = ASSET_RE.sub(asset, template).replace(PLACEHOLDER, payload)
     m = bd.EXTERNAL_REF.search(html) or bd.URL_TEXT.search(html)
     if m:
         raise GameBuildError(f"외부 자원 참조가 들어감: {m.group(0)!r}")
@@ -429,8 +438,12 @@ def main(argv=None, root=None):
     ap.add_argument("--out", default="docs/game.html", help="출력 파일(저장소 기준 상대 경로)")
     ap.add_argument("--approx-preview", metavar="FILE", help="근사 미리보기 파일 경로(docs/ 밖)")
     ap.add_argument("--reskin", metavar="FILE", help="기존 게임 페이지의 자료를 그대로 쓰고 화면만 다시 만든다(저장소 기준 상대 경로)")
+    ap.add_argument("--keep-season2", action="store_true", help="--reskin 전용. 거치식까지 기존 내장 자료 그대로 유지")
     ap.add_argument("--season2-preview", metavar="FILE", help="시즌2 근사 미리보기 파일 경로(docs/ 밖). 공개된 docs/game.html 자료로 만든다")
     args = ap.parse_args(argv)
+    if args.keep_season2 and not args.reskin:
+        print("오류: --keep-season2 는 --reskin 과 함께 쓴다", file=sys.stderr)
+        return 1
     if sum(bool(x) for x in (args.reskin, args.approx_preview, args.season2_preview)) > 1:
         print("오류: --reskin · --approx-preview · --season2-preview 는 함께 쓰지 않는다", file=sys.stderr)
         return 1
@@ -455,7 +468,7 @@ def main(argv=None, root=None):
         return 0
     if args.reskin:
         try:
-            m = GAME_RE.search((root / args.reskin).read_text(encoding="utf-8"))
+            m = GAME_RE.search((root / args.reskin).read_bytes().decode("utf-8"))
             if not m:
                 raise GameBuildError(f"{args.reskin} 에서 게임 자료(rr-game)를 찾지 못함")
             game = json.loads(m.group(1))
@@ -465,11 +478,13 @@ def main(argv=None, root=None):
                 raise GameBuildError("게임 자료의 조합 구성이 27개가 아님")
             if (game.get("season2") or {}).get("approx"):
                 raise GameBuildError("시즌2 근사 미리보기 자료로는 다시 입히지 않는다")
-            season = season2_from_results(root, game)
+            season = None if args.keep_season2 else season2_from_results(root, game)
             note = "시즌2 결과로 새로 만듦" if season else ("시즌2 자료 그대로" if "season2" in game else "시즌2 자료 없음")
             if season is not None:
                 game = attach_season2(game, season)
-            html = render(game)
+            html = render(game, original_payload=m.group(1) if args.keep_season2 else None)
+            if args.keep_season2 and (not (output := GAME_RE.search(html)) or output.group(1) != m.group(1)):
+                raise GameBuildError("기존 rr-game 자료가 달라져 저장하지 않음")
         except (GameBuildError, s2g.Season2GameError, OSError, ValueError, KeyError) as e:
             print(f"오류: {e}", file=sys.stderr)
             return 1
