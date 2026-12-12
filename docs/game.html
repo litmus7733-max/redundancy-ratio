@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v2.1</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.2</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -216,24 +216,6 @@
   .progress { height: 4px; margin: 10px 0 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
   .progress div { height: 100%; background: var(--line); position: relative; overflow: hidden; border-radius: 4px; }
   .progress div i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--gold); }
-  .track { position: relative; }
-  .row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 40px 34px 52px 1fr; align-items: center; gap: 8px;
-    height: 44px; transition: transform .35s ease; border-radius: 10px; }
-  .row .rk { color: var(--muted); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .row .who { font-weight: 800; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .lane { position: relative; height: 24px; }
-  .row .bar { height: 100%; border-radius: 4px; width: 0; transition: width .12s linear; min-width: 3px; opacity: .5; }
-  .row .val { position: absolute; top: 50%; transform: translateY(-50%); font-size: 0.8rem; font-weight: 700; white-space: nowrap;
-    font-variant-numeric: tabular-nums; padding-left: 8px; color: var(--muted); }
-  .row.me, .row.cpu { background: rgba(255,255,255,.05); }
-  .row.me .bar, .row.cpu .bar { opacity: 1; }
-  .row.me .who { color: var(--me); } .row.cpu .who { color: var(--cpu); }
-  .row.me .val, .row.cpu .val { color: var(--ink); }
-  .row.me .rk::before { content: "🧑 "; font-size: 0.8rem; }
-  .row.cpu .rk::before { content: "🤖 "; font-size: 0.8rem; }
-  .row.dead .bar { background: repeating-linear-gradient(45deg, #3a3f52 0 6px, #2d3142 6px 12px) !important; }
-  .row.dead .val { color: var(--bad) !important; }
-  .row.dead .por { filter: grayscale(1) brightness(.6); }
   .ticker { min-height: 22px; margin: 8px 0 4px; font-size: 0.88rem; color: var(--muted); }
   .ticker div:first-child { color: var(--ink); }
 
@@ -299,16 +281,7 @@
   @keyframes shk2 { 0%, 100% { transform: none; } 15% { transform: translate(-11px, 4px) rotate(-.6deg); } 30% { transform: translate(10px, -5px) rotate(.6deg); }
     45% { transform: translate(-8px, 3px); } 60% { transform: translate(7px, -3px); } 80% { transform: translate(-3px, 1px); } }
   @keyframes wobble { 0%, 100% { transform: none; } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
-  /* 경주: 1위 왕관, 파산 순간 */
-  .pw { position: relative; display: inline-block; line-height: 0; }
-  .rcrown { position: absolute; left: 50%; top: -16px; width: 26px; height: 26px; margin-left: -13px; display: none; z-index: 2; }
-  .row.lead .rcrown { display: block; animation: bob 1.2s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-3px); } }
-  .row.lead .bar { box-shadow: 0 0 12px rgba(242,196,90,.65); }
-  .row.boom { animation: rowboom .8s; }
-  @keyframes rowboom { 0% { background: rgba(255,50,50,.7); } 100% { background: transparent; } }
-  .row.crowned { animation: rowgold .9s; }
-  @keyframes rowgold { 0% { background: rgba(242,196,90,.55); } 100% { background: transparent; } }
   /* 결과 화면 왕관·해골 */
   .fpw { position: relative; display: inline-block; line-height: 0; flex: none; }
   .fcrown { position: absolute; left: 50%; top: -28px; width: 46px; height: 46px; margin-left: -23px; z-index: 2; animation: crowndrop .6s cubic-bezier(.2,1.6,.4,1) .3s both; }
@@ -371,6 +344,18 @@
   @keyframes ward { 0% { transform: none; } 25% { transform: scale(1.08) translateX(-2px); } 45% { transform: scale(1.08) translateX(2px); } 75% { transform: scale(1.08); } 100% { transform: none; } }
   .dpor .por { transition: box-shadow .25s; }
   .dpor.healed .por { box-shadow: 0 0 0 3px #4cd18a, 0 0 22px rgba(76,209,138,.85); }
+  /* 경주 순위는 매달 제자리에서 바뀐다. */
+  #rankStrip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+  .rankCell { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap;
+    background: var(--card2); border: 2px solid var(--line); border-radius: 10px; padding: 5px 0; font-size: .86rem; font-weight: 800; }
+  .rankCell.me { border-color: var(--me); }
+  .rankCell.cpu { border-color: var(--cpu); }
+  .rankCell:first-child { outline: 2px solid var(--gold); color: var(--gold); }
+  .rankCell.dead { filter: grayscale(1); color: var(--muted); }
+  .rankCell.dead .por { position: relative; }
+  .rankCell.dead .por::after { content: "💀"; position: absolute; inset: 0; display: grid; place-items: center; background: #10131bc9; font-size: 1rem; }
+  #tugLive { margin-top: 14px; }
+  #tugLive .tme { transition: none; }
   /* 줄다리기 바 */
   .tug { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
   .tside { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: .88rem; white-space: nowrap; }
@@ -384,14 +369,13 @@
 
   footer { margin-top: 40px; color: var(--muted); font-size: 0.78rem; }
   @media (prefers-reduced-motion: reduce) { .stage, .pop, .die.roll, .flash-L, .cutin, .fxpop, .fxcrown, .fxskull, .fcrown, .fskull,
-    .rcrown, .row.boom, .row.crowned, .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim, .dpor.hit, .dpor.ward, .dcard.crowned { animation: none !important; } .row { transition: none !important; } }
+    .bank .fxpor .por, .dcard.stress, .dcrown, .slot.land, .fxdim, .dpor.hit, .dpor.ward, .dcard.crowned { animation: none !important; } }
   @media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 2×3 */
   @media (max-width: 560px) {
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
     .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .field .emblem { font-size: 2.2rem; top: 12px; right: 12px; }
-    .row { grid-template-columns: 40px 30px 44px 1fr; gap: 6px; } .row .who { font-size: 0.85rem; }
     .timeline, .cast { grid-template-columns: 1fr; }
     .slots { gap: 5px; } .slot { flex-direction: column; text-align: center; gap: 4px; padding: 8px 4px; }
     .vs { grid-template-columns: 1fr; } .vs .x { text-align: center; } .vs .side.cpu { flex-direction: row; text-align: left; }
@@ -402,6 +386,12 @@
     .fxcut .cutin .bubble { position: absolute; left: 6px; bottom: 6px; max-width: 80%; font-size: .8rem; padding: 6px 9px; border-radius: 10px; box-shadow: 0 2px 0 #0b0e18; }
     .fxcut .cutin .who { position: absolute; left: 6px; top: 6px; display: inline-block; font-size: .66rem; border-radius: 999px; background: rgba(11,14,24,.8); }
     .cutin.plain .por.xl { width: 96px; height: 96px; }
+    #rankStrip { gap: 3px; }
+    .rankCell { gap: 2px; font-size: .75rem; }
+    .rankCell .por.sm { width: min(6vw, 26px); height: min(6vw, 26px); }
+    .rankName, #tugLive .tside > span:not(.por) { display: none; }
+    #tugLive, #tugLive .tside { gap: 4px; }
+    #tugLive b { font-size: .95rem; }
     .duel { grid-template-columns: 1fr; gap: 6px; } .dvs { justify-self: center; font-size: 1rem; }
     .dcard { padding: 10px; gap: 10px; } .dcard .dpor .por.lg { width: 96px; height: 96px; } .dnw { font-size: 1.5rem; } .dwho { font-size: .85rem; }
     .roller .btn { margin-left: 0; width: 100%; }
@@ -413,7 +403,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.2</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
@@ -1049,14 +1039,51 @@ function stage3() {
     '<button type="button" id="skipBtn">10년 건너뛰기 ⏭</button></div></div>' +
     '<div class="progress">' + [0, 1, 2].map(function (k) { return '<div><i id="pg' + k + '"></i></div>'; }).join("") + "</div>" +
     '<div class="duel"><div class="dcard me" id="dc-me"></div><div class="dvs">VS</div><div class="dcard cpu" id="dc-cpu"></div></div>' +
+    tugHTML("tugLive") + '<div id="rankStrip" role="list" aria-label="현재 순위"></div>' +
     '<div class="roller" id="roller"></div><div class="ticker" id="ticker"></div></div>' +
     '<div class="cta" id="cta3"></div>';
 }
 function tugHTML(id, share) {
   var p = share === undefined ? 50 : Math.round(share * 100);
-  return '<div class="tug" id="' + id + '"><div class="tside me">' + hp(S.me, "sm") + "<span>" + S.me + '</span><b id="tugL">' + p + '%</b></div>' +
-    '<div class="tugbar"><i class="tme" id="tugMe" style="width:' + p + '%"></i><span class="tmid"></span></div>' +
-    '<div class="tside cpu"><b id="tugR">' + (100 - p) + "%</b><span>" + S.cpu + "</span>" + hp(S.cpu, "sm") + "</div></div>";
+  return '<div class="tug" id="' + id + '"><div class="tside me">' + hp(S.me, "sm") + "<span>" + S.me + '</span><b class="tugL">' + p + '%</b></div>' +
+    '<div class="tugbar"><i class="tme tugMe" style="width:' + p + '%"></i><span class="tmid"></span></div>' +
+    '<div class="tside cpu"><b class="tugR">' + (100 - p) + "%</b><span>" + S.cpu + "</span>" + hp(S.cpu, "sm") + "</div></div>";
+}
+/* 파산한 달의 순자산은 0 이하, 이후는 null이다. 마지막 달은 승부 화면과 같은 기준이다. */
+function liveShare(combo, me, cpu, i, N) {
+  if (i === N - 1) return endShare(combo, me, cpu);
+  var a = Math.max(0, combo.nw[me][i]), b = Math.max(0, combo.nw[cpu][i]);
+  return a + b > 0 ? a / (a + b) : 0.5;
+}
+function updateTug(root, share) {
+  var p = Math.round(share * 100);
+  root.querySelector(".tugMe").style.width = p + "%";
+  root.querySelector(".tugL").textContent = p + "%";
+  root.querySelector(".tugR").textContent = (100 - p) + "%";
+  root.classList.toggle("lead-me", share > 0.5);
+  root.classList.toggle("lead-cpu", share < 0.5);
+}
+function makeRankStrip(root) {
+  var cells = {}, prev = "";
+  HEROES.forEach(function (h) {
+    var cell = document.createElement("div");
+    cell.className = "rankCell" + (h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "");
+    cell.setAttribute("role", "listitem");
+    cell.innerHTML = "<b></b>" + hp(h.id, "sm") + '<span class="rankName">' + h.id + "</span>";
+    cells[h.id] = cell;
+  });
+  return function (list) {
+    var key = list.map(function (x) { return x.id + (x.dead ? "!" : ""); }).join("|");
+    if (key === prev) return;
+    prev = key;
+    list.forEach(function (x, j) {
+      var cell = cells[x.id];
+      cell.firstChild.textContent = j + 1;
+      cell.classList.toggle("dead", x.dead);
+      cell.setAttribute("aria-label", (j + 1) + "위 " + x.id + (x.dead ? " 파산" : ""));
+      root.appendChild(cell);
+    });
+  };
 }
 function bind3() {
   var f = F();
@@ -1159,7 +1186,6 @@ var DEATH = ["장비를 전부 잃었다.", "채권자들이 몰려왔다.", "�
 /* 시즌2 파산 원인별 대사: pre = 생활비를 꺼내기 전에 이미 총순자산이 0 이하, after = 생활비를 꺼내고 나니 바닥 */
 var DEATH2 = { pre: ["빚이 투자계좌와 비상금을 모두 삼켰다.", "총순자산이 바닥 아래로 내려갔다."], after: ["생활비를 꺼낼 곳이 더는 없다.", "투자계좌도 비상금도 텅 비었다."] };
 var CAUSE2 = { pre: "인출 전 바닥", after: "생활비 고갈" };
-var CROWN = ["모두 내 발아래!", "이 구역의 대장은 나다.", "왕관이 생각보다 무겁다…"];
 var REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 function fxLayer() { return document.getElementById("fx"); }
 function shake(strong) {
@@ -1193,13 +1219,6 @@ function bankruptFX(id, d, line) {
   else { shake(big); SFX.play(big ? "bankrupt" : "bankruptSmall"); }
   return big ? 1800 : 1000;
 }
-function leadFX(id, d) {
-  popup('<div class="fxcard gold"><div class="fxpor"><span class="fxcrown">' + pix("crown") + "</span>" + hp(id, "xl") + '</div><br><div class="stamp good">1위 등극!</div>' +
-    '<div class="fxsub"><b>' + id + "</b>" + tagOf(id) + " · " + ym(d) + '</div><div class="fxline">“' + esc(CROWN[rnd(CROWN.length)]) + "”</div></div>", "lead", 1600);
-  if (!isS2()) flash("rgba(242,196,90,.25)"); if (id === S.me) confetti(45, true); SFX.play("lead");
-  return 1300;
-}
-var ACT_LABEL = { b: "🟢 매수 확대", s: "🔴 비중 축소/매도", r: "💸 빚 상환 중", h: "🧊 홀딩" };
 /* 용사 혼잣말: 급등·폭락·금리 바뀜·1위·파산·한동안 조용할 때 */
 var TALK = {
   성실: { up: ["월급 넣었을 뿐인데… 이게 되네?", "야근 수당보다 많이 벌었다 멍!"], down: ["괜찮아… 다음 달 월급 또 넣으면 돼…", "눈물 닦고 출근한다 멍…"],
@@ -1221,6 +1240,28 @@ var TALK = {
     L: ["돈이 싸다! 창 모드!"], M: ["애매하네… 눈치 모드 쉬익"], H: ["무서워… 방패 모드…"],
     top: ["분위기 타고 1등 쉬익~"], idle: ["(고점까지 거리 재는 중… 스르륵)"], dead: ["쉬익… (탈피 실패)"] }
 };
+/* 급등락 후보만 미리 고른다. 같은 달에는 내 용사가 우선이고 실제 소식이 있으면 양보한다. */
+function talkPlan(riMe, bjMe, riCpu, bjCpu) {
+  var series = [riMe, riCpu], bust = [bjMe, bjCpu], plan = [];
+  var last = -Infinity, spoke = [-Infinity, -Infinity];
+  for (var i = 1; i < riMe.length; i++) {
+    if (i - last < 6) continue;
+    for (var k = 0; k < 2; k++) {
+      if (i - spoke[k] < 24 || (bust[k] >= 0 && i >= bust[k])) continue;
+      var ri = series[k], r = ri[i] / ri[i - 1] - 1;
+      if (r >= .15 || r <= -.15) {
+        plan[i] = { who: k, kind: r > 0 ? "up" : "down" };
+        spoke[k] = last = i;
+        break;
+      }
+    }
+  }
+  return plan;
+}
+function quote(id, kind) {
+  var lines = TALK[id][kind];
+  return " “" + esc(lines[rnd(lines.length)]) + "”";
+}
 /* 전장 지수(시작 = 100): 성실은 늘 주식 100%·빚 0이라 순자산 변화가 곧 전장 수익률이다.
    (공개된 성실의 월별 순자산으로만 계산한다. 원래 지수 값은 쓰지 않는다.) */
 function indexSeries(f) {
@@ -1256,7 +1297,9 @@ function makeRace(f) {
     holdUntil: 0, leader: null, leadFxAt: -99, talk: {}, stats: null };
   R.hold = function (ms) { R.holdUntil = performance.now() + ms; };
   var IDX = indexSeries(f), N = f.dates.length, tick = document.getElementById("ticker");
-  function say(t) { R.log.unshift(t); R.log = R.log.slice(0, 3); tick.innerHTML = R.log.map(function (x) { return "<div>" + x + "</div>"; }).join(""); }
+  var drawStrip = makeRankStrip(document.getElementById("rankStrip")), tug = document.getElementById("tugLive");
+  var pair = [S.me, S.cpu], plan, lastNews = 0;
+  function say(t) { lastNews = R.i; R.log.unshift(t); R.log = R.log.slice(0, 3); tick.innerHTML = R.log.map(function (x) { return "<div>" + x + "</div>"; }).join(""); }
   function bk(id) { var x = rankOf(R.combo, id); return x && x.bankrupt; }
   function bkIndex(id) { var b = bk(id); if (!b) return -1; for (var j = 0; j < N; j++) if (f.dates[j].slice(0, 7) === b) return j; return -1; }
   /* 용사별 수익률 지수와 고점 대비 낙폭(월급 효과 뺌) */
@@ -1276,6 +1319,7 @@ function makeRace(f) {
       st[id].events = s2EventTrack(c.nw[id], c.bk[id], c.wd[id], c.act[id], S2.settings.drained_below);
     });
     R.stats = st;
+    plan = talkPlan(st[S.me].ri, st[S.me].bj, st[S.cpu].ri, st[S.cpu].bj);
   }
   /* 고통 단계(초상화 0 기본 → 1 경상 → 2 중상). 공개된 월별 순자산만으로 매달 판정한다(역대 고점 대비 하락률·누적 월급 비율만 본다).
      - 첫 6개월(누적 월급 1,200 미만)은 0단계.
@@ -1398,6 +1442,7 @@ function makeRace(f) {
   }
   var lastGuard = -12;
   function showS2Event(el, id, i, events) {
+    lastNews = i;   // 소식 줄이 없는 비상금 출동 배지도 혼잣말보다 우선한다.
     var kind = events[0], prior = el.querySelector(".event-badge");
     if (prior) prior.remove();
     var badge = document.createElement("span");
@@ -1494,21 +1539,37 @@ function makeRace(f) {
     cx.fillText("×" + (IDX[i] / 100).toFixed(IDX[i] >= 1000 ? 0 : 1), cxp + (cx.textAlign === "right" ? -12 : 12), cyp - 10);
   }
 
+  function speak(id, kind, i) {
+    var bj = R.stats[id].bj;
+    if (bj >= 0 && i >= bj) return;
+    say(ym(f.dates[i]) + " — <b>" + id + "</b>" + quote(id, kind));
+  }
+  function chatter(i, quiet) {
+    if (quiet || lastNews === i) return;
+    var line = plan[i];
+    if (line) speak(pair[line.who], line.kind, i);
+    else if (i - lastNews >= 36) {
+      var alive = pair.filter(function (id) { var bj = R.stats[id].bj; return bj < 0 || i < bj; });
+      if (alive.length) speak(alive[rnd(alive.length)], "idle", i);
+    }
+  }
   function draw(i, quiet) {
     var d = f.dates[i], o = order(i);
-    /* 효과(팝업·소리·멈춤·소식)는 나와 컴퓨터의 용사에게만. 다른 용사의 파산은 차트의 해골로만 보인다. */
+    drawStrip(o.list);
+    updateTug(tug, liveShare(R.combo, S.me, S.cpu, i, N));
+    /* 팝업·소리·소식은 두 용사에게만 적용한다. */
     o.list.forEach(function (x) {
       if (x.dead && !R.talk[x.id + ":fx"]) {
         R.talk[x.id + ":fx"] = true;
         if (!quiet && (x.id === S.me || x.id === S.cpu)) { var dl = isS2() ? DEATH2[(rankOf(R.combo, x.id) || {}).cause] || DEATH2.after : DEATH, line = dl[rnd(dl.length)];
-          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : " 컴퓨터 용사가 쓰러졌다!"));
+          say("💀 " + ym(d) + " — <b>" + x.id + "</b> 파산! " + line + (x.id === S.me ? " 내 용사가 쓰러졌다…" : " 컴퓨터 용사가 쓰러졌다!") + quote(x.id, "dead"));
           R.hold(bankruptFX(x.id, d, line)); }
       }
       if (!x.dead) R.talk[x.id + ":fx"] = false;
     });
     var top = o.alive.length ? o.alive[0].id : null;
     if (!quiet && top && R.leader && top !== R.leader && i >= 6 && (top === S.me || top === S.cpu)) {
-      say("👑 " + ym(d) + " — <b>" + top + "</b> 1위 등극!" + (top === S.me ? " (내 용사!)" : " (컴퓨터 용사)"));
+      say("👑 " + ym(d) + " — <b>" + top + "</b> 1위 등극!" + (top === S.me ? " (내 용사!)" : " (컴퓨터 용사)") + quote(top, "top"));
       if (i - R.leadFxAt >= 6) { R.leadFxAt = i; var cc = cards[top === S.me ? "me" : "cpu"];
         cc.classList.remove("crowned"); void cc.offsetWidth; cc.classList.add("crowned"); later(function () { cc.classList.remove("crowned"); }, 1400); SFX.play("lead"); }
     }
@@ -1518,6 +1579,7 @@ function makeRace(f) {
     }
     R.leader = top;
     updateCard(cards.me, S.me, i, o, quiet); updateCard(cards.cpu, S.cpu, i, o, quiet);
+    chatter(i, quiet);
     drawChart(i);
     document.getElementById("clock").firstChild.nodeValue = ym(d);
     document.getElementById("income").textContent = isS2() ? "누적 생활비 " + fmt(-FLOW() * (i + 1)) : "누적 월급 " + fmt(200 * (i + 1));
@@ -1551,6 +1613,9 @@ function makeRace(f) {
   R.jump = function (i) { R.i = i; draw(i, true); };
   R.run = function (a, b, cb) {
     R.i = a; R.end = b; R.done = cb; draw(a, true); R.playing = true; R.last = 0; R.acc = 0; R.pain = 0;
+    var k = segAt(b), start = segRange(f, k)[0];
+    pair.forEach(function (id) { speak(id, faceCode(S.dice[k]), start); });
+    lastNews = start;
     document.getElementById("skipBtn").disabled = false; R.raf = requestAnimationFrame(frame);
   };
   R.stop = function () { R.playing = false; cancelAnimationFrame(R.raf); window.removeEventListener("resize", onResize); };
@@ -1636,9 +1701,9 @@ function statusText(x, withNw) {
   var t = withNw ? (isS2() ? "최종 총순자산 " : "최종 순자산 ") + fmt(x.final_nw) : "생존";
   return t + (isS2() && x.drained ? " · ⚠️ 고갈 임박" : "");
 }
-function endShare(combo) {
+function endShare(combo, me, cpu) {
   function v(id) { var x = rankOf(combo, id); return x.status === "bankrupt" ? 0 : Math.max(0, x.final_nw); }
-  var a = v(S.me), c = v(S.cpu); return a + c > 0 ? a / (a + c) : 0.5;
+  var a = v(me || S.me), c = v(cpu || S.cpu); return a + c > 0 ? a / (a + c) : 0.5;
 }
 var FX4 = false;
 function bind4() {

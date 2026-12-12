@@ -9,6 +9,7 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -500,7 +501,7 @@ class PublishedGameTest(unittest.TestCase):
 
 
 # main 의 v1.1 게임(docs/game.html)에 내장된 게임 자료(rr-game, 적립식 + 거치식 순혈 6용사)의 SHA-256.
-# v2.1 게임 내장 자료는 v2.0과 같다.
+# v2.2 게임 내장 자료는 v2.0과 같다.
 GAME_PAYLOAD_SHA256 = "e1628fe03f9fcea75de8b47e27e0db592f9c0acc1dd1832e098caa51031dc924"
 
 
@@ -512,14 +513,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.1: 화면 명칭 적립식·거치식, 버전 v2.1. 게임 수치는 main 과 같다."""
+    """v2.2: 화면 명칭 적립식·거치식, 버전 v2.2. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.1</title>", src)
-        self.assertIn('<span class="ver">v2.1</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.2</title>", src)
+        self.assertIn('<span class="ver">v2.2</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -534,7 +535,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.1", html)
+        self.assertIn("v2.2", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -543,6 +544,35 @@ class GameV2NamingTest(unittest.TestCase):
         game = json.loads(m.group(1))
         self.assertEqual(sorted({r["hero"] for r in game["season2"]["battlefields"][0]["combos"]["LLL"]["ranking"]}),
                          sorted(["성실", "신중", "용기", "인내", "절제", "유연"]))
+
+
+@unittest.skipUnless(shutil.which("node"), "경주 화면 검증에 Node.js 필요")
+class GameLiveTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        proc = subprocess.run(["node", "tests/game_live_check.js"], cwd=ROOT, text=True,
+                              capture_output=True, timeout=90)
+        if proc.returncode:
+            raise AssertionError(proc.stderr)
+        cls.data = json.loads(proc.stdout)
+
+    def test_talk_plan_all_pairs(self):
+        self.assertEqual([(x["pairs"], x["up"], x["down"], x["max"]) for x in self.data["result"]],
+                         [(4860, 23403, 16379, 22), (4860, 22031, 17836, 22)])
+
+    def test_live_share_all_pairs(self):
+        # 두 방식에서 한쪽과 양쪽이 파산한 달을 각각 검사했다.
+        self.assertEqual([(x["one"], x["both"]) for x in self.data["result"]],
+                         [(134028, 16686), (243220, 26460)])
+
+    def test_rank_strip_quiet_draws(self):
+        self.assertEqual(self.data["strips"], [32, 21])
+
+    def test_news_priority_and_bankruptcy(self):
+        self.assertEqual(self.data["quotes"], ["H", "H", "down", "L", "L", "down", "dead", "H", "up"])
+
+    def test_replay_switch_and_reset(self):
+        self.assertTrue(self.data["replay"])
 
 
 if __name__ == "__main__":
