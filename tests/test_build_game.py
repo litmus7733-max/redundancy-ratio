@@ -513,14 +513,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.3.1: 화면 명칭 적립식·거치식, 버전 v2.3.1. 게임 수치는 main 과 같다."""
+    """v2.4: 화면 명칭 적립식·거치식, 버전 v2.4. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.3.1</title>", src)
-        self.assertIn('<span class="ver">v2.3.1</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4</title>", src)
+        self.assertIn('<span class="ver">v2.4</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -535,7 +535,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.3.1", html)
+        self.assertIn("v2.4", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -566,7 +566,25 @@ class GameLiveTest(unittest.TestCase):
                          [(134028, 16686), (243220, 26460)])
 
     def test_rank_strip_quiet_draws(self):
-        self.assertEqual(self.data["strips"], [32, 21])
+        # 출발 때 공동 1위가 풀리면 나열 순서가 같아도 한 번 갱신한다.
+        self.assertEqual(self.data["strips"], [33, 21])
+
+    def test_pass_news_one_line_and_reason(self):
+        ux = self.data["ux"]
+        self.assertEqual(ux["news"], ["2000년 6월 — <b>유연</b> 1위 역전 · 용기보다 덜 하락"])
+        self.assertEqual(ux["reasons"], ["<b>용기</b> 역전 · 유연보다 더 상승",
+                                         "<b>유연</b> 역전 · 보합 · 용기 하락", "", ""])
+
+    def test_both_bankrupt_reason_and_tie(self):
+        win, draw = self.data["ux"]["verdicts"]
+        self.assertIn("인내 승리 · 더 오래 생존", win)
+        self.assertIn("용기 2009년 2월 파산 · 인내 2020년 3월 파산", win)
+        self.assertIn("같은 달 파산 · 무승부", draw)
+        self.assertNotIn("승리", draw)
+
+    def test_courage_frame_only_on_normal_pose(self):
+        ux = self.data["ux"]
+        self.assertEqual(ux["portraits"], [[hero == "용기", False, False] for hero in ux["ids"]])
 
     def test_news_priority_and_bankruptcy(self):
         self.assertEqual(self.data["quotes"], ["H", "H", "down", "L", "L", "down", "dead", "H", "up"])

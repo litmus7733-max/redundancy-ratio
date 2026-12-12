@@ -112,19 +112,39 @@ function checkRace(mode, field, dice, cpu) {
     const live = ids.filter(alive).sort((x,y) => c.nw[y][i] - c.nw[x][i]);
     const dead = ids.filter(id => !alive(id)).sort((x,y) =>
       ctx.rankOf(c,y).bankrupt.localeCompare(ctx.rankOf(c,x).bankrupt));
-    const key = live.join() + "|" + dead.join();
+    const position = id => alive(id)
+      ? 1 + live.filter(x => c.nw[x][i] > c.nw[id][i]).length
+      : 1 + live.length + dead.filter(x => ctx.rankOf(c,x).bankrupt > ctx.rankOf(c,id).bankrupt).length;
+    const key = live.concat(dead).map(id => id + position(id) + alive(id)).join("|");
     if (prev !== key) changes++;
     prev = key;
     assert.equal(strip.writes, changes * 6);
     assert.deepEqual(strip.children.map(el => el["aria-label"]),
-      live.concat(dead).map((id,j) => (j+1) + "위 " + id + (alive(id) ? "" : " 파산")));
+      live.concat(dead).map(id => position(id) + "위 " + id + (alive(id) ? "" : " 파산")));
     const share = ctx.liveShare(c, "용기", cpu, i, n), p = Math.round(share * 100);
+    const both = !alive("용기") && !alive(cpu);
+    assert.equal(tug.hidden, both);
+    assert.equal(byId("bustLive").hidden, !both);
+    assert.equal(race.log.length, 0);
+    for (const [id, other, side] of [["용기",cpu,"me"],[cpu,"용기","cpu"]]) {
+      const el = byId("dc-" + side);
+      assert.equal(el.querySelector(".ahead").hidden, !alive(id) || position(id) >= position(other));
+      const label = el.querySelector(".drank").textContent;
+      assert(label.includes(position(id) + "위"));
+      const tied = live.filter(x => position(x) === position(id)).length > 1;
+      assert.equal(label.includes("공동"), alive(id) && tied);
+      assert.equal(el.classList.contains("top"), alive(id) && !tied && position(id) === 1);
+    }
+    if (both) {
+      assert.equal(share,.5);
+      assert.match(byId("bustLive").innerHTML,/승리|무승부/);
+      continue;
+    }
     assert.equal(tug.querySelector(".tugMe").style.width, p + "%");
     assert.equal(tug.querySelector(".tugL").textContent, p + "%");
     assert.equal(tug.querySelector(".tugR").textContent, (100-p) + "%");
     assert.equal(tug.classList.contains("lead-me"), share > .5);
     assert.equal(tug.classList.contains("lead-cpu"), share < .5);
-    assert.equal(race.log.length, 0);
   }
   if (mode === 1) {
     assert.equal(strip.children.filter(x => x.classList.contains("dead")).length, 2);
@@ -428,4 +448,32 @@ function idxPrint() {
 }
 const replayed = replay();
 const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2(), skulls: skulls(), idxPrint: idxPrint()};
-console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart}));
+function uxChecks() {
+  ctx.SEASON = 1;
+  Object.assign(ctx.S, {field:"AMZN", dice:[], raced:0, max:4, me:"용기", cpu:"유연"});
+  const markup = ctx.stage3();
+  assert(markup.includes('id="raceChart" hidden'));
+  assert(markup.indexOf('id="roller"') < markup.indexOf('id="dc-me"'));
+  ctx.showRoller();
+  assert.match(byId("roller").innerHTML, /1구간.*주사위 던지기/);
+  assert(byId("playTools").hidden);
+  ctx.S.dice = [1,6,3];
+  const f = ctx.F(), race = ctx.makeRace(f);
+  race.run(0, f.dates.indexOf("2000-06"), () => {ctx.S.raced++; ctx.showRoller();});
+  assert(byId("roller").hidden && !byId("playTools").hidden && !byId("raceChart").hidden);
+  for (let t = 1; race.playing && t < 60000; t += 90) frame(t);
+  assert(!race.playing && byId("playTools").hidden);
+  assert.match(byId("roller").innerHTML, /2구간.*주사위 던지기/);
+  const news = race.log.filter(line => line.includes("2000년 6월"));
+  race.stop();
+  ctx.S.raced = 3;
+  ctx.showRoller();
+  assert.match(byId("roller").innerHTML, /승부 결과 보기/);
+  const pass = (a,b) => ctx.passNews({"용기":a,"유연":b},"용기","유연",1,null);
+  const reasons = [pass([3,6],[4,5]),pass([4,2],[3,3]),pass([3,4],[5,4]),pass([4,5],[4,3])];
+  const a = {hero:"용기",rank:6,bankrupt:"2009-02"}, b = {hero:"인내",rank:5,bankrupt:"2020-03"};
+  const verdicts = [ctx.bustSummary(a,b),ctx.bustSummary(a,{...b,rank:a.rank,bankrupt:a.bankrupt})];
+  const portraits = ids.map(id => [0,1,2].map(hurt => ctx.hp(id,"lg",hurt).includes("por courage")));
+  return {news,reasons,verdicts,portraits,ids};
+}
+console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart,ux:uxChecks()}));
