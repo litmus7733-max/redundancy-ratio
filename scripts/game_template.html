@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.1</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.2</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -57,7 +57,6 @@
   .event-badge { position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 55%); z-index: 3;
     width: max-content; max-width: 100%; background: #29243c; color: var(--gold); border: 2px solid currentColor;
     box-shadow: 0 3px 0 #0b0e18; padding: 2px 8px; font-size: .8rem; font-weight: 800; text-align: center; }
-  .event-badge.guard { background: #123632; color: #8ff0e1; }
   .retirement { margin-top: 12px; }
   .reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .report { padding: 12px; background: var(--card2); border-radius: 10px; font-variant-numeric: tabular-nums; }
@@ -124,6 +123,17 @@
   .field .no { color: var(--fc, var(--gold)); font-weight: 800; letter-spacing: .05em; font-size: 0.85rem; }
   .field .big { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0; }
   .field .era { color: var(--muted); font-size: 1.05rem; }
+  .fieldHead, .fieldStart { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .fieldHead { margin-bottom: 12px; }
+  .fieldHead h2 { margin: 0; }
+  .fieldHead button { min-height: 44px; color: var(--ink); font-size: .85rem; }
+  .fieldStart { margin-top: 14px; }
+  .fieldStart p { margin: 0; }
+  .fieldStart .btn { flex: none; }
+  .rules { padding: 0 18px; margin-top: 12px; }
+  .rules summary { padding: 14px 0; color: var(--gold); cursor: pointer; font-weight: 700; }
+  .rules summary:focus-visible { outline: 2px solid var(--focus); }
+  .rules[open] { padding-bottom: 18px; }
   .field .desc { margin-top: 12px; max-width: 640px; }
   .timeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 18px; }
   .timeline div { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 0.85rem; }
@@ -136,10 +146,14 @@
   .cast .bubble::before { left: 22px; top: -9px; border: 6px solid transparent; border-bottom: 9px solid #fffdf3; border-top: 0; }
 
   /* 2. 용사 */
+  .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  .pick .heroes { grid-column: 1 / -1; }
+  .pickAction { grid-area: 1 / 2; align-self: start; }
+  .pickAction .btn { min-width: 168px; }
   .heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }   /* 6명 = 3×2 */
   .hero { text-align: left; display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 2px solid var(--line);
     border-radius: 16px; padding: 14px; position: relative; transition: border-color .12s, transform .12s; }
-  .hero:not(:disabled):hover { border-color: var(--muted); transform: translateY(-2px); }
+  .hero:not(:disabled):not(.me):hover { border-color: var(--muted); transform: translateY(-2px); }
   .hero:disabled { cursor: default; }
   .hero.me { border-color: var(--me); box-shadow: 0 0 0 3px rgba(76,195,255,.2); }
   .hero.cpu { border-color: var(--cpu); box-shadow: 0 0 0 3px rgba(255,138,91,.2); }
@@ -389,6 +403,11 @@
     .bank .fxpor .por, .dcrown, .slot.land, .fxdim, .dpor.hit, .dpor.ward, .dcard.crowned { animation: none !important; } }
   @media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 2×3 */
   @media (max-width: 850px) {
+    .pick { display: block; }
+    .pickAction { position: sticky; bottom: 0; z-index: 4; margin-top: 8px;
+      padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
+    .pickAction .btn { width: 100%; }
+    .pick .hero { scroll-margin-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
     .duel { grid-template-columns: minmax(0,1fr); gap: 10px; }
     .dvs { display: none; }
     .s2 .duel { row-gap: 22px; }
@@ -408,6 +427,11 @@
     h2 { font-size: 1.3rem; } .clock { font-size: 1.5rem; } .field .big { font-size: 1.6rem; }
     .heroes { grid-template-columns: 1fr; }
     .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .fieldHead { gap: 6px; }
+    .fieldHead button { padding: 6px 10px; font-size: .8rem; }
+    .field { padding: 16px; }
+    .fieldStart { flex-direction: column; align-items: stretch; font-size: .92rem; }
+    .fieldStart .btn { font-size: 1rem; }
     .field .emblem { font-size: 2.2rem; top: 12px; right: 12px; }
     .timeline, .cast { grid-template-columns: 1fr; }
     .slots { gap: 5px; } .slot { flex-direction: column; text-align: center; gap: 4px; padding: 8px 4px; }
@@ -453,7 +477,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.1</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.2</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
@@ -1004,23 +1028,34 @@ function stage1() {
   pickField(false);
   var f = F(), d = f.dates, th = themeOf(f.code);
   function seg(k) { var r = segRange(f, k); return "<div><span class=\"note\">" + (k + 1) + "구간</span><b>" + ym(d[r[0]]) + " ~ " + ym(d[r[1]]) + "</b>" + (r[1] - r[0] + 1) + "개월</div>"; }
-  return "<h2>1. 오늘의 전장" + (isS2() ? '<span class="sbadge">거치식</span>' : "") + "</h2><p class=\"lead\">컴퓨터가 뽑은 전장이다. 여기서 두 용사가 맞붙는다.</p>" +
+  var start = isS2() ? "은퇴 자금 " + fmt(S2.settings.initial_wealth) + " · 매달 생활비 " + fmt(S2.settings.monthly_withdrawal)
+    : "시작 자산 0 · 매달 월급 200";
+  return '<div class="fieldHead"><h2>1. 오늘의 전장' + (isS2() ? '<span class="sbadge">거치식</span>' : "") + '</h2>' +
+    '<button class="ghost" type="button" data-act="reroll">다른 전장 뽑기</button></div>' +
     fieldStrip(f.code) +
     '<div class="card field" style="--fc:' + th.col + '"><span class="emblem" aria-hidden="true">' + th.icon + '</span><div class="no">' + esc(f.title.split(" ")[0]) + '</div><div class="big">' + esc(fieldName(f)) +
-    '</div><div class="era">「' + esc(f.era) + '」</div><div class="desc">' + esc(FIELD_DESC[f.code] || "") + "</div>" +
+    '</div><div class="era">「' + esc(f.era) + '」</div>' +
+    '<div class="fieldStart"><p><b>' + start + '</b><br>마지막 달에 상대보다 순위가 높으면 승리!</p>' +
+    '<button class="btn" type="button" data-next="2">용사 고르기 →</button></div>' +
+    '<div class="desc">' + esc(FIELD_DESC[f.code] || "") + '</div>' +
     '<div class="timeline">' + seg(0) + seg(1) + seg(2) + "</div></div>" +
-    '<div class="card" style="margin-top:12px"><h3>🎲 규칙</h3><div class="note">' + (isS2() ? RULE2() : RULE1) + "</div>" +
+    '<details class="card rules"><summary>주사위와 금리 · 상세 규칙</summary><div class="note">' + (isS2() ? RULE2() : RULE1) + "</div>" +
     '<div class="cast">' + ["L", "M", "H"].map(function (k) {
       return '<div><div class="top">' + rp(k, "md") + "<div><span class=\"note\">주사위 " + rateOf(k).faces + "</span><b>" + rateTag(k) + '</b><span class="note">' + rateOf(k).who + "</span></div></div>" +
         '<div class="bubble">' + esc(rateOf(k).lines[0]) + "</div></div>";
-    }).join("") + "</div></div>" +
-    '<div class="cta"><button class="btn sub" type="button" data-act="reroll">🔄 다른 전장 뽑기</button><button class="btn" type="button" data-next="2">용사 고르러 가기 →</button></div>';
+    }).join("") + "</div></details>";
 }
 
 /* ---------- 2. 용사 선택 ---------- */
+function lockLabel(id) {
+  if (!id) return "용사를 선택해 주세요";
+  return id + (id === "신중" || id === "유연" ? "으로" : "로") + " 결정";
+}
 function stage2() {
   var locked = !!S.cpu;
-  return "<h2>2. 용사 선택</h2><p class=\"lead\">" + (locked ? "대진이 정해졌다. 물러설 곳은 없다." : "응원할 용사를 고른다. 그다음 컴퓨터가 남은 용사 중 하나를 고른다.") + "</p>" +
+  return (locked ? "" : '<div class="pick"><div>') +
+    '<h2>2. 용사 선택</h2><p class="lead">' + (locked ? "대진이 정해졌다. 물러설 곳은 없다." : "먼저 한 명을 고르면 컴퓨터가 남은 용사 중 한 명을 고른다.") + "</p>" +
+    (locked ? "" : "</div>") +
     (locked ? vsHTML() : "") +
     '<div class="heroes" id="heroes">' + HEROES.map(function (h) {
       var l = h.lo - 50, w = h.hi - h.lo, cls   /* 막대 눈금: 주식 50~150%, 가운데 = 100% */ = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
@@ -1030,8 +1065,8 @@ function stage2() {
         "<p>" + heroDesc(h) + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
         '<span class="fill" style="left:' + l + "%;width:" + w + "%;background:" + h.col + '"></span></div></button>';
     }).join("") + "</div>" +
-    '<div class="cta">' + (locked ? '<button class="btn" type="button" data-next="3">주사위 던지러 가기 →</button>'
-      : '<button class="btn" type="button" id="lockBtn"' + (S.me ? "" : " disabled") + ">이 용사로 결정</button>") + "</div>";
+    (locked ? '<div class="cta"><button class="btn" type="button" data-next="3">주사위 던지러 가기 →</button></div>'
+      : '<div class="pickAction"><button class="btn" type="button" id="lockBtn"' + (S.me ? "" : " disabled") + ">" + lockLabel(S.me) + "</button></div></div>");
 }
 function vsHTML() {
   function side(id, who) {
@@ -1052,7 +1087,9 @@ function bind2() {
       var badge = x.querySelector(".who-badge"); if (badge) badge.remove();
       if (x.dataset.h === S.me) x.insertAdjacentHTML("afterbegin", '<span class="who-badge me">🧑 나</span>');
     });
-    document.getElementById("lockBtn").disabled = false;
+    var lock = document.getElementById("lockBtn");
+    lock.textContent = lockLabel(S.me);
+    lock.disabled = false;
   };
 }
 function cpuPick() {
@@ -1367,7 +1404,7 @@ function indexSeries1(f, flow) {
   return out;
 }
 /* 같은 달의 사건은 배지 우선순위대로 둔다. 소식은 배지에 가려진 사건도 전한다. */
-var S2_EVENTS = { liq: "🧯 투자계좌 청산 · 비상금으로 상환", empty: "🪫 비상금 바닥", low: "⚠️ 고갈 경보", guard: "🛟 비상금 출동" };
+var S2_EVENTS = { liq: "🧯 투자계좌 청산 · 비상금으로 상환", empty: "🪫 비상금 바닥", low: "⚠️ 고갈 경보" };
 function s2EventTrack(nw, bk, wd, act, drainedBelow) {
   var track = [], warned = false;
   for (var i = 1; i < nw.length; i++) {
@@ -1550,24 +1587,25 @@ function makeRace(f) {
   }
   var lastGuard = -12;
   function showS2Event(el, id, i, events) {
-    lastNews = i;   // 소식 줄이 없는 비상금 출동 배지도 혼잣말보다 우선한다.
-    var kind = events[0], prior = el.querySelector(".event-badge");
+    lastNews = i;
+    var kind = events[0];
+    // 인출처는 생활비 줄에만 표시한다. 출동음은 내 용사에게만 기존 간격으로 재생한다.
+    if (kind === "guard") {
+      if (id === S.me && i - lastGuard >= 12) { lastGuard = i; SFX.play("guard"); }
+      return;
+    }
+    var prior = el.querySelector(".event-badge");
     if (prior) prior.remove();
     var badge = document.createElement("span");
     badge.className = "event-badge " + kind;
     badge.textContent = S2_EVENTS[kind];
     el.appendChild(badge);
     later(function () { badge.remove(); }, 1200);
-    if (kind !== "guard") {
-      // 연이어 오는 경보도 한 번씩 읽을 수 있게 한다.
-      R.hold(1200);
-      events.forEach(function (key) {
-        if (key !== "guard") say(ym(f.dates[i]) + " — <b>" + id + "</b> " + S2_EVENTS[key]);
-      });
-    }
-    if (id !== S.me) return;
-    if (kind !== "guard") SFX.play("alert");
-    else if (i - lastGuard >= 12) { lastGuard = i; SFX.play("guard"); }
+    R.hold(1200);
+    events.forEach(function (key) {
+      if (key !== "guard") say(ym(f.dates[i]) + " — <b>" + id + "</b> " + S2_EVENTS[key]);
+    });
+    if (id === S.me) SFX.play("alert");
   }
   function segAt(i) { for (var k = 0; k < 3; k++) if (i <= f.seg_end[k]) return k; return 2; }
   function updateCard(el, id, i, o, quiet) {
