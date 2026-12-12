@@ -348,6 +348,9 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 두 용사 중 순위가 높은 카드에만 「앞섬」을 표시한다. 여섯 용사 순위는 생존자의 현재 순자산과 파산자의 생존 기간으로 정하고 동률은 공동 순위로 표시한다. 둘 다 파산하면 비율 자리에 두 파산 월과 기존 판정 근거를 표시한다.
    - 역전과 1위 소식이 겹치면 한 줄로 합친다. 이유는 두 용사의 전월·당월 순자산 변화로 설명한다.
    - 작은 화면은 상대 이름과 비상금 액수를 보존하고 최종 표의 상태를 다음 줄에 둔다. 용기 기본 초상화에서 팔처럼 보이는 꼬리 끝을 가린다. 두 선 기본·지수 선택과 게임 수치는 유지한다.
+30. **게임 v2.4.1 전장 지수 기본 보기와 용기 중상 초상화**(2026-12-12, PM 확정, `reports/2026-12-12_game_v2.4.1.md`).
+   - 적립식·거치식 모두 대결을 시작할 때 전장 지수 한 선을 그린다. 「두 용사 비교」를 누르면 내 용사와 상대 용사의 두 선만 보인다. 「전장 지수 보기」로 돌아간다. 지수를 용사 선 위에 겹치는 선택지는 없앤다.
+   - 구간 사이에는 보기를 유지한다. 다시 달리기·새 대결·새로고침 때는 지수 보기로 시작한다. 용기 중상 그림에서 가슴에 겹친 팔을 없애고 목발을 짚은 두 팔을 남긴다.
 
 ## 5. 작업 원칙
 
@@ -394,7 +397,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 시험: `python3 -m unittest tests.test_build_dashboard -v` (34건, Node DOM·Canvas·소감 저장/복사·적립식/거치식 전환 및 실제 `docs/index.html` 6전장 × 적립식·거치식 검증, 적립식 내장 자료 SHA-256 고정 포함)
 - **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임은 자체 신호 6명, PM 결정 23번)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 27건, 이 중 `PublishedGameTest` 4건이 실제 `docs/game.html` 972쌍 전수 검증이며 월별 기록 대조 1건은 작업 컴퓨터에서만 돈다)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html --keep-season2` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
-  - **게임 버전**: 현재 **v2.4**(2026-12-12, v2.3.1 기준 `b878924`에서 분기, 게임 자료 동일, `reports/2026-12-12_game_v2.4.md`). 이전: v2.3.1(기준 커밋 `1cc9a63`, `reports/2026-12-12_game_v2.3.1.md`), v2.3(기준 커밋 `faa8b18`, `reports/2026-12-12_game_v2.3.md`), v2.2(기준 커밋 `6b0372e`, `reports/2026-12-12_game_v2.2.md`), v2.1(기준 커밋 `9cbf8f9`, `reports/2026-12-12_game_v2.1.md`), v2.0(기준 커밋 `9cbf8f9`, `reports/2026-12-12_v2.0_update.md`), v1.1(기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`), v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
+  - **게임 버전**: 현재 **v2.4.1**(2026-12-12, v2.4 기준 `a7153dc`에서 분기, 게임 자료 동일, `reports/2026-12-12_game_v2.4.1.md`). 이전: v2.4(기준 커밋 `b878924`, `reports/2026-12-12_game_v2.4.md`), v2.3.1(기준 커밋 `1cc9a63`, `reports/2026-12-12_game_v2.3.1.md`), v2.3(기준 커밋 `faa8b18`, `reports/2026-12-12_game_v2.3.md`), v2.2(기준 커밋 `6b0372e`, `reports/2026-12-12_game_v2.2.md`), v2.1(기준 커밋 `9cbf8f9`, `reports/2026-12-12_game_v2.1.md`), v2.0(기준 커밋 `9cbf8f9`, `reports/2026-12-12_v2.0_update.md`), v1.1(기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`), v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
 - **시즌2(화면 이름 거치식) 실행** → `python3 scripts/season2.py --all --prices-dir data/local/season2_prices` (공식 18건 → `results/season2/`, 대결 162건 → `results/season2/duel/`. 한 건만은 `--scenario scenarios/season2/<파일>.json`, 재현은 `--reproduce <결과 폴더>`, 시나리오 다시 쓰기는 `--generate-scenarios`)
   - 가격 CSV로 시즌1 무변화 대조 → `python3 scripts/season2_prices.py --check-season1 --duel` (공식 108행 + 대결 972행, 종료 코드 0 = 전부 일치)
   - 그 뒤 `python3 scripts/build_game.py --reskin docs/game.html` 로 게임에 시즌2 자료를 다시 붙인다(시즌1 자료는 그대로. 시즌2 월별 기록이 있는 컴퓨터에서 실행)
@@ -405,7 +408,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 그 뒤 `python3 scripts/build_dashboard.py --reskin docs/index.html`. 시험: `python3 -m unittest tests.test_season2_research -v`(10건, 입력이 있어야 도는 3건 포함)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 34건·대결 게임 37건·시즌2 55건(`tests.test_season2` 31건, `tests.test_season2_game` 24건)·거치식 연구용 11명 10건 포함 382건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 34건·대결 게임 38건·시즌2 55건(`tests.test_season2` 31건, `tests.test_season2_game` 24건)·거치식 연구용 11명 10건 포함 383건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
 - 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

@@ -51,6 +51,7 @@ const ctx = {
   cancelAnimationFrame() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {}
 };
 vm.runInNewContext(template.split("<script>")[1].split("</script>")[0], ctx);
+assert.equal(ctx.CHART_MODE, "idx");
 const ids = Array.from(ctx.HEROES, h => h.id);
 const result = [];
 for (const mode of [1, 2]) {
@@ -268,12 +269,12 @@ function replay() {
   assert.equal(ctx.race,null);
   return true;
 }
-// v2.3 3선 대결 차트: 용사 선 범위와 실제 그리기(모의 캔버스).
+// v2.4.1 지수 한 선과 용사 두 선: 용사 선 범위와 실제 그리기(모의 캔버스).
 function chartLines() {
   const out = [];
   for (const mode of [1, 2]) {
     ctx.SEASON = mode;
-    const c0 = {paths: 0, stops: 0, pairs: 0, idx: 0, cmp: 0, duel: 0};
+    const c0 = {paths: 0, stops: 0, pairs: 0, idx: 0, duel: 0};
     for (const f of ctx.FIELDS()) {
       ctx.S.me = ids[0]; ctx.S.cpu = ids[1];
       const race = ctx.makeRace(f), n = f.dates.length, IDX = ctx.indexSeries(f);
@@ -292,11 +293,11 @@ function chartLines() {
           assert.deepEqual(ctx.heroLine(st.ri, st.bj, 5), line.slice(0, Math.min(6, line.length)));
           L[id] = line;
         }
-        for (const a of ids) for (const b of ids) if (a !== b) { c0.pairs++; c0.cmp = Math.max(c0.cmp, span(IDX.concat(L[a], L[b]))); c0.duel = Math.max(c0.duel, span(L[a].concat(L[b]))); }
+        for (const a of ids) for (const b of ids) if (a !== b) { c0.pairs++; c0.duel = Math.max(c0.duel, span(L[a].concat(L[b]))); }
       }
       race.stop();
     }
-    out.push({paths: c0.paths, stops: c0.stops, pairs: c0.pairs, idx: +c0.idx.toFixed(2), cmp: +c0.cmp.toFixed(2), duel: +c0.duel.toFixed(2)});
+    out.push({paths: c0.paths, stops: c0.stops, pairs: c0.pairs, idx: +c0.idx.toFixed(2), duel: +c0.duel.toFixed(2)});
   }
   return out;
 }
@@ -320,48 +321,40 @@ function chartDraws() {
     Object.assign(ctx.S, {field, dice, me: mode === 1 ? "용기" : "인내", cpu});
     const saved = JSON.stringify(ctx.S);
     const race = ctx.makeRace(ctx.F()), n = ctx.F().dates.length;
-    const draw = (m, on) => { ctx.CHART_MODE = m; ctx.SHOW_IDX = on; ctx.renderChartHead(); rec.log.length = 0; race.jump(n - 1); return rec.log.slice(); };
-    const leg = () => byId("chartLeg").innerHTML, ib = byId("cmIdx");
-    // v2.3.1: 기본은 두 용사 선만(지수 선·채움·현재 점 없음), 범례도 두 용사만
-    const duel = draw("cmp", false), legDuel = leg(), ibDuel = [ib["aria-pressed"], ib.disabled];
-    const over = draw("cmp", true), legOver = leg(), ibOver = [ib["aria-pressed"], ib.disabled];
-    const idx = draw("idx", false), legIdx = leg(), ibIdx = [ib["aria-pressed"], ib.disabled];
+    const draw = m => { ctx.CHART_MODE = m; ctx.renderChartHead(); rec.log.length = 0; race.jump(n - 1); return rec.log.slice(); };
+    const leg = () => byId("chartLeg").innerHTML;
+    const idx = draw("idx"), legIdx = leg();
+    assert.equal(byId("chartLbl").textContent, "전장 지수 · 시작 = 100 · 로그 눈금");
+    const duel = draw("cmp"), legDuel = leg();
     const strokes = l => l.filter(x => x[0] === "=strokeStyle").map(x => x[1]);
     const dashes = l => l.filter(x => x[0] === "setLineDash" && x[1].length === 2 && x[1][0] === 3 && x[1][1] === 3).length;
     const fills = l => l.filter(x => x[0] === "createLinearGradient").length;
-    const soft = "rgba(246,226,140,.8)";
-    for (const l of [duel, over]) assert(strokes(l).includes("#4cc3ff") && strokes(l).includes("#ff8a5b"));
-    assert(!strokes(duel).includes("#f2e6c4") && !strokes(duel).includes(soft) && fills(duel) === 0);
-    assert(strokes(over).includes(soft) && !strokes(over).includes("#f2e6c4") && fills(over) === 0);
-    assert(!strokes(idx).includes("#4cc3ff") && !strokes(idx).includes("#ff8a5b") && !strokes(idx).includes(soft) && fills(idx) === 1);
+    assert(strokes(duel).includes("#4cc3ff") && strokes(duel).includes("#ff8a5b"));
+    assert(!strokes(duel).includes("#f2e6c4") && fills(duel) === 0);
+    assert(strokes(idx).includes("#f2e6c4") && fills(idx) === 1);
+    assert(!strokes(idx).includes("#4cc3ff") && !strokes(idx).includes("#ff8a5b"));
+    for (const l of [idx, duel]) assert(!strokes(l).includes("rgba(246,226,140,.8)"));
     assert.equal(dashes(idx), 0);
     assert.equal(idx.filter(x => x[0] === "arc").length, 2);
     assert(!/전장 지수/.test(legDuel) && legDuel.includes(ctx.S.me) && legDuel.includes(ctx.S.cpu));
-    assert(/class="soft"><i><\/i>전장 지수/.test(legOver) && legOver.includes(ctx.S.me));
-    assert(legIdx === '<span><i></i>전장 지수</span>');
-    assert.deepEqual([ibDuel, ibOver, ibIdx], [["false", false], ["true", false], ["true", true]]);
-    assert.equal(byId("chartLbl").textContent, "전장 지수 · 시작 = 100 · 로그 눈금");
-    ctx.CHART_MODE = "cmp"; ctx.SHOW_IDX = false; ctx.renderChartHead();
+    assert.equal(legIdx, '<span><i></i>전장 지수</span>');
     assert.equal(byId("chartLbl").textContent, "시작 = 100 · 로그 눈금 · 용사는 " + (mode === 1 ? "월급" : "생활비") + " 효과 뺌");
     race.redraw();
     assert.equal(JSON.stringify(ctx.S), saved);
     const st = race.stats, ticks = l => l.filter(x => x[0] === "fillText" && typeof x[1] === "string" && /^[0-9.]+k?$/.test(x[1]) && x[3] !== 294).map(x => x[1]);
-    res[mode] = {dashes: [dashes(duel), dashes(over)], arcs: [duel, over].map(l => l.filter(x => x[0] === "arc").length),
+    res[mode] = {dashes: [dashes(idx), dashes(duel)], arcs: [idx, duel].map(l => l.filter(x => x[0] === "arc").length),
       bj: [st[ctx.S.me].bj, st[ctx.S.cpu].bj], low: +Math.min(...ctx.heroLine(st[ctx.S.me].ri, st[ctx.S.me].bj, n - 1)).toFixed(2),
-      ticks: ticks(duel).slice(0, 3), ticksTop: [ticks(duel).pop(), ticks(over).pop(), ticks(idx).pop()], mult: [duel, over, idx].map(l => l.filter(x => x[0] === "fillText" && /^×/.test(x[1])).length)};
+      ticks: ticks(duel).slice(0, 3), ticksTop: [ticks(idx).pop(), ticks(duel).pop()], mult: [idx, duel].map(l => l.filter(x => x[0] === "fillText" && /^×/.test(x[1])).length)};
     race.stop();
   }
   ctx.setStored = setStored;
-  // 「전장 지수 표시」 단추: 두 선 보기에서만 켜고 끈다. 지수만에서는 눌러도 그대로.
-  const ib = byId("cmIdx");
-  assert.equal(typeof ib.onclick, "function");
-  ctx.CHART_MODE = "cmp"; ctx.SHOW_IDX = false; ib.onclick();
-  const on = [ctx.SHOW_IDX, ib["aria-pressed"]]; ib.onclick();
-  const off = [ctx.SHOW_IDX, ib["aria-pressed"]];
-  ctx.CHART_MODE = "idx"; ctx.renderChartHead(); ib.onclick();
-  res.toggle = [on, off, [ctx.SHOW_IDX, ib["aria-pressed"], ib.disabled]];
+  // 같은 버튼으로 표시 중인 선, 범례와 다음 동작이 함께 바뀐다.
+  const button = byId("chartToggle");
+  ctx.CHART_MODE = "idx"; ctx.renderChartHead();
+  const view = () => [ctx.CHART_MODE, button.textContent, byId("chartLeg").innerHTML.split("<span").length - 1];
+  res.toggle = [view()];
+  for (let i = 0; i < 2; i++) { button.onclick(); res.toggle.push(view()); }
   res.stored = stored.length;
-  ctx.CHART_MODE = "cmp"; ctx.SHOW_IDX = false;
   return res;
 }
 // 거치식 성실 대사: 월급·적립·출근·야근 0, 적립식 대사는 그대로.
@@ -381,9 +374,9 @@ function skulls() {
   const chart = byId("chart"), rec = recorder();
   ctx.window.devicePixelRatio = 1;
   const faces = {L: 1, M: 3, H: 5}, out = {draws: 0, pairSkulls: 0, off: 0, out: 0, overlap: 0, onSkull: 0, duelSkulls: 0, duelOthers: 0};
-  const look = (W, H, mode, field, dice, me, cpu, at, cm, on) => {
+  const look = (W, H, mode, field, dice, me, cpu, at, cm) => {
     Object.assign(chart, {clientWidth: W, clientHeight: H, getContext: () => rec.cx});
-    ctx.SEASON = mode; Object.assign(ctx.S, {field, dice, me, cpu}); ctx.CHART_MODE = cm; ctx.SHOW_IDX = !!on;
+    ctx.SEASON = mode; Object.assign(ctx.S, {field, dice, me, cpu}); ctx.CHART_MODE = cm;
     const f = ctx.F(), race = ctx.makeRace(f), i = typeof at === "number" ? at : f.dates.indexOf(at);
     rec.log.length = 0; race.jump(i); race.stop();
     const ends = [], sk = [], lb = []; let dash = false;
@@ -395,7 +388,7 @@ function skulls() {
     }
     assert.equal(sk.length, lb.length);
     out.draws++;
-    if (cm === "cmp" && !on) {
+    if (cm === "cmp") {
       // 지수가 꺼져 있으면 나·컴퓨터 해골만, 그 둘은 파산했으면 빠짐없이
       const want = [me, cpu].filter(id => { const bj = race.stats[id].bj; return bj >= 0 && bj <= i; }).length;
       assert.equal(lb.length, want);
@@ -413,19 +406,19 @@ function skulls() {
   // 닷 QA: 적립식 아마존 LLL 용기 대 인내, 첫 10년 건너뛰기 직후
   ctx.SEASON = 1;
   const seg0 = ctx.segRange(ctx.FIELDS().find(f => f.code === "AMZN"), 0)[1];
-  const a = look(900, 300, 1, "AMZN", [1, 1, 1], "용기", "인내", seg0, "cmp", false);
+  const a = look(900, 300, 1, "AMZN", [1, 1, 1], "용기", "인내", seg0, "cmp");
   const inn = a.lb.findIndex(l => l.id === "인내");
   out.case1 = {i: a.i, skullOnEnd: a.ends.some(y => Math.abs(y - 4 - a.sk[inn].y) < 0.02), labelGap: +(a.sk[inn].y - a.lb[inn].y).toFixed(2)};
   // 닷 QA: 375px 거치식 니케이225 LLL 용기 대 유연, 2026-04
-  const views = [["cmp", false], ["cmp", true], ["idx", false]];
-  out.case2 = views.map(([cm, on]) => { const b = look(335, 230, 2, "NIKKEI225", [1, 1, 1], "용기", "유연", "2026-04", cm, on); return +Math.min(...b.lb.map(l => l.y - 10)).toFixed(2); });
+  const views = ["idx", "cmp"];
+  out.case2 = views.map(cm => { const b = look(335, 230, 2, "NIKKEI225", [1, 1, 1], "용기", "유연", "2026-04", cm); return +Math.min(...b.lb.map(l => l.y - 10)).toFixed(2); });
   for (const mode of [1, 2]) {
     ctx.SEASON = mode;
     for (const f of ctx.FIELDS()) for (const code of ["LLL", "HHH", "LMH"]) for (const me of ids) for (const cpu of ids) if (me !== cpu)
-      for (const at of [ctx.segRange(f, 0)[1], f.dates.length - 1]) for (const [cm, on] of views)
-        look(335, 230, mode, f.code, Array.from(code, c => faces[c]), me, cpu, at, cm, on);
+      for (const at of [ctx.segRange(f, 0)[1], f.dates.length - 1]) for (const cm of views)
+        look(335, 230, mode, f.code, Array.from(code, c => faces[c]), me, cpu, at, cm);
   }
-  ctx.SEASON = 1; ctx.CHART_MODE = "cmp"; ctx.SHOW_IDX = false;
+  ctx.SEASON = 1; ctx.CHART_MODE = "idx";
   return out;
 }
 // 「지수만」은 v2.3(= v2.2) 그림 그대로: 그리기 호출 전체의 SHA-256을 v2.3 템플릿에서 잰 값과 맞춘다.
@@ -443,7 +436,7 @@ function idxPrint() {
       race.stop();
     }
   }
-  ctx.SEASON = 1; ctx.CHART_MODE = "cmp";
+  ctx.SEASON = 1; ctx.CHART_MODE = "idx";
   return {draws, sha256: h.digest("hex")};
 }
 const replayed = replay();
