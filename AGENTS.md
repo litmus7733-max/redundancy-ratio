@@ -149,13 +149,16 @@ data/local/        로컬 전용(업로드 안 함): runs/<RUN_ID>/ 멈춤·오�
                    incomplete/ 끊긴 실행·로그 조각 보관, legacy_latest/ 예전 최신본 복사본 보관,
                    update.lock 운영체제 잠금 파일(실행 후에도 경로는 남음),
                    season2_prices/<ASSET>.csv 시즌2용 6전장 월말 가격(Dot 검증본, date·가격 열 두 개. zip·원본 CSV 모두 커밋 금지)
+                   v2_inputs/<ASSET>.csv v2.0 완전판 입력(Dot 검증본, 가격 + 정크 스프레드·관측일·S&P 500 TR 신호일·종가·낙폭 7열. 커밋 금지)
 scripts/           실행 코드
 tests/             시험 코드(임시 복사본에서 실행, 실제 data/ 는 건드리지 않음)
 scenarios/         시나리오 정의(조건·참가자). v1.0.json(역사적 7명 보존), v1.2.json·v1.4.json(9명 기준선, JS/MDD 표기),
                    us_r1~r3.json(미국 1%·5%·10%), nk225_r1~r3.json(니케이225 1%·5%·10%), amzn_r1~r3.json(아마존 1%·5%·10%), hsi_r1~r3.json(항셍 1%·5%·10%), kospi_r1~r3.json(코스피 1%·5%·10%), gold_r1~r3.json(황금 1%·5%·10%). 엔진(scripts/backtest.py)과 분리
-scenarios/season2/ 시즌2(은퇴자) 시나리오. 공식 s2_<전장>_r1~r3.json 18건 + duel/ 162건. scripts/season2.py --generate-scenarios 가 만든다
+scenarios/season2/ 시즌2(화면 이름 거치식) 시나리오. 공식 s2_<전장>_r1~r3.json 18건 + duel/ 162건. scripts/season2.py --generate-scenarios 가 만든다
+scenarios/season2_research/ 거치식 연구용 11명 s2r_<전장>_r1~r3.json 18건(v2.0). scripts/season2_research.py --generate-scenarios 가 만든다
 results/           실행 결과. 실행마다 새 폴더/파일로 추가하고 덮어쓰지 않는다.
   season2/         시즌2 결과(공식 backtest_s2_*, 대결 duel/backtest_s2_duel_*). 시즌1 결과 폴더와 섞지 않는다
+  season2_research/ 거치식 연구용 11명 결과(backtest_s2r_*, v2.0 대시보드용). monthly_records.csv 는 올리지 않는다
   backtest_<시나리오>_<RUN_ID>/   백테스트 결과: run.json(입력·엔진·시나리오·결과 SHA-256, 파산자, 가정),
                    scenario.json(실행에 쓴 시나리오 사본), summary.csv(순위표), monthly_records.csv(월별 기록)
                    monthly_records.csv 는 **업로드하지 않는다**(2026-11-29 PM 결정, .gitignore). 이 컴퓨터에만 있다
@@ -303,7 +306,7 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 순위는 6명 안에서 기존 규칙(생존자 최종 순자산 내림차순 → 파산자 늦게 파산한 순, 같으면 같은 순위)으로 1~6위를 다시 매긴다. `check_public`이 6명 구성과 순위 규칙을 확인한다.
    - 엔진·시나리오·`results/`·11명 연구용 대시보드(`docs/index.html`)는 바꾸지 않는다. 16번 결정의 공개 범위(act·mix·nw·ranking)는 그대로이고, 공개 대상에서 유연JS·눈치가백단이 빠지면서 정크 스프레드를 대략 되돌려 알 수 있던 경로(16·18번 참고)는 게임에서 없어진다(대시보드 순자산 차트는 그대로).
    - 전수 검증은 `tests/test_build_game.py`의 `PublishedGameTest`(6전장 × 27경로 × 6명 = 972쌍, 347,328 참가자-개월)가 한다. 순위는 공개 순위표(`summary.csv`)와, 월별 순자산·대략 포지션은 월별 기록이 있는 작업 컴퓨터에서 `monthly_records.csv`와 따로 계산해 대조한다.
-24. **시즌2 「은퇴자·인출기」 기획안 B**(2026-12-11, PM [SPEC-APPROVED], `reports/2026-12-11_season2_retiree_B.md`). 시즌1은 한 글자도 바꾸지 않고 따로 붙인다.
+24. **시즌2 「은퇴자·인출기」 기획안 B**(v2.0부터 화면 이름 **거치식**, 시즌1은 **적립식**, 25번 결정)(2026-12-11, PM [SPEC-APPROVED], `reports/2026-12-11_season2_retiree_B.md`). 시즌1은 한 글자도 바꾸지 않고 따로 붙인다.
    - 엔진 `scripts/season2.py`(s2-1.0, 규칙 `season2-B`)는 시즌1 엔진의 함수(목표 rr·순위 등)를 읽기만 한다. 순혈 6용사(성실·신중·용기·인내MDD·절제MDD·유연MDD)만 뛴다.
    - 시작 100,000 = 투자계좌 85,000(현금) + 비상금 버킷 15,000(RR·리밸런싱·담보 제외), 매달 생활비 250. 첫 달은 수익·이자 없이 인출부터.
      손실월(계좌가 지난달 거래 후보다 줄어든 달)은 버킷부터, 아니면 계좌(현금 → 주식)부터 인출. 생활비용 새 빚·버킷 재충전 없음.
@@ -312,6 +315,14 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
    - 가격: 확정 `monthly.csv`가 없는 컴퓨터에서는 `data/local/season2_prices/`의 검증 가격 CSV를 `--prices-dir`로 쓴다(`run.json`의 `input.data_source = price_csv`). 이 CSV로 시즌1 6용사를 다시 계산하면 공식 108행·대결 972행이 글자까지 같다(`scripts/season2_prices.py --check-season1 --duel`).
    - 게임(`docs/game.html`)은 시즌1/시즌2 전환 버튼을 두고, 시즌1 자료 뒤에 `season2` 항목만 붙인다(`scripts/season2_game.py`, 공개 범위: 순위·월별 총순자산·버킷·인출 표시·매매 구분·대략 비중). 시즌2 파산 연출에 붉은 화면 번쩍임·흔들림을 쓰지 않는다.
      시즌2 설명에는 투자계좌 청산(투자계좌만 음수이고 총순자산은 양수일 때)을 적고 「강제청산 없음」은 시즌1 설명에만 둔다. 화면의 지연 작업은 `later()`·`every()`로만 걸고, 단계 이동·새 판·시즌 전환 때 `cancelPending()`으로 모두 무효로 한다(Dot QA-FAIL 1차, 2026-12-11).
+25. **v2.0: 화면 명칭 「적립식 / 거치식」과 거치식 연구용 11명 대시보드**(2026-12-12, PM 지시, `reports/2026-12-12_v2.0_update.md`).
+   - 사용자에게 보이는 이름: 시즌1(사회초년생) → **적립식**, 시즌2(은퇴자) → **거치식**. 게임·대시보드 화면 글자, 버튼, 안내 문구를 이 이름으로 쓴다.
+     내부 이름(`scripts/season2*.py`, `results/season2/`, `scenarios/season2/`, 게임 자료의 `season2` 항목, `SEASON` 변수·저장 키)은 호환을 위해 그대로 둔다.
+   - 게임(`docs/game.html`)과 대시보드(`docs/index.html`)는 모두 **v2.0**이다. 게임 플레이어블 로스터는 순혈 6용사 그대로이고, 게임 내장 자료(`rr-game`)는 v1.1과 글자 하나 다르지 않다(`tests/test_build_game.py` `GameV2NamingTest`가 SHA-256으로 확인).
+   - 대시보드에 「적립식 / 거치식」 전환 단추를 두고 거치식 연구용 11명 × 6전장 × 3금리환경(18건)을 싣는다. 적립식 내장 자료는 v1.7 대시보드의 글자 그대로이고 그 뒤에 `decum` 항목 하나만 붙는다(`--reskin`, 이번 작업에 한해 PM이 `docs/index.html` 무변화 잠금을 풀었다).
+   - 거치식 연구용 11명: 조건은 같은 금리의 거치식 공식 시나리오(초기 100,000, 연 3% 정액 인출 250, 비상금 버킷 60개월 치 15,000, 규칙 season2-B), 참가자는 같은 전장·금리의 적립식 공식 시나리오 11명(v1.7)이다. 엔진은 `scripts/season2.py`(s2-1.0)를 그대로 부른다.
+     입력은 Dot 검증 완전판 CSV(`data/local/v2_inputs/`, 커밋 금지)다. 이 입력으로 적립식 공식 18건 198행이 `summary.csv` 전 열까지 같고, 11명 중 순혈 6용사만 꺼내 다시 순위를 매기면 거치식 공식 18건 `summary.csv`와 바이트까지 같다.
+   - 검산 기준: Dot [SPEC-APPROVED] 거치식 11명 × 18경기 기준표(`tests/fixtures/season2_research_matrix.json`, 198칸 + 1위 18건) 완전 일치.
 
 ## 5. 작업 원칙
 
@@ -345,7 +356,9 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 시나리오에 적힌 확정 실행의 `monthly.csv`만 읽고, 그 SHA-256을 매니페스트와 대조한다(다르면 멈춤, 종료 코드 1).
   - v1.7 엔진은 차입·저축 연이율(0 이상의 유한한 수), 구간별 금리(`rate_schedule`), 결과 상위 폴더 지정(`--results-dir`), 다중 전장(`SP500TR`·`NIKKEI225`·`AMZN`·`HSI`·`KOSPI`·`GOLD`), 일별 `sp500tr.csv` 기반 `sp500_alignment`(`same_session`·`prior_nyse_close`) 낙폭 이차함수 신호(`sp500_mdd_quadratic`, 재현 시 `sp500_signal_file`·`sp500_signal_sha256`·`sp500_alignment` 검증, 예전 v1.5·v1.6 `--reproduce` 호환 유지), 그리고 `눈치가백단`(정크 스프레드 추세 추종 −50%~+30%, 절제형)을 지원하며, 핵심 시뮬레이션 수식은 v1.0/v1.2와 동일하다. 거래비용·세금·초기 자산은 0만 받는다(미지원 값·음수·비유한 값이면 멈춤). 결과 폴더가 이미 있으면 덮어쓰지 않고 멈춘다.
   - 공식 v1.0 실험: Reviewer 검증 통과(`reports/2026-11-30_backtest_engine_v1.0_review.md`) 뒤 2026-11-29에 실행 → `results/backtest_v1.0_20261129T081320Z/`(파산자 없음, v1.2/v1.4/v1.5/v1.6/v1.7 엔진에서도 재현 확인 일치). 보고서 `reports/2026-11-29_backtest_v1.0_official_run.md`.
-- **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html`
+- **"대시보드 갱신해줘"** → `python3 scripts/build_dashboard.py` → `docs/index.html` (대시보드 **v2.0**: 「적립식 / 거치식」 전환, PM 결정 25번)
+  - 적립식 자료를 그대로 두고 화면 틀과 거치식 자료만 다시 넣을 때 → `python3 scripts/build_dashboard.py --reskin docs/index.html` (기존 파일의 적립식 내장 자료를 글자 그대로 두고 뒤에 `decum` 항목만 새로 붙인다. 적립식 월별 기록이 없는 컴퓨터에서도 된다)
+  - 거치식: `results/season2_research/backtest_s2r_*/`(최신 18건)를 읽는다. 순위표 열은 최종 총순자산·비상금 잔액·받은 생활비·CAGR·MDD·평균 실제 RR(뒤 셋은 월별 기록이 있어야 채워진다), 파산·실질 고갈 표시, 전장 소감 키는 `거치식:<전장 코드>:<연이율>%`.
   - `results/backtest_*/` 공식 결과(11명 기준 **1%·5%·10% 금리환경만** 포함, 같은 전장·금리환경에 여러 실행이 있으면 최신 실행을 자동 선택, 0% 무이자·v1.0 자동 제외)와 `reports/*pre_simulation_predictions*.md` 사전 예측, 선택적 영구 소감 기본값 `docs/reflections.json`을 자동으로 읽는다. 새 전장·금리환경 결과가 추가되면 다시 실행만 하면 된다.
   - **월별 기록(monthly_records.csv)이 있는 이 컴퓨터에서 실행해야** 순자산·낙폭 추이 차트와 평균 실제 RR·CAGR이 채워진다(없으면 그 부분만 비움).
   - 외부 CDN 없이 내장 Canvas 차트 엔진으로 동작해 오프라인·로컬(`file://`, `python3 -m http.server`)에서도 즉시 열린다. 외부 자원 참조나 `'라운드'`·`'Round'` 표현이 들어가면 빌드가 멈춘다.
@@ -353,16 +366,21 @@ docs/index.html    결과 대시보드(GitHub Pages, /docs 기준). scripts/buil
   - 월별 기록이 있으면 최종 순자산·MDD·개월 수·SHA-256을 `summary.csv`·`run.json`과 대조하고 다르면 멈춘다(종료 코드 1).
   - 화면 용어: 시장·자산 = **전장**(1전장 미국 …), 금리 조건 = **금리환경**(1% 저금리 …).
   - 새 전장의 화면 이름·순서는 `scripts/build_dashboard.py`의 `BATTLEFIELDS`에 한 줄 추가한다. 실행 후 `docs/index.html`을 커밋·푸시한다.
-  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (26건, Node DOM·Canvas·소감 저장/복사 및 실제 `docs/index.html` 6전장 검증 포함)
-- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임은 자체 신호 6명, PM 결정 23번)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 20건, 이 중 `PublishedGameTest` 4건이 실제 `docs/game.html` 972쌍 전수 검증이며 월별 기록 대조 1건은 작업 컴퓨터에서만 돈다)
+  - 시험: `python3 -m unittest tests.test_build_dashboard -v` (34건, Node DOM·Canvas·소감 저장/복사·적립식/거치식 전환 및 실제 `docs/index.html` 6전장 × 적립식·거치식 검증, 적립식 내장 자료 SHA-256 고정 포함)
+- **"게임 갱신해줘"** → `python3 scripts/build_game.py` → `docs/game.html` (`results/duel/backtest_*/` 공식 대결 결과 최신 162건(6전장 × 27경로, 11명 공식 / 게임은 자체 신호 6명, PM 결정 23번)과 로컬 `monthly_records.csv`를 읽어 검산 후 생성, 대결 결과 월별 기록에서 대략적인 포지션(act·mix)을 만든다, 시험: `python3 -m unittest tests.test_build_game -v` 22건, 이 중 `PublishedGameTest` 4건이 실제 `docs/game.html` 972쌍 전수 검증이며 월별 기록 대조 1건은 작업 컴퓨터에서만 돈다)
   - 화면(그림·문구·연출)만 고칠 때 → `python3 scripts/build_game.py --reskin docs/game.html` (기존 페이지의 결과 자료를 한 글자도 바꾸지 않고 템플릿·`scripts/game_assets/` 그림만 다시 입힌다. 월별 기록이 없는 컴퓨터에서도 된다)
-  - **게임 버전**: 현재 **v1.1**(2026-12-10 PM 확정, 기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`). 이전: v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
-- **시즌2(은퇴자) 실행** → `python3 scripts/season2.py --all --prices-dir data/local/season2_prices` (공식 18건 → `results/season2/`, 대결 162건 → `results/season2/duel/`. 한 건만은 `--scenario scenarios/season2/<파일>.json`, 재현은 `--reproduce <결과 폴더>`, 시나리오 다시 쓰기는 `--generate-scenarios`)
+  - **게임 버전**: 현재 **v2.0**(2026-12-12 PM 지시, 화면 명칭 적립식·거치식, 게임 수치는 v1.1과 같음, `reports/2026-12-12_v2.0_update.md`. 기준 커밋은 병합 뒤 이 줄에 적는다). 이전: v1.1(기준 커밋 `d38bfdf`(마지막 패치 포함), `reports/2026-12-10_game_v1.1.md`, `reports/2026-12-10_game_v1.1_era_rename.md`), v1.0(기준 커밋 `ceaa7a8`, `reports/2026-12-10_game_v1.0.md`). 엔진·참가자 규칙 버전(v1.7)과 따로 매긴다. 버전을 올릴 때는 `scripts/game_template.html`의 `<title>`과 제목 옆 `.ver` 표시, 이 줄(버전·기준 커밋)을 함께 고친다.
+- **시즌2(화면 이름 거치식) 실행** → `python3 scripts/season2.py --all --prices-dir data/local/season2_prices` (공식 18건 → `results/season2/`, 대결 162건 → `results/season2/duel/`. 한 건만은 `--scenario scenarios/season2/<파일>.json`, 재현은 `--reproduce <결과 폴더>`, 시나리오 다시 쓰기는 `--generate-scenarios`)
   - 가격 CSV로 시즌1 무변화 대조 → `python3 scripts/season2_prices.py --check-season1 --duel` (공식 108행 + 대결 972행, 종료 코드 0 = 전부 일치)
   - 그 뒤 `python3 scripts/build_game.py --reskin docs/game.html` 로 게임에 시즌2 자료를 다시 붙인다(시즌1 자료는 그대로. 시즌2 월별 기록이 있는 컴퓨터에서 실행)
+- **거치식 연구용 11명(v2.0)** → 완전판 입력을 `data/local/v2_inputs/<ASSET>.csv`(저장소에 올리지 않음)에 두고
+  - 입력 대조: `python3 scripts/season2_research.py --check-season1 --duel`(적립식 공식 198행·대결 1,782행 전 열) · `--check-season2`(거치식 공식 18건·대결 162건 SHA-256)
+  - 월별 기록 복원(로컬 전용): `--restore-records`(최신 공식·대결 결과의 `monthly_records.csv`를 다시 만들어 `run.json` SHA-256과 같을 때만 쓴다)
+  - 실행: `--generate-scenarios` → `--all`(18건 → `results/season2_research/`) → `--check-matrix`(Dot 기준표 대조) · 재현 `--reproduce <결과 폴더>`
+  - 그 뒤 `python3 scripts/build_dashboard.py --reskin docs/index.html`. 시험: `python3 -m unittest tests.test_season2_research -v`(10건, 입력이 있어야 도는 3건 포함)
 - **백테스트 재현 확인** → `python3 scripts/backtest.py --reproduce results/backtest_<시나리오>_<RUN_ID>`
   (결과 폴더의 시나리오 사본으로 다시 계산해 시나리오·입력 `monthly.csv`·재계산·저장본·run.json의 SHA-256 비교)
-- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 26건·대결 게임 20건·시즌2 45건(`tests.test_season2` 31건, `tests.test_season2_game` 14건) 포함 337건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
+- **시험** → `python3 -m unittest discover -s tests -v` (임시 복사본에서 정상·훼손·저장 실패·재실행을 시험, 백테스트 v1.0·v1.3 다중 전장·v1.4 구간별 금리·v1.5 기다려전문가·v1.6 눈치가백단·v1.7 신호 시점 정정·금리 손계산·불변식·공식 결과 재현·니케이225 데이터·아마존 데이터·항셍 데이터·코스피 데이터·황금 데이터·대시보드 34건·대결 게임 22건·시즌2 45건(`tests.test_season2` 31건, `tests.test_season2_game` 14건)·거치식 연구용 11명 10건 포함 357건, 약 5분. 확정 데이터·월별 기록이 없는 컴퓨터에서는 그것이 필요한 시험을 건너뛴다)
 - 핵심 엔진·대시보드·게임 스크립트는 Python 표준 라이브러리만 사용한다(추가 설치 불필요. 단, `scripts/prepare_hsi_data.py`의 HKEX Fact Book PDF 판정 검증에 한해 `pypdf` 사용). 갱신 잠금은 Linux·macOS의 로컬 파일 잠금을 사용한다.
 
 ## 7. 보고서

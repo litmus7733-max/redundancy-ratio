@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""「Redundancy Ratio: 열한 용사」 결과 대시보드 빌드 스크립트.
+"""「Redundancy Ratio: 열한 용사」 결과 대시보드 빌드 스크립트(v2.0: 적립식 · 거치식).
 
 results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 읽어,
 데이터를 JSON으로 내장한 단일 파일 docs/index.html 을 만든다(GitHub Pages용).
@@ -18,9 +18,16 @@ results/ 의 공식 백테스트 결과와 reports/ 의 사전 예측 기록을 
       {"SP500TR:1%": "…", "SP500TR:5%": "…", "NIKKEI225:10%": "…"}
   화면에서 입력한 소감은 브라우저 localStorage 에 같은 키("rr-reflection:" + 키)로 자동 저장되며,
   저장값이 없거나 비어 있을 때 이 기본값을 보여 준다.
+- 거치식(v2.0): results/season2_research/backtest_s2r_*/ (scripts/season2_research.py 가 만든 연구용 11명,
+  총자산 100,000 · 연 3% 정액 인출 · 비상금 버킷 60개월 치)이 있으면 내장 자료의 "decum" 항목으로 덧붙인다.
+  화면 위쪽 「적립식 / 거치식」 단추로 바꿔 본다. 적립식 항목(나머지 최상위 항목)은 이것과 상관없이 같다.
+  거치식 전장 소감 키는 "거치식:" 을 앞에 붙인다(예 "거치식:SP500TR:1%").
 - results/, scenarios/ 는 읽기만 한다.
 
 사용법: python3 scripts/build_dashboard.py [--out docs/index.html]
+        python3 scripts/build_dashboard.py --reskin docs/index.html
+          (이미 있는 대시보드의 적립식 자료를 글자 하나 바꾸지 않고 그대로 두고, 화면 틀(템플릿)과 거치식 자료만 새로 넣는다.
+           적립식 월별 기록이 없는 컴퓨터에서도 공개 파일의 적립식 수치를 그대로 지킬 수 있다)
 종료 코드: 0 = 성공, 1 = 검산 불일치·입력 오류
 Python 표준 라이브러리만 쓴다.
 """
@@ -58,6 +65,10 @@ DISPLAY_NAME = {"절제B": "절제JS", "절제S": "절제MDD", "인내B": "인�
 RATE_NAMES = {0.01: "저금리", 0.05: "중금리", 0.10: "고금리"}
 FORBIDDEN_WORDS = ("라운드", "Round", "round")   # 화면에 쓰지 않기로 한 표현(PM 용어 규칙)
 REFLECTIONS_FILE = Path("docs") / "reflections.json"   # 저장소 기준 상대 경로
+DASHBOARD_VERSION = "v2.0"
+DECUM_DIR = Path("results") / "season2_research"       # 거치식 연구용 11명 결과(저장소 기준 상대 경로)
+DECUM_PREFIX = "거치식:"                                # 거치식 전장 소감 키 머리
+DECUM_PARTICIPANTS = 11
 
 
 class BuildError(Exception):
@@ -142,9 +153,10 @@ def read_summary(path):
     return out
 
 
-def read_monthly(path):
+def read_monthly(path, before_col="net_worth_before_income"):
     """월별 기록에서 참가자별 순자산·낙폭(노동소득 효과 제외) 흐름과 평균 실제 RR, 시간가중 CAGR을 만든다.
-    낙폭 계산은 scripts/backtest.py 의 max_drawdown 과 같은 방식이다."""
+    낙폭 계산은 scripts/backtest.py 의 max_drawdown 과 같은 방식이다.
+    거치식은 before_col="net_worth_before"(생활비 인출 전 총순자산)로 불러 생활비 인출 효과를 뺀다."""
     by = {}
     with path.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
@@ -162,7 +174,7 @@ def read_monthly(path):
         for r in rows:
             i = pos[r["date"]]
             alive = r["status"] == "alive"
-            before = fnum(r["net_worth_before_income"])
+            before = fnum(r[before_col])
             if prev_final is not None and prev_final > 0:
                 ret = before / prev_final - 1.0
                 index = (index if index is not None else 1.0) * (1.0 + ret)
@@ -347,6 +359,8 @@ def build_data(runs, preds, reflections=None):
     keys = {r["reflection_key"] for r in shown}
     reflections = reflections or {}
     for k in sorted(set(reflections) - keys):
+        if k.startswith(DECUM_PREFIX):        # 거치식 소감은 build_decum 이 따로 싣는다
+            continue
         print(f"경고: {REFLECTIONS_FILE} 의 '{k}' 에 맞는 전장·금리환경이 없어 쓰지 않음", file=sys.stderr)
     return {
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -356,6 +370,153 @@ def build_data(runs, preds, reflections=None):
         "has_monthly": any(r["monthly"] for r in shown),
         "rename_note": "v1.4부터 표기 변경: 절제B→절제JS, 절제S→절제MDD, 인내B→인내JS, 인내S→인내MDD, 유연B→유연JS, 유연S→유연MDD",
     }
+
+
+# ---------------------------------------------------------------- 거치식(연구용 11명)
+
+def read_decum_summary(path):
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    out = []
+    for r in rows:
+        if r["status"] not in ("alive", "bankrupt") or r["drained"] not in ("0", "1"):
+            raise BuildError(f"{path.parent.name}: summary.csv 상태 값 오류({r['participant']})")
+        out.append({
+            "rank": int(r["rank"]), "raw": r["participant"], "name": r["name"], "status": r["status"],
+            "last_date": r["last_date"], "final_nw": fnum(r["final_net_worth"]),
+            "final_bucket": fnum(r["final_bucket"]), "total_paid": fnum(r["total_paid"]),
+            "unpaid": fnum(r["unpaid_living"]), "drained": r["drained"] == "1",
+            "bankrupt_date": r.get("bankrupt_date") or None, "bankrupt_cause": r.get("bankrupt_cause") or None,
+        })
+    return out
+
+
+def load_decum_runs(results_dir):
+    """거치식 연구용 결과(results/season2_research/backtest_s2r_*)를 읽는다. 폴더가 없으면 [].
+    같은 시나리오의 결과가 여럿이면 가장 최근 실행을 싣고 나머지는 개수만 남긴다."""
+    if not results_dir.is_dir():
+        return []
+    by_sid = {}
+    for d in sorted(results_dir.glob("backtest_s2r_*")):
+        need = [d / "run.json", d / "scenario.json", d / "summary.csv"]
+        if not d.is_dir() or not all(p.exists() for p in need):
+            continue
+        run = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        scen = json.loads((d / "scenario.json").read_text(encoding="utf-8"))
+        if run.get("season") != 2 or scen.get("season") != 2 or not run.get("research_version"):
+            raise BuildError(f"{d.name}: 거치식 연구용 결과(run.json season 2·research_version)가 아님")
+        by_sid.setdefault(run.get("scenario_id"), []).append((run.get("created_utc") or "", d, run, scen))
+    runs = []
+    for sid, group in by_sid.items():
+        _, d, run, scen = max(group, key=lambda g: g[0])
+        recorded = run.get("outputs") or {}
+        for name in ("summary.csv", "monthly_records.csv"):
+            p = d / name
+            if name not in recorded and name == "summary.csv":
+                raise BuildError(f"{d.name}: run.json 에 summary.csv SHA-256 기록이 없음")
+            if name in recorded and p.exists() and sha256_file(p) != recorded[name]:
+                raise BuildError(f"{d.name}: {name} 의 SHA-256 이 run.json 기록과 다름")
+        ranking = read_decum_summary(d / "summary.csv")
+        if len(ranking) != DECUM_PARTICIPANTS:
+            raise BuildError(f"{d.name}: 거치식 참가자 {len(ranking)}명 ≠ {DECUM_PARTICIPANTS}명")
+        monthly = None
+        mpath = d / "monthly_records.csv"
+        if mpath.exists():
+            dates, series, stats = read_monthly(mpath, before_col="net_worth_before")
+            months = run.get("input", {}).get("months")
+            if months is not None and len(dates) != int(months):
+                raise BuildError(f"{d.name}: 월별 기록 {len(dates)}개월 ≠ run.json {months}개월")
+            for row in ranking:
+                s = stats.get(row["raw"])
+                if s is None:
+                    raise BuildError(f"{d.name}: 월별 기록에 {row['raw']} 없음")
+                a, b = s["final_nw"], row["final_nw"]
+                if a is None or b is None or abs(a - b) > 1e-9 * max(1.0, abs(b)):
+                    raise BuildError(f"{d.name}: {row['raw']} final_nw 불일치 (월별 {a} vs 순위표 {b})")
+                row["avg_rr"], row["cagr"], row["mdd"] = s["avg_rr"], s["cagr"], s["mdd"]
+            monthly = {"dates": dates, "series": {DISPLAY_NAME.get(k, k): v for k, v in series.items()}}
+        for row in ranking:
+            row["short"] = DISPLAY_NAME.get(row["raw"], row["raw"])
+            for k in ("avg_rr", "cagr", "mdd"):
+                row.setdefault(k, None)
+        asset = scen.get("asset") or run.get("asset")
+        borrow = float(scen.get("borrow_rate", 0) or 0)
+        cash = float(scen.get("cash_rate", 0) or 0)
+        if borrow == 0 and cash == 0:
+            raise BuildError(f"{d.name}: 금리 0% 결과는 싣지 않음")
+        runs.append({
+            "folder": f"season2_research/{d.name}", "run_id": run.get("run_id"), "created": run.get("created_utc"),
+            "scenario_id": sid, "rules": run.get("participant_rules_version"),
+            "season2_rules": run.get("season2_rules_version"), "research_version": run.get("research_version"),
+            "engine": run.get("engine_version"), "asset": asset, "borrow_rate": borrow, "cash_rate": cash,
+            "rate_label": rate_label(borrow) + ("" if borrow == cash else f" (저축 {cash*100:g}%)"),
+            "reflection_key": DECUM_PREFIX + reflection_key(asset, borrow, cash),
+            "first_month": run.get("input", {}).get("first_month", "")[:7],
+            "last_month": run.get("input", {}).get("last_month", "")[:7],
+            "scenario_label": scen.get("battlefield_label"), "scenario_era": scen.get("battlefield_era"),
+            "ranking": ranking, "monthly": monthly, "predictions": [], "superseded": len(group) - 1,
+            "_settings": {k: scen.get(k) for k in ("initial_wealth", "withdrawal_rate", "bucket_months",
+                                                   "depletion_threshold")},
+        })
+    return runs
+
+
+def build_decum(runs, reflections=None):
+    """거치식 자료(내장 자료의 "decum" 항목). 결과가 없으면 None."""
+    if not runs:
+        return None
+    settings = {json.dumps(r["_settings"], sort_keys=True) for r in runs}
+    if len(settings) != 1:
+        raise BuildError("거치식 결과의 초기 자산·인출률·비상금·고갈 기준이 서로 다름")
+    st = runs[0]["_settings"]
+    w0, rate, months, thr = (float(st["initial_wealth"]), float(st["withdrawal_rate"]),
+                             int(st["bucket_months"]), float(st["depletion_threshold"]))
+    monthly_w = w0 * rate / 12
+    fields = []
+    for code in sorted({r["asset"] for r in runs}, key=lambda c: (BATTLEFIELDS.get(c, {}).get("order", 99), c)):
+        info = BATTLEFIELDS.get(code, {})
+        sample = next(r for r in runs if r["asset"] == code)
+        label = sample["scenario_label"] or info.get("label") or code
+        order = info.get("order")
+        fields.append({"code": code, "order": order, "title": (f"{order}전장 " if order else "") + label,
+                       "era": sample["scenario_era"] or info.get("era")})
+    shown = [{k: v for k, v in r.items() if k != "_settings"} for r in runs]
+    shown.sort(key=lambda r: (BATTLEFIELDS.get(r["asset"], {}).get("order", 99), r["borrow_rate"]))
+    keys = {r["reflection_key"] for r in shown}
+    reflections = reflections or {}
+    for k in sorted(k for k in set(reflections) - keys if k.startswith(DECUM_PREFIX)):
+        print(f"경고: {REFLECTIONS_FILE} 의 '{k}' 에 맞는 거치식 전장·금리환경이 없어 쓰지 않음", file=sys.stderr)
+    return {
+        "label": "거치식",
+        "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "research_version": shown[0]["research_version"],
+        "settings": {"initial_wealth": w0, "withdrawal_rate": rate, "monthly_withdrawal": monthly_w,
+                     "bucket_months": months, "bucket": monthly_w * months, "drained_below": w0 * thr},
+        "battlefields": fields,
+        "runs": shown,
+        "reflections": {k: v for k, v in reflections.items() if k in keys},
+        "has_monthly": any(r["monthly"] for r in shown),
+    }
+
+
+def attach_decum(data, decum):
+    """적립식 자료 뒤에 "decum" 항목 하나를 붙인 새 dict(적립식 항목의 순서·값은 그대로)."""
+    out = {k: v for k, v in data.items() if k != "decum"}
+    if decum is not None:
+        out["decum"] = decum
+    return out
+
+
+def existing_data(path):
+    """이미 만든 대시보드 파일의 내장 자료(JSON)를 읽는다."""
+    html = path.read_text(encoding="utf-8")
+    m = re.search(r'<script type="application/json" id="rr-data">([\s\S]*?)</script>', html)
+    if not m:
+        raise BuildError(f"{path} 에 내장 자료(rr-data)가 없음")
+    data = json.loads(m.group(1))
+    if not isinstance(data, dict) or not data.get("runs") or not data.get("battlefields"):
+        raise BuildError(f"{path} 의 내장 자료에 적립식 결과가 없음")
+    return data
 
 
 PLACEHOLDER = "__RR_DATA_JSON__"
@@ -397,13 +558,22 @@ def render(data):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="docs/index.html", help="출력 파일(저장소 기준 상대 경로)")
+    ap.add_argument("--reskin", metavar="HTML",
+                    help="이 대시보드 파일의 적립식 자료를 그대로 두고 화면 틀과 거치식 자료만 새로 넣는다(--out 이 없으면 같은 파일에 쓴다)")
     args = ap.parse_args(argv)
+    if args.reskin and "--out" not in (argv if argv is not None else sys.argv[1:]):
+        args.out = args.reskin
     excluded = []
     try:
-        runs = load_runs(ROOT / "results", excluded)
-        preds = load_predictions(ROOT / "reports")
         reflections = load_reflections(ROOT / REFLECTIONS_FILE)
-        data = build_data(runs, preds, reflections)
+        if args.reskin:
+            data = existing_data(ROOT / args.reskin)
+        else:
+            runs = load_runs(ROOT / "results", excluded)
+            preds = load_predictions(ROOT / "reports")
+            data = build_data(runs, preds, reflections)
+        decum = build_decum(load_decum_runs(ROOT / DECUM_DIR), reflections)
+        data = attach_decum(data, decum)
         html = render(data)
     except (BuildError, OSError, ValueError, KeyError) as e:
         print(f"오류: {e}", file=sys.stderr)
@@ -411,11 +581,14 @@ def main(argv=None):
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
-    print(f"생성: {args.out} ({len(html):,} bytes)")
+    print(f"생성: {args.out} ({len(html):,} bytes){' — 적립식 자료는 ' + args.reskin + ' 그대로' if args.reskin else ''}")
     for r in data["runs"]:
         print(f"  {r['asset']:<10} {r['rate_label']:<10} 참가자 {len(r['ranking'])}명 "
               f"월별 {'있음' if r['monthly'] else '없음'}  예측 {len(r['predictions'])}건  "
               f"소감 기본값 {'있음' if r['reflection_key'] in data['reflections'] else '없음'}  ({r['folder']})")
+    for r in (data.get("decum") or {}).get("runs", []):
+        print(f"  거치식 {r['asset']:<10} {r['rate_label']:<10} 참가자 {len(r['ranking'])}명 "
+              f"월별 {'있음' if r['monthly'] else '없음'}  ({r['folder']})")
     for name, reason in excluded:
         print(f"  제외: {name} ({reason})")
     if not data["has_monthly"]:

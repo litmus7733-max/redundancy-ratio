@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 열한 용사</title>
+<title>Redundancy Ratio: 열한 용사 v2.0</title>
 <!-- 외부 파일·CDN·웹 글꼴을 쓰지 않는다. 이 한 파일만으로 오프라인·file://·로컬 서버에서 열린다. -->
 <script>
 /* 오류 안전장치: 어떤 오류가 나도 '불러오는 중' 표시에 멈춰 있지 않고 원인을 화면에 보인다. */
@@ -44,6 +44,8 @@ window.addEventListener("error", function (ev) {
   .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
   h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+  h1 .ver { display: inline-block; vertical-align: middle; font-size: 0.75rem; font-weight: 600; color: var(--muted);
+    background: var(--chip); border-radius: 6px; padding: 1px 7px; margin-left: 6px; }
   .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.95rem; }
   button { font: inherit; cursor: pointer; touch-action: manipulation; }
   .ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px;
@@ -95,6 +97,9 @@ window.addEventListener("error", function (ev) {
   .full { color: var(--muted); font-size: 0.8rem; }
   .badge { display: inline-block; border-radius: 6px; padding: 1px 6px; font-size: 0.75rem; margin-left: 6px; }
   .badge.dead { background: var(--bad); color: #fff; }
+  .badge.drain { background: var(--chip); color: var(--bad); border: 1px solid var(--bad); }
+  /* 적립식 / 거치식 전환 단추 */
+  #modeTabs .tab { font-weight: 600; padding: 7px 18px; }
   /* 차트 */
   .chartbox { display: flex; flex-direction: column; height: 380px; }
   @media (max-width: 600px) { .chartbox { height: 330px; } h1 { font-size: 1.25rem; } .flabel { width: 100%; } }
@@ -151,7 +156,7 @@ window.addEventListener("error", function (ev) {
 <div class="wrap">
   <header>
     <div>
-      <h1>Redundancy Ratio: 열한 용사</h1>
+      <h1>Redundancy Ratio: 열한 용사<span class="ver">v2.0</span></h1>
       <p class="sub">미덕은 그대로 두고 환경을 바꾼다. 순위는 우열이 아니라 그 환경에서 받은 보상의 기록이다.</p>
     </div>
     <button class="ghost" id="themeBtn" type="button" aria-label="화면 밝기 전환">다크</button>
@@ -161,6 +166,7 @@ window.addEventListener("error", function (ev) {
   <noscript><div class="status error">이 대시보드는 브라우저의 자바스크립트가 켜져 있어야 표시된다.</div></noscript>
 
   <section class="filters" aria-label="필터">
+    <div class="frow" id="modeRow" hidden><span class="flabel">방식</span><div class="tabs" id="modeTabs" role="tablist" aria-label="적립식 또는 거치식"></div></div>
     <div class="frow"><span class="flabel">전장</span><div class="tabs" id="fieldTabs" role="tablist" aria-label="전장"></div></div>
     <div class="frow"><span class="flabel">금리환경</span><div class="tabs" id="rateTabs" role="tablist" aria-label="금리환경"></div></div>
     <p class="meta" id="meta"></p>
@@ -179,7 +185,7 @@ window.addEventListener("error", function (ev) {
     <div class="grid two" id="chartSection">
       <section class="card">
         <div class="chead">
-          <div><h2>순자산 추이</h2><p class="desc">용사별 월말 순자산(노동소득 포함)</p></div>
+          <div><h2>순자산 추이</h2><p class="desc" id="nwDesc">용사별 월말 순자산(노동소득 포함)</p></div>
           <div class="seg" role="group" aria-label="세로축 눈금">
             <button type="button" id="linBtn" aria-pressed="true">선형</button>
             <button type="button" id="logBtn" aria-pressed="false">로그</button>
@@ -189,7 +195,7 @@ window.addEventListener("error", function (ev) {
       </section>
       <section class="card">
         <h2>낙폭 추이</h2>
-        <p class="desc">노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률</p>
+        <p class="desc" id="ddDesc">노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률</p>
         <div class="chartbox" id="ddBox"></div>
       </section>
     </div>
@@ -197,7 +203,7 @@ window.addEventListener("error", function (ev) {
     <!-- ③ 최종 순위표 -->
     <section class="card" id="rankSection">
       <h2>최종 순위표</h2>
-      <p class="desc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
+      <p class="desc" id="rankDesc">열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다.</p>
       <div class="tablewrap"><table id="rankTable"></table></div>
     </section>
   </div>
@@ -228,6 +234,21 @@ const DATA = (function () {
   if (!d.reflections || typeof d.reflections !== "object" || Array.isArray(d.reflections)) d.reflections = {};
   return d;
 })();
+/* 거치식(연구용 11명). 자료가 없거나 모양이 틀리면 적립식만 보여 준다(적립식 화면은 영향받지 않는다). */
+const DECUM = (function () {
+  const x = DATA.decum;
+  if (!x || !Array.isArray(x.runs) || !x.runs.length || !Array.isArray(x.battlefields) || !x.battlefields.length) return null;
+  x.runs.forEach(r => {
+    if (!Array.isArray(r.ranking)) throw new Error("거치식 순위표가 빠진 결과: " + r.folder);
+    if (!Array.isArray(r.predictions)) r.predictions = [];
+    if (r.monthly && (!Array.isArray(r.monthly.dates) || !r.monthly.series)) r.monthly = null;
+  });
+  if (!x.reflections || typeof x.reflections !== "object" || Array.isArray(x.reflections)) x.reflections = {};
+  if (!x.settings || typeof x.settings !== "object") x.settings = {};
+  return x;
+})();
+const MODES = { accum: { label: "적립식", dead: "전사" }, decum: { label: "거치식", dead: "파산" } };
+let VIEW = DATA;            // 지금 보고 있는 방식의 자료(적립식 = DATA, 거치식 = DATA.decum)
 
 const VIRTUE_COLORS = {
   "성실": "#4C78A8", "용기": "#E45756", "신중": "#54A24B",
@@ -250,7 +271,9 @@ function fmtNum(v) {
   return fmtInt.format(v).replace(/^-/, "−");
 }
 
-const state = { field: null, rate: null, log: false, sortKey: "rank", sortDir: 1, hidden: {} };
+const state = { mode: "accum", field: null, rate: null, log: false, sortKey: "rank", sortDir: 1, hidden: {} };
+const isDecum = () => state.mode === "decum";
+const deadWord = () => MODES[state.mode].dead;
 const charts = { nw: null, dd: null };
 
 /* 한 구역에서 오류가 나도 나머지 구역은 계속 그린다. */
@@ -283,8 +306,33 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 });
 
 /* ================================================================ 필터 */
-function runsOf(field) { return DATA.runs.filter(r => r.asset === field); }
-function current() { return DATA.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate) || DATA.runs[0]; }
+function runsOf(field) { return VIEW.runs.filter(r => r.asset === field); }
+function current() { return VIEW.runs.find(r => r.asset === state.field && r.borrow_rate === state.rate) || VIEW.runs[0]; }
+
+/* 적립식 ↔ 거치식 전환: 그 방식의 첫 전장·가장 낮은 금리환경, 순위 순으로 다시 연다. */
+function setMode(mode) {
+  if (!MODES[mode] || (mode === "decum" && !DECUM)) return false;
+  if (mode !== state.mode) {
+    state.mode = mode;
+    VIEW = mode === "decum" ? DECUM : DATA;
+    state.field = VIEW.runs[0].asset; state.rate = VIEW.runs[0].borrow_rate;
+    state.sortKey = "rank"; state.sortDir = 1; state.hidden = {};
+    setStored("rr-mode", mode);
+  }
+  safe("바닥글", "footer", renderFooter);
+  renderAll();
+  return true;
+}
+function renderModeTabs() {
+  const row = document.getElementById("modeRow");
+  row.hidden = !DECUM;
+  document.getElementById("modeTabs").innerHTML = DECUM ? Object.keys(MODES).map(k =>
+    `<button class="tab" type="button" role="tab" aria-selected="${k === state.mode}" data-mode="${k}">${MODES[k].label}</button>`).join("") : "";
+}
+document.getElementById("modeTabs").addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-mode]") : null;
+  if (b) setMode(b.getAttribute("data-mode"));
+});
 
 function select(field, rate) {
   if (field !== undefined && field !== null) {
@@ -299,8 +347,9 @@ function select(field, rate) {
 }
 
 function renderTabs() {
+  renderModeTabs();
   const ft = document.getElementById("fieldTabs");
-  ft.innerHTML = DATA.battlefields.map(b =>
+  ft.innerHTML = VIEW.battlefields.map(b =>
     `<button class="tab" type="button" role="tab" aria-selected="${b.code === state.field}" data-field="${esc(b.code)}">` +
     `${esc(b.title)}${b.era ? `<small>${esc(b.era)}</small>` : ""}</button>`).join("");
   const rt = document.getElementById("rateTabs");
@@ -318,19 +367,37 @@ document.getElementById("rateTabs").addEventListener("click", e => {
   if (b) select(null, Number(b.getAttribute("data-rate")));
 });
 
-function fieldOf(run) { return DATA.battlefields.find(b => b.code === run.asset) || { title: run.asset, era: null }; }
+function fieldOf(run) { return VIEW.battlefields.find(b => b.code === run.asset) || { title: run.asset, era: null }; }
 function renderMeta(run) {
   const field = fieldOf(run);
   document.getElementById("meta").textContent =
-    `${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
+    `${isDecum() ? "거치식 · " : ""}${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} · 기간 ${run.first_month} ~ ${run.last_month} · ` +
+    (isDecum() ? `거치식 규칙 ${run.season2_rules} · ` : "") +
     `참가자 규칙 ${run.rules} · 엔진 ${run.engine} · 실행 ${run.run_id}`;
   const notes = [];
+  if (isDecum()) {
+    const st = DECUM.settings;
+    notes.push(`거치식: 총자산 ${fmtInt.format(st.initial_wealth)}에서 시작해 매월 생활비 ${fmtInt.format(st.monthly_withdrawal)}` +
+      `(초기 자산의 연 ${pct(st.withdrawal_rate, 0)})를 정액으로 인출하고, 비상금 버킷 ${fmtInt.format(st.bucket)}` +
+      `(${st.bucket_months}개월 치)을 투자계좌와 따로 둔다. 차입·저축·버킷 금리는 같은 연이율이다. ` +
+      "연구용 11명 결과이며, 게임(docs/game.html)의 거치식은 순혈 6용사만 겨룬다.");
+  }
   if (run.superseded) notes.push(`같은 전장·금리환경의 이전 공식 결과 ${run.superseded}건은 가장 최근 실행으로 대신 표시한다.`);
   if (!run.monthly) notes.push("이 결과의 월별 기록이 빌드에 포함되지 않아 추이 차트와 평균 실제 RR·CAGR이 비어 있다.");
   document.getElementById("notices").innerHTML = notes.map(n => `<div class="notice">${esc(n)}</div>`).join("");
 }
 
 /* ================================================================ 순위표 */
+const DECUM_COLS = [
+  { key: "rank", label: "순위", fmt: r => r.rank },
+  { key: "short", label: "용사", fmt: null },
+  { key: "final_nw", label: "최종 총순자산", fmt: r => r.status === "alive" ? fmtInt.format(r.final_nw) : "—" },
+  { key: "final_bucket", label: "비상금 잔액", fmt: r => isNum(r.final_bucket) ? fmtInt.format(r.final_bucket) : "—" },
+  { key: "total_paid", label: "받은 생활비", fmt: r => isNum(r.total_paid) ? fmtInt.format(r.total_paid) : "—" },
+  { key: "cagr", label: "CAGR", fmt: r => pct(r.cagr) },
+  { key: "mdd", label: "MDD", fmt: r => !isNum(r.mdd) ? "—" : "−" + pct(r.mdd, 1) },
+  { key: "avg_rr", label: "평균 실제 RR", fmt: r => pct(r.avg_rr, 1) },
+];
 const COLS = [
   { key: "rank", label: "순위", fmt: r => r.rank },
   { key: "short", label: "용사", fmt: null },
@@ -360,8 +427,9 @@ function sortedRows(run) {
   });
   return rows;
 }
+function colsOf() { return isDecum() ? DECUM_COLS : COLS; }
 function sortBy(key) {
-  if (!COLS.some(c => c.key === key)) return;
+  if (!colsOf().some(c => c.key === key)) return;
   if (state.sortKey === key) state.sortDir = -state.sortDir;
   else { state.sortKey = key; state.sortDir = (key === "rank" || key === "short" || key === "mdd") ? 1 : -1; }
   safe("순위표", "rankTable", () => renderTable(current()));
@@ -369,11 +437,13 @@ function sortBy(key) {
 function renderTable(run) {
   const rows = sortedRows(run);
   const { sortKey: k, sortDir: d } = state;
-  const head = "<thead><tr>" + COLS.map(c =>
+  const cols = colsOf();
+  const head = "<thead><tr>" + cols.map(c =>
     `<th data-key="${c.key}" tabindex="0" aria-sort="${c.key === k ? (d > 0 ? "ascending" : "descending") : "none"}">${c.label}</th>`).join("") + "</tr></thead>";
-  const body = "<tbody>" + rows.map(r => "<tr>" + COLS.map(c => {
+  const body = "<tbody>" + rows.map(r => "<tr>" + cols.map(c => {
     if (c.key === "short") {
-      const dead = r.status !== "alive" ? `<span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "";
+      const dead = (r.status !== "alive" ? `<span class="badge dead">${deadWord()} ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
+        (r.drained ? `<span class="badge drain">실질 고갈</span>` : "");
       return `<td><span class="who"><span class="swatch${dashedOf(r.short) ? " dash" : ""}" style="border-top-color:${colorOf(r.short)}"></span>` +
         `<span><strong>${esc(r.short)}</strong>${dead}<br><span class="full">${esc(r.name)}</span></span></span></td>`;
     }
@@ -636,7 +706,7 @@ function seriesOf(run, kind) {
     const s = run.monthly.series[r.short];
     let vals = s && Array.isArray(s[kind]) ? s[kind] : [];
     if (kind === "dd") vals = vals.map(v => isNum(v) ? v * 100 : null);
-    return { name: r.short, label: r.short + (r.status !== "alive" ? " (전사)" : ""),
+    return { name: r.short, label: r.short + (r.status !== "alive" ? ` (${deadWord()})` : ""),
              color: colorOf(r.short), dash: dashedOf(r.short), values: vals };
   });
 }
@@ -656,7 +726,7 @@ function renderCharts() {
   safe("순자산 추이 차트", "nwBox", () => {
     charts.nw = new LineChart(document.getElementById("nwBox"), {
       labels, series: seriesOf(run, "nw"), log: state.log,
-      yTitle: state.log ? "순자산 (로그)" : "순자산", tickFmt: fmtNum, tipFmt: v => fmtInt.format(v).replace(/^-/, "−"),
+      yTitle: (isDecum() ? "총순자산" : "순자산") + (state.log ? " (로그)" : ""), tickFmt: fmtNum, tipFmt: v => fmtInt.format(v).replace(/^-/, "−"),
       includeZero: !state.log,
       emptyMsg: state.log ? "로그 눈금에 그릴 양수 값이 없다" : "표시할 값이 없다",
     }, "nw");
@@ -705,7 +775,7 @@ const NOTE_PREFIX = "rr-reflection:";
 const memNotes = {};
 function noteKey(run) { return run.reflection_key || (run.asset + ":" + Math.round(run.borrow_rate * 1e6) / 1e4 + "%"); }
 function noteDefault(run) {
-  const v = DATA.reflections && Object.prototype.hasOwnProperty.call(DATA.reflections, noteKey(run)) ? DATA.reflections[noteKey(run)] : "";
+  const v = VIEW.reflections && Object.prototype.hasOwnProperty.call(VIEW.reflections, noteKey(run)) ? VIEW.reflections[noteKey(run)] : "";
   return typeof v === "string" ? v : "";
 }
 function loadNote(run) {
@@ -736,11 +806,11 @@ function showNoteState(run, src) {
 function noteMarkdown(run, text) {
   const field = fieldOf(run);
   const ranks = run.ranking.slice().sort((a, b) => a.rank - b.rank)
-    .map(r => `${r.rank}위 ${r.short}${r.status !== "alive" ? "(전사)" : ""}`).join(" · ");
+    .map(r => `${r.rank}위 ${r.short}${r.status !== "alive" ? "(" + deadWord() + ")" : ""}`).join(" · ");
   return [
-    `### ${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} — 전장을 마치고 느낀 소감`,
+    `### ${isDecum() ? "거치식 · " : ""}${field.title}${field.era ? " 「" + field.era + "」" : ""} · ${run.rate_label} — 전장을 마치고 느낀 소감`,
     "",
-    `- 기간: ${run.first_month} ~ ${run.last_month} · 참가자 규칙 ${run.rules} · 실행 \`${run.run_id}\``,
+    `- 기간: ${run.first_month} ~ ${run.last_month} · ${isDecum() ? "거치식 규칙 " + run.season2_rules + " · " : ""}참가자 규칙 ${run.rules} · 실행 \`${run.run_id}\``,
     `- 실제 순위: ${ranks}`,
     `- 결과 폴더: \`results/${run.folder}/\` · 소감 키: \`${noteKey(run)}\``,
     "",
@@ -837,11 +907,14 @@ function renderPreds(run) {
       extra.map(p => `<li class="note">${esc(p.text)}</li>`).join("") +
       `</ul><p class="note">출처: ${files.map(esc).join(", ")}</p></div>`;
   });
-  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox wide"><h3>사전 예측</h3><p class="note">이 전장·금리환경에 기록된 사전 예측이 없다.</p></div>`);
+  if (!whoBoxes.length) whoBoxes.push(`<div class="pbox wide"><h3>사전 예측</h3><p class="note">${isDecum()
+    ? "거치식 연구용 결과에는 실험 전에 봉인한 사전 예측 기록이 없다. 실제 결과와 소감만 남긴다."
+    : "이 전장·금리환경에 기록된 사전 예측이 없다."}</p></div>`);
   const actual = run.ranking.slice().sort((a, b) => a.rank - b.rank);
-  const actualBox = `<div class="pbox"><h3>실제 결과 (최종 순자산 순)</h3><ul class="ranklist">` +
+  const actualBox = `<div class="pbox"><h3>실제 결과 (최종 ${isDecum() ? "총순자산" : "순자산"} 순)</h3><ul class="ranklist">` +
     actual.map(r => `<li><span class="no">${esc(r.rank)}.</span><strong>${esc(r.short)}</strong>` +
-      (r.status !== "alive" ? ` <span class="badge dead">전사 ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
+      (r.status !== "alive" ? ` <span class="badge dead">${deadWord()} ${esc((r.bankrupt_date || "").slice(0, 7))}</span>` : "") +
+      (r.drained ? ` <span class="badge drain">실질 고갈</span>` : "") +
       ` <span class="note">${r.status === "alive" ? esc(fmtInt.format(r.final_nw)) : ""}</span></li>`).join("") + `</ul></div>`;
   // 예측 카드 뒤에 '실제 결과 | 전장 소감'이 넓은 화면에서 한 줄로 나란히 온다
   document.getElementById("preds").innerHTML = whoBoxes.join("") + actualBox + reflectBox(run);
@@ -849,15 +922,30 @@ function renderPreds(run) {
 }
 
 /* ================================================================ 전체 */
+const DESCS = {
+  accum: { nw: "용사별 월말 순자산(노동소득 포함)", dd: "노동소득 효과를 뺀 수익률 지수의 고점 대비 하락률",
+           rank: "열 이름을 누르면 정렬된다. 순위는 최종 순자산 기준이며, 전사(파산)한 용사는 생존자 아래에 둔다." },
+  decum: { nw: "용사별 월말 총순자산(투자계좌 + 비상금 버킷, 생활비 인출 후)",
+           dd: "생활비 인출 효과를 뺀 총순자산 수익률 지수의 고점 대비 하락률",
+           rank: "열 이름을 누르면 정렬된다. 순위는 최종 총순자산 기준이며, 파산한 용사는 생존자 아래(늦게 파산한 순)에 둔다." },
+};
+function renderDescs() {
+  const d = DESCS[state.mode];
+  document.getElementById("nwDesc").textContent = d.nw;
+  document.getElementById("ddDesc").textContent = d.dd;
+  document.getElementById("rankDesc").textContent = d.rank;
+}
 function renderAll() {
   const run = current();
   safe("필터", "fieldTabs", renderTabs);
+  safe("구역 설명", null, renderDescs);
   safe("설명", "meta", () => renderMeta(run));
   safe("사전 예측", "preds", () => renderPreds(run));
   safe("차트", "nwBox", renderCharts);
   safe("순위표", "rankTable", () => renderTable(run));
 }
 function renderFooter() {
+  if (isDecum()) return renderDecumFooter();
   document.getElementById("footer").innerHTML = [
     "CAGR: 노동소득 효과를 뺀 월 수익률(소득 투입 전 순자산 ÷ 전월 최종 순자산 − 1)을 누적해 연환산한 시간가중 수익률. 월별 기록이 있어야 계산된다.",
     "IRR: 매월 말 노동소득 −200, 마지막 달 최종 순자산 +로 놓은 연환산 내부수익률(엔진 공식 값). 전사한 용사는 표시하지 않는다.",
@@ -869,12 +957,26 @@ function renderFooter() {
     `생성 ${esc(DATA.generated_utc)} · 원본: results/ 공식 결과, reports/ 사전 예측 기록 · 외부 파일 없이 이 한 파일로 동작`,
   ].map(t => `<p>${t}</p>`).join("");
 }
+function renderDecumFooter() {
+  const st = DECUM.settings;
+  document.getElementById("footer").innerHTML = [
+    "최종 총순자산: 마지막 달 투자계좌 순자산 + 비상금 버킷 잔액. 파산한 용사는 표시하지 않는다(—). 비상금 잔액: 마지막 달(파산한 용사는 파산한 달) 버킷 잔액. 받은 생활비: 실제로 받은 생활비 합계.",
+    "CAGR: 생활비 인출 효과를 뺀 월 수익률(인출 전 총순자산 ÷ 전월 총순자산 − 1)을 누적해 연환산한 시간가중 수익률. MDD: 같은 수익률 지수의 최대 낙폭. 평균 실제 RR: 매월 리밸런싱 직후 실제 RR의 단순 평균. 셋 다 월별 기록이 있어야 계산된다.",
+    `파산: 총순자산(투자계좌 + 버킷)이 인출 전에 0 이하이거나 인출 후 0 이하가 된 달. 실질 고갈: 마지막 달까지 생존했지만 최종 총순자산이 ${esc(fmtInt.format(st.drained_below))}(초기 자산의 20%) 미만.`,
+    "선 색은 용사 계열(성실·용기·신중·절제·인내·유연·기다려전문가·눈치가백단), 점선은 전장 자체 MDD 신호 계열이다. 범례를 누르면 그 용사의 선을 숨기거나 다시 보인다.",
+    esc('전장 소감: 적립식과 따로 이 브라우저(localStorage)에 자동 저장된다. 영구 보관은 docs/reflections.json 에 {"거치식:SP500TR:1%": "소감"} 처럼 "거치식:전장 코드:연이율%" 키로 적고 scripts/build_dashboard.py 를 다시 실행한다.'),
+    "금리환경: 차입 = 저축 = 비상금 버킷 연 1%·5%·10% 고정. 참가자 규칙 v1.7 11명은 적립식 공식 시나리오와 같은 정의다.",
+    `생성 ${esc(DECUM.generated_utc || "")} · 원본: results/season2_research/ 거치식 연구용 결과(${esc(DECUM.research_version || "")}) · 외부 파일 없이 이 한 파일로 동작`,
+  ].map(t => `<p>${t}</p>`).join("");
+}
 
 // 시험·점검용 조작 창구(화면 단추와 같은 함수를 부른다)
-window.RR = { data: DATA, state, select, setLog, sortBy, charts, sortedRows: () => sortedRows(current()),
+window.RR = { data: DATA, state, select, setMode, view: () => VIEW, cols: () => colsOf().map(c => c.key),
+               setLog, sortBy, charts, sortedRows: () => sortedRows(current()),
                note: { key: () => noteKey(current()), load: () => loadNote(current()), markdown: () => noteMarkdown(current(), loadNote(current()).text), copy: copyNote } };
 
-const first = DATA.runs[0];   // 첫 전장의 가장 낮은 금리환경으로 연다
+if (DECUM && getStored("rr-mode") === "decum") { state.mode = "decum"; VIEW = DECUM; }   // 지난번에 보던 방식으로 연다
+const first = VIEW.runs[0];   // 첫 전장의 가장 낮은 금리환경으로 연다
 state.field = first.asset; state.rate = first.borrow_rate;
 safe("바닥글", "footer", renderFooter);
 renderAll();
