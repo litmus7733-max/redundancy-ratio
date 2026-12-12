@@ -1566,15 +1566,33 @@ function makeRace(f) {
         lineEnd[ln.id] = yl;
       } else { cx.fillStyle = ln.col; cx.beginPath(); cx.arc(X(last), yl, 3.5, 0, Math.PI * 2); cx.fill(); }
     });
-    /* 파산 해골(가까이 붙으면 이름표를 한 칸씩 위로). 비교에서 나·컴퓨터 해골은 자기 선 끝 높이 */
-    var placed = [];
-    HEROES.forEach(function (h) {
-      var bj = R.stats[h.id].bj; if (bj < 0 || bj > i) return;
-      var x = X(bj), y0 = h.id in lineEnd ? lineEnd[h.id] : Y(IDX[bj]), mine = h.id === S.me, cpu = h.id === S.cpu, lift = 0;
-      var y = y0;                                                               /* 가까운 해골끼리는 위로 쌓는다 */
-      placed.forEach(function (q) { if (Math.abs(q.x - x) < 44) y = Math.min(y, q.y - 30); }); placed.push({ x: x, y: y });
-      cx.font = "13px sans-serif"; cx.textAlign = "center"; cx.fillText("💀", x, y - 4);
-      cx.font = "700 10px sans-serif"; cx.fillStyle = mine ? "#4cc3ff" : cpu ? "#ff8a5b" : "#9aa3bd"; cx.fillText(h.id, x, y - 18);
+    /* 파산 해골은 언제나 자기 자리(비교에서 나·컴퓨터는 자기 점선 끝, 나머지는 지수 위)에 둔다.
+       겹치면 이름표만 옮긴다: 위로 한 칸씩, 차트 위로 잘리면 해골 아래로. 나·컴퓨터 이름표가 먼저 자리를 잡는다. */
+    var dead = HEROES.filter(function (h) { var bj = R.stats[h.id].bj; return bj >= 0 && bj <= i; }).map(function (h) {
+      var bj = R.stats[h.id].bj, y0 = h.id in lineEnd ? lineEnd[h.id] : Y(IDX[bj]);
+      return { id: h.id, x: X(bj), ys: Math.max(y0 - 4, 13), pri: h.id === S.me ? 0 : h.id === S.cpu ? 1 : 2 };
+    });
+    function hits(x, ly) {
+      return dead.some(function (q) {
+        return (Math.abs(q.x - x) < 16 && ly > q.ys - 13 && ly - 11 < q.ys + 2) ||                 /* 해골 칸 */
+          (q.ly != null && Math.abs(q.x - x) < 44 && Math.abs(q.ly - ly) < 12);                    /* 이름표 칸 */
+      });
+    }
+    dead.slice().sort(function (a, b) { return a.pri - b.pri; }).forEach(function (d) {
+      var ly = d.ys - 14, n = 0;
+      while (hits(d.x, ly) && n++ < 8) ly -= 12;
+      if (ly < 11 || hits(d.x, ly)) { ly = d.ys + 15; n = 0; while (hits(d.x, ly) && n++ < 8) ly += 12; }
+      d.ly = Math.min(Math.max(ly, 11), H - 3);
+    });
+    cx.textAlign = "center";
+    dead.slice().sort(function (a, b) { return b.pri - a.pri; }).forEach(function (d) {
+      if (d.ly < d.ys - 15 || d.ly > d.ys + 16) {                                /* 떨어진 이름표는 가는 줄로 해골에 잇는다 */
+        cx.strokeStyle = "rgba(255,255,255,.3)"; cx.beginPath();
+        if (d.ly < d.ys) { cx.moveTo(d.x, d.ys - 12); cx.lineTo(d.x, d.ly + 2); } else { cx.moveTo(d.x, d.ys + 2); cx.lineTo(d.x, d.ly - 10); }
+        cx.stroke();
+      }
+      cx.font = "13px sans-serif"; cx.fillText("💀", d.x, d.ys);
+      cx.font = "700 10px sans-serif"; cx.fillStyle = d.pri === 0 ? "#4cc3ff" : d.pri === 1 ? "#ff8a5b" : "#9aa3bd"; cx.fillText(d.id, d.x, d.ly);
     });
     /* 현재 점 */
     var cxp = X(i), cyp = Y(IDX[i]);

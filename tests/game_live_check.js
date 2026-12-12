@@ -336,6 +336,51 @@ function talk2() {
   for (let t = 0; t < 200; t++) for (const k of kinds) { const q = ctx.quote("성실", k); assert(s1.some(x => q.includes(x)), q + " " + k + " " + ctx.SEASON); }
   return {replaced: Object.keys(ctx.TALK2["성실"]).sort(), s1Bad: s1.filter(x => bad.test(x)).length};
 }
+// 파산 해골은 자기 자리(비교에서 나·컴퓨터는 자기 점선 끝)에 있고, 겹침은 이름표만 옮긴다. 이름표는 차트 안.
+function skulls() {
+  const chart = byId("chart"), rec = recorder();
+  ctx.window.devicePixelRatio = 1;
+  const faces = {L: 1, M: 3, H: 5}, out = {draws: 0, pairSkulls: 0, off: 0, out: 0, overlap: 0, onSkull: 0};
+  const look = (W, H, mode, field, dice, me, cpu, at, cm) => {
+    Object.assign(chart, {clientWidth: W, clientHeight: H, getContext: () => rec.cx});
+    ctx.SEASON = mode; Object.assign(ctx.S, {field, dice, me, cpu}); ctx.CHART_MODE = cm;
+    const f = ctx.F(), race = ctx.makeRace(f), i = typeof at === "number" ? at : f.dates.indexOf(at);
+    rec.log.length = 0; race.jump(i); race.stop();
+    const ends = [], sk = [], lb = []; let dash = false;
+    for (const x of rec.log) {
+      if (x[0] === "setLineDash" && x[1].length === 2 && x[1][0] === 3 && x[1][1] === 3) dash = true;
+      else if (x[0] === "moveTo" && dash) { ends.push(x[2]); dash = false; }
+      if (x[0] === "fillText" && x[1] === "💀") sk.push({x: x[2], y: x[3]});
+      else if (x[0] === "fillText" && ids.includes(x[1])) lb.push({id: x[1], x: x[2], y: x[3]});
+    }
+    assert.equal(sk.length, lb.length);
+    out.draws++;
+    lb.forEach((l, k) => {
+      const s = sk[k];
+      if (cm === "cmp" && (l.id === me || l.id === cpu)) { out.pairSkulls++; if (!ends.some(y => Math.abs(Math.max(y - 4, 13) - s.y) < 0.02)) out.off++; }
+      if (s.y - 12 < 0 || l.y - 10 < 0 || l.y > H) out.out++;
+      lb.forEach((m, j) => { if (j > k && Math.abs(m.x - l.x) < 30 && Math.abs(m.y - l.y) < 10) out.overlap++; });
+      sk.forEach(q => { if (Math.abs(q.x - l.x) < 10 && l.y > q.y - 12 && l.y - 10 < q.y + 1) out.onSkull++; });
+    });
+    return {ends, sk, lb, i};
+  };
+  // 닷 QA: 적립식 아마존 LLL 용기 대 인내, 첫 10년 건너뛰기 직후
+  ctx.SEASON = 1;
+  const seg0 = ctx.segRange(ctx.FIELDS().find(f => f.code === "AMZN"), 0)[1];
+  const a = look(900, 300, 1, "AMZN", [1, 1, 1], "용기", "인내", seg0, "cmp");
+  const inn = a.lb.findIndex(l => l.id === "인내");
+  out.case1 = {i: a.i, skullOnEnd: a.ends.some(y => Math.abs(y - 4 - a.sk[inn].y) < 0.02), labelGap: +(a.sk[inn].y - a.lb[inn].y).toFixed(2)};
+  // 닷 QA: 375px 거치식 니케이225 LLL 용기 대 유연, 2026-04
+  out.case2 = ["cmp", "idx"].map(cm => { const b = look(335, 230, 2, "NIKKEI225", [1, 1, 1], "용기", "유연", "2026-04", cm); return +Math.min(...b.lb.map(l => l.y - 10)).toFixed(2); });
+  for (const mode of [1, 2]) {
+    ctx.SEASON = mode;
+    for (const f of ctx.FIELDS()) for (const code of ["LLL", "HHH", "LMH"]) for (const me of ids) for (const cpu of ids) if (me !== cpu)
+      for (const at of [ctx.segRange(f, 0)[1], f.dates.length - 1]) for (const cm of ["cmp", "idx"])
+        look(335, 230, mode, f.code, Array.from(code, c => faces[c]), me, cpu, at, cm);
+  }
+  ctx.SEASON = 1; ctx.CHART_MODE = "cmp";
+  return out;
+}
 const replayed = replay();
-const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2()};
+const chart = {lines: chartLines(), draws: chartDraws(), talk2: talk2(), skulls: skulls()};
 console.log(JSON.stringify({result,strips,quotes,replay:replayed,chart}));

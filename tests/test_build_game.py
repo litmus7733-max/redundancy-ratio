@@ -589,6 +589,16 @@ class GameLiveTest(unittest.TestCase):
         self.assertEqual(d["2"]["ticks"][0], "1")
         self.assertEqual(d["stored"], 0)
 
+    def test_skulls_stay_and_labels_fit(self):
+        k = self.data["chart"]["skulls"]
+        # 닷 QA(v2.3 fix1): 아마존 LLL 용기·인내, 첫 10년 직후 인내 해골이 자기 점선 끝, 이름표는 바로 위
+        self.assertEqual(k["case1"], {"i": 115, "skullOnEnd": True, "labelGap": 14})
+        # 375px 거치식 니케이225 LLL 용기·유연 2026-04: 이름표 윗변이 차트 안(비교·지수만)
+        self.assertTrue(all(y >= 0 for y in k["case2"]), k["case2"])
+        # 두 방식·전 전장·LLL/HHH/LMH·30쌍·두 시점·두 보기
+        self.assertEqual((k["draws"], k["pairSkulls"]), (4323, 374))
+        self.assertEqual((k["off"], k["out"], k["overlap"], k["onSkull"]), (0, 0, 0, 0))
+
     def test_retiree_steady_talk(self):
         t = self.data["chart"]["talk2"]
         self.assertEqual(t["replaced"], ["H", "down", "idle", "top", "up"])
