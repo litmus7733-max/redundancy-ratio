@@ -223,7 +223,7 @@ const ctx = {
   hits: [],
 };
 vm.createContext(ctx);
-vm.runInContext("var AUTO = 0, EPOCH = 0, TIMERS = [];\n" + HELPERS, ctx);
+vm.runInContext("var EPOCH = 0, TIMERS = [];\n" + HELPERS, ctx);
 function flush(n) { for (let r = 0; r < n; r++) for (const [h, t] of [...q]) { if (!t.every) q.delete(h); t.f(); } }
 const out = {};
 // 1) 취소하지 않으면 실행된다
@@ -443,6 +443,15 @@ console.log(JSON.stringify([calls,mem.a===original,mem.b===JSON.stringify(S),mem
         flip = _func(self.src, "flipDuel")
         self.assertLess(flip.index("cancelPending()"), flip.index("loadState()"))
 
+    def test_manual_progress_controls(self):
+        source = self.src
+        pick = _func(source, "stage2")
+        self.assertLess(pick.index('data-next="3"'), pick.index('id="heroes"'))
+        self.assertNotIn("autoGo", source)
+        self.assertNotIn("go(3)", _func(source, "cpuPick"))
+        self.assertNotIn("go(4)", _func(source, "runSeg"))
+        self.assertIn('data-next="4"', _func(source, "showRoller"))
+
     def test_preloaded_and_ordinary_segments(self):
         out = self.js("runSeg nextSegment codeOf faceCode segRange", """
 const F=()=>({combos:{},seg_end:[119,239,357]}), save=()=>{}, rollerSay=()=>{};
@@ -453,11 +462,10 @@ function play(dice,raced) {
 }
 const race={setCombo(){},run(a,b,done){log.push([a,b]);done()}};
 function showRoller(){log.push('roller')}
-function autoGo(n){log.push('stage'+n)}
 function presentRate(k,done){log.push(k);done()}
 console.log(JSON.stringify([play([6,1,5],0),play([6],0),play([6,1,5],1),play([],0)]));
 """)
-        chain = [0, [0, 119], 1, [119, 239], 2, [239, 357], "roller", "stage4"]
+        chain = [0, [0, 119], 1, [119, 239], 2, [239, 357], "roller"]
         self.assertEqual(out, [chain, [0, [0, 119], "roller"], chain[2:], ["roller"]])
 
 

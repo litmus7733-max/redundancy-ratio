@@ -249,6 +249,9 @@ function replay() {
     }
     const p = byId("tugLive").querySelector(".tugL").textContent;
     flush();
+    assert.equal(ctx.S.stage, 3);
+    assert.match(byId("roller").innerHTML, /data-next="4"/);
+    byId("main").click({target:{closest: sel => sel === "[data-next]" ? {dataset:{next:"4"}} : null}});
     assert.equal(ctx.S.stage, 4);
     assert(byId("main").innerHTML.includes('class="tugL">' + p + '</b>'));
   }
