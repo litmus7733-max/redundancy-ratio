@@ -514,14 +514,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.4.4: 화면 명칭 적립식·거치식, 버전 v2.4.4. 게임 수치는 main 과 같다."""
+    """v2.5: 화면 명칭 적립식·거치식, 버전 v2.5. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.4</title>", src)
-        self.assertIn('<span class="ver">v2.4.4</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.5</title>", src)
+        self.assertIn('<span class="ver">v2.5</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -543,7 +543,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.4.4", html)
+        self.assertIn("v2.5", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)
@@ -675,6 +675,61 @@ class GameV23TemplateTest(unittest.TestCase):
         head = self.SRC.split("var CHART_MODE")[1].split("function tugHTML(")[0]
         for w in ("setTimeout", "setInterval", "later(", "every(", "setStored", "localStorage"):
             self.assertNotIn(w, head)
+
+
+class GameV25MobileRetireeCardTest(unittest.TestCase):
+    """v2.5: 560px 이하 거치식 카드는 위 세 줄을 적립식 카드와 같게 두고, 비상금 게이지와 생활비 줄을 카드 폭 한 줄로 압축한다."""
+    SRC = (ROOT / "scripts" / "game_template.html").read_text(encoding="utf-8")
+
+    def _block(self, width):
+        start = self.SRC.index("@media (max-width: %dpx) {" % width)
+        depth, i = 0, self.SRC.index("{", start)
+        while True:
+            c = self.SRC[i]
+            depth += c == "{"
+            depth -= c == "}"
+            if depth == 0:
+                return self.SRC[start:i + 1]
+            i += 1
+
+    def test_card_markup_groups_bucket_and_source(self):
+        shell = self.SRC.split("function cardShell(id, who) {")[1].split("var cards = {")[0]
+        self.assertIn('<div class="dfoot"><div class="dbk"><span class="bkl">🛟<span class="bkt"> 비상금</span></span>', shell)
+        self.assertIn('<b class="bkv">0</b></div><div class="dwd"></div></div>', shell)
+        self.assertEqual(shell.count("isS2()"), 1)     # 적립식 카드에는 묶음이 없다
+
+    def test_wide_screens_unchanged(self):
+        # 넓은 화면·561~850px: 묶음은 상자를 만들지 않고, 게이지 높이·카드 간격은 v2.4.4 그대로
+        self.assertIn("  .dfoot { display: contents; }", self.SRC)
+        self.assertIn("  .bkbar i { width: 7px; height: 10px; background: #26304a; }", self.SRC)
+        self.assertIn("  .s2 .duel { row-gap: 18px; margin-bottom: 24px; }", self.SRC)
+        mid = self._block(850)
+        self.assertIn(".s2 .duel { row-gap: 22px; }", mid)
+        self.assertNotIn("dfoot", mid)
+        self.assertNotIn("body.s2 .dcard", mid)
+
+    def test_mobile_retiree_card_compact(self):
+        m = self._block(560)
+        for rule in ("body.s2 .duel { row-gap: 12px; margin-bottom: 0; }",
+                     "body.s2 .dcard { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 11px; row-gap: 2px;",
+                     "body.s2 .dinfo { display: contents; }",
+                     "body.s2 .dpor { grid-column: 1; grid-row: 1 / span 3;",
+                     "body.s2 .dtop, body.s2 .wealth, body.s2 .dsub { grid-column: 2; }",
+                     "body.s2 .dfoot { grid-column: 1 / -1; display: flex;",
+                     "body.s2 .bkbar i { height: 6px; }",
+                     "body.s2 .dwd { flex: 1 1 0; min-width: 0; margin-top: 0; white-space: normal; }",
+                     "body.s2 .event-badge { transform: translate(-50%, 50%);"):
+            self.assertIn(rule, m)
+        # 비상금 글자는 화면에서만 숨기고(읽기 도구에는 남김), 비상금 액수는 그대로 보인다(PM 결정 29번)
+        self.assertIn("body.s2 .bkt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);", m)
+        self.assertNotIn(".bkv", m)
+        # 적립식 카드 규칙(초상화 64px·글자 크기)은 그대로다
+        mid = self._block(850)
+        self.assertIn(".dcard .dpor .por.lg { width: 64px; height: 64px; }", mid)
+        self.assertIn(".dnw { font-size: 1.36rem; }", mid)
+        # 화면 효과·저장·타이머를 늘리지 않는다
+        for w in ("animation", "transition", "setStored", "localStorage"):
+            self.assertNotIn(w, m.split("v2.5 거치식 카드 압축")[1].split(".roller {")[0])
 
 
 if __name__ == "__main__":
