@@ -514,14 +514,14 @@ def _visible(src):
 
 
 class GameV2NamingTest(unittest.TestCase):
-    """v2.4.3: 화면 명칭 적립식·거치식, 버전 v2.4.3. 게임 수치는 main 과 같다."""
+    """v2.4.4: 화면 명칭 적립식·거치식, 버전 v2.4.4. 게임 수치는 main 과 같다."""
     TEMPLATE = ROOT / "scripts" / "game_template.html"
     PAGE = ROOT / "docs" / "game.html"
 
     def test_template_names_and_version(self):
         src = self.TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.3</title>", src)
-        self.assertIn('<span class="ver">v2.4.3</span>', src)
+        self.assertIn("<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.4</title>", src)
+        self.assertIn('<span class="ver">v2.4.4</span>', src)
         self.assertNotIn("v1.1", src)
         self.assertIn('[[1, "적립식"], [2, "거치식"]]', src)
         self.assertIn('<span class="sbadge">거치식</span>', src)
@@ -543,7 +543,7 @@ class GameV2NamingTest(unittest.TestCase):
         html = self.PAGE.read_text(encoding="utf-8")
         m = re.search(r'<script type="application/json" id="rr-game">([\s\S]*?)</script>', html)
         self.assertEqual(hashlib.sha256(m.group(1).encode("utf-8")).hexdigest(), GAME_PAYLOAD_SHA256)
-        self.assertIn("v2.4.3", html)
+        self.assertIn("v2.4.4", html)
         self.assertNotIn("v1.1", html)
         for w in ("라운드", "Round", "사회초년생", "은퇴자"):
             self.assertNotIn(w, html)

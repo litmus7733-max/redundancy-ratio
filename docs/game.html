@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.3</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.4</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -481,7 +481,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.3</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.4</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
@@ -811,7 +811,7 @@ function getStored(k) { try { var v = localStorage.getItem(k); return v === null
 function setStored(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
 var S = null;
 function fresh(keepRecord) {
-  return { stage: 1, max: 1, field: null, me: null, cpu: null, dice: [], lines: [], raced: 0, counted: false,
+  return { stage: 1, max: 1, field: null, me: null, cpu: null, dice: [], lines: [], raced: 0, counted: false, fix: null,
     record: keepRecord && S && S.record ? S.record : { w: 0, l: 0, d: 0 } };
 }
 function storeKey() { return isS2() ? STORE_KEY2 : STORE_KEY; }
@@ -991,16 +991,17 @@ document.getElementById("main").addEventListener("click", function (e) {
     var act = a.dataset.act;
     if (act === "reroll") { pickField(true); go(1); }
     else if (act === "flip") flipDuel();
-    else if (act === "again") { S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.max = 3; save(); go(3); }
+    else if (act === "again") { S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.fix = null; S.max = 3; save(); go(3); }
     else if (act === "new") newDuel();
     return;
   }
   if (CLICK[S.stage]) CLICK[S.stage](e);
 });
-/* 대진과 주사위만 옮기고 전적은 각 방식에 남긴다. */
+/* 대진과 금리 경로만 옮기고 전적은 각 방식에 남긴다. 주사위는 비워 두고 fix 에 지난 판의 눈을 넣는다.
+   그래서 새 방식에서도 구간마다 직접 주사위를 던지고, 그때 지난 판과 같은 눈이 나온다(v2.4.4). */
 function flipDuel() {
   if (!S2 || S.stage !== 4) return;
-  var match = { field: S.field, me: S.me, cpu: S.cpu, dice: S.dice.slice(), lines: S.lines.slice() };
+  var match = { field: S.field, me: S.me, cpu: S.cpu, fix: { dice: S.dice.slice(), lines: S.lines.slice() } };
   save(); cancelPending();
   if (race) { race.stop(); race = null; }
   SEASON = isS2() ? 1 : 2;
@@ -1012,7 +1013,7 @@ function flipDuel() {
 function pickField(force) {
   if (S.field && !force && F()) return;
   var all = FIELDS(), list = all.filter(function (b) { return b.code !== S.field || all.length === 1; });
-  S.field = list[rnd(list.length)].code; S.me = null; S.cpu = null; S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.max = 1; save();
+  S.field = list[rnd(list.length)].code; S.me = null; S.cpu = null; S.dice = []; S.lines = []; S.raced = 0; S.counted = false; S.fix = null; S.max = 1; save();
 }
 
 /* ---------- 1. 전장 소개 ---------- */
@@ -1244,11 +1245,14 @@ function showRoller() {
   }
   var r = segRange(f, k);
   el.innerHTML = '<div class="say"><b>' + (k + 1) + '구간</b>　' + f.dates[r[0]].slice(0, 4) + "–" + f.dates[r[1]].slice(0, 4) +
+    (fixedFace(k) ? '<br><small>지난 판과 같은 금리가 나온다</small>' : "") +
     '</div><button class="btn" type="button" id="rollBtn">🎲 주사위 던지기</button>';
 }
+/* 같은 전장·금리 도전(fix)에서는 k구간 주사위 눈이 정해져 있다. 없으면 0. */
+function fixedFace(k) { return S.fix && S.fix.dice && S.fix.dice[k] ? S.fix.dice[k] : 0; }
 function roll() {
   var btn = document.getElementById("rollBtn"); if (!btn || btn.disabled) return; btn.disabled = true;
-  var n = 1 + rnd(6), t = 0, box = document.querySelector("#slots .slot.on .die"), f = F();
+  var k0 = S.dice.length, n = fixedFace(k0) || 1 + rnd(6), t = 0, box = document.querySelector("#slots .slot.on .die"), f = F();
   document.querySelector("#roller .say").textContent = "데구르르르… 🎲";
   SFX.play("dice");
   every(function (stop) {
@@ -1260,7 +1264,8 @@ function roll() {
     SFX.play("rate" + c);
     S.dice.push(n);
     var k = S.dice.length - 1;
-    S.lines.push(rnd(rateOf(c, n, k).lines.length)); save();
+    var fl = fixedFace(k) && S.fix.lines ? S.fix.lines[k] : null;
+    S.lines.push(typeof fl === "number" ? fl : rnd(rateOf(c, n, k).lines.length)); save();
     rollerSay(k);
     document.getElementById("slots").innerHTML = [0, 1, 2].map(function (j) { return slotHTML(f, j); }).join("");
     if (race) race.redraw();

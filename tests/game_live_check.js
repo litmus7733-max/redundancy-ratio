@@ -230,18 +230,36 @@ checkPriority();
 
 // 실제 반전 재대결과 구간 건너뛰기. 시간만 직접 진행하고 이전 경주의 콜백도 다시 호출한다.
 function replay() {
-  const pending = new Set();
+  const pending = new Set(), ticking = new Set();
   ctx.REDUCED = true;
   ctx.setTimeout = fn => { pending.add(fn); return fn; };
   ctx.clearTimeout = fn => pending.delete(fn);
+  ctx.setInterval = fn => { ticking.add(fn); return fn; };
+  ctx.clearInterval = fn => ticking.delete(fn);
   function flush() {
     for (const fn of [...pending]) { pending.delete(fn); fn(); }
   }
+  // v2.4.4: 같은 전장·금리 도전도 구간마다 주사위 버튼을 눌러야 경주가 시작되고, 지난 판과 같은 눈이 나온다.
+  function pressRoll() {
+    byId("rollBtn").disabled = false;
+    byId("main").click({target:{closest: sel => sel === "#rollBtn" ? {} : null}});
+    for (let i = 0; ticking.size && i < 100; i++) for (const fn of [...ticking]) fn();
+    assert.equal(ticking.size, 0);
+  }
   Object.assign(ctx.S, {stage:4, max:4, raced:3, lines:[0,0,0], counted:true});
+  const path = ctx.S.dice.slice();
+  assert.equal(path.length, 3);
   for (const mode of [1,2]) {
     ctx.flipDuel();
     assert.equal(ctx.SEASON, mode);
     for (let k = 0; k < 3; k++) {
+      flush(); flush();
+      assert(!ctx.race.playing);
+      assert.equal(ctx.S.raced, k);
+      assert.equal(ctx.S.dice.length, k);
+      assert.match(byId("roller").innerHTML, new RegExp((k + 1) + '구간.*지난 판과 같은 금리.*id="rollBtn"'));
+      pressRoll();
+      assert.equal(ctx.S.dice[k], path[k]);
       flush();
       assert(ctx.race.playing);
       ctx.race.finish();
@@ -254,9 +272,12 @@ function replay() {
     byId("main").click({target:{closest: sel => sel === "[data-next]" ? {dataset:{next:"4"}} : null}});
     assert.equal(ctx.S.stage, 4);
     assert(byId("main").innerHTML.includes('class="tugL">' + p + '</b>'));
+    assert.equal(JSON.stringify(ctx.S.dice), JSON.stringify(path));
   }
   ctx.flipDuel();
   flush();
+  assert(!ctx.race.playing);
+  pressRoll(); flush();
   const old = ctx.race, oldFrame = frame;
   byId("seasonSw").click({target:{closest:()=>({dataset:{season:"2"}})}});
   assert.equal(ctx.SEASON,2);
