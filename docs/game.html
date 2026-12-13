@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.2</title>
+<title>Redundancy Ratio: 여섯 용사의 대결 v2.4.3</title>
 <!-- scripts/build_game.py 가 만든다. 직접 고치지 말고 scripts/game_template.html 을 고친 뒤 다시 빌드한다.
      외부 파일·CDN·웹 글꼴·외부 이미지를 쓰지 않는다. 그림은 모두 이 파일 안의 도트 지도로 그리는 인라인 SVG다. -->
 <style>
@@ -148,6 +148,8 @@
   /* 2. 용사 */
   .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
   .pick .heroes { grid-column: 1 / -1; }
+  .lockedPick { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .lockedPick .btn { flex: none; }
   .pickAction { grid-area: 1 / 2; align-self: start; }
   .pickAction .btn { min-width: 168px; }
   .heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }   /* 6명 = 3×2 */
@@ -404,6 +406,8 @@
   @media (max-width: 900px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* 2×3 */
   @media (max-width: 850px) {
     .pick { display: block; }
+    .lockedPick { display: block; margin-bottom: 12px; }
+    .lockedPick .btn { width: 100%; }
     .pickAction { position: sticky; bottom: 0; z-index: 4; margin-top: 8px;
       padding: 10px 0 calc(14px + env(safe-area-inset-bottom, 0px)); background: var(--bg); }
     .pickAction .btn { width: 100%; }
@@ -477,7 +481,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.2</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
+    <div class="logo">⚔️ 여섯 용사의 대결 <span class="ver">v2.4.3</span><small>Redundancy Ratio · 주사위가 금리를 정한다</small></div>
     <div class="toplinks">
       <span class="seasons" id="seasonSw" role="group" aria-label="적립식 또는 거치식 선택"></span>
       <span class="tally" id="tally"></span>
@@ -949,7 +953,7 @@ document.getElementById("steps").addEventListener("click", function (e) {
 document.getElementById("resetBtn").addEventListener("click", function () { newDuel(); });
 function newDuel() { S = fresh(true); save(); go(1); }
 
-var race = null, CLICK = {}, AUTO = 0;
+var race = null, CLICK = {};
 /* 지연 작업(타이머)은 모두 later()·every() 로 건다. 단계 이동·새 판·시즌 전환 때 cancelPending() 이 EPOCH 를 올리고 걸려 있던
    타이머를 모두 지운다. 지우기 전에 이미 실행 순서에 들어간 콜백도 EPOCH 가 다르면 아무것도 하지 않는다.
    그래서 이전 화면·이전 시즌에서 건 컴퓨터 용사 뽑기·주사위·컷인이 새 상태(S)를 바꾸지 못한다. */
@@ -967,13 +971,11 @@ function every(fn, ms) {
   TIMERS.push(h); return h;
 }
 function cancelPending() {
-  EPOCH++; AUTO++;
+  EPOCH++;
   TIMERS.forEach(function (h) { clearTimeout(h); clearInterval(h); }); TIMERS = [];
   var L = fxLayer(); if (L) L.innerHTML = "";
   var w = document.querySelector(".wrap"); if (w) w.classList.remove("shake", "shake2");
 }
-/* 잠깐 보여 준 뒤 다음 단계로 저절로 넘어간다. 그 사이 다른 단계로 가면 취소된다. */
-function autoGo(n, ms, from) { var tok = ++AUTO; later(function () { if (tok === AUTO && S.stage === from) go(n); }, ms); }
 function go(n) {
   cancelPending();
   if (race) { race.stop(); race = null; }
@@ -1053,10 +1055,10 @@ function lockLabel(id) {
 }
 function stage2() {
   var locked = !!S.cpu;
-  return (locked ? "" : '<div class="pick"><div>') +
+  return (locked ? '<div class="lockedPick"><div>' : '<div class="pick"><div>') +
     '<h2>2. 용사 선택</h2><p class="lead">' + (locked ? "대진이 정해졌다. 물러설 곳은 없다." : "먼저 한 명을 고르면 컴퓨터가 남은 용사 중 한 명을 고른다.") + "</p>" +
-    (locked ? "" : "</div>") +
-    (locked ? vsHTML() : "") +
+    "</div>" +
+    (locked ? '<button class="btn" type="button" data-next="3">주사위 던지러 가기 →</button></div>' + vsHTML() : "") +
     '<div class="heroes" id="heroes">' + HEROES.map(function (h) {
       var l = h.lo - 50, w = h.hi - h.lo, cls   /* 막대 눈금: 주식 50~150%, 가운데 = 100% */ = h.id === S.me ? " me" : h.id === S.cpu ? " cpu" : "";
       return '<button type="button" class="hero' + cls + '" data-h="' + h.id + '"' + (locked ? " disabled" : "") + ">" +
@@ -1065,7 +1067,7 @@ function stage2() {
         "<p>" + heroDesc(h) + '</p><div class="mini">주식 비중 ' + (h.lo === h.hi ? h.lo + "% 고정" : h.lo + "~" + h.hi + "%") + '</div><div class="range"><span class="mid"></span>' +
         '<span class="fill" style="left:' + l + "%;width:" + w + "%;background:" + h.col + '"></span></div></button>';
     }).join("") + "</div>" +
-    (locked ? '<div class="cta"><button class="btn" type="button" data-next="3">주사위 던지러 가기 →</button></div>'
+    (locked ? ""
       : '<div class="pickAction"><button class="btn" type="button" id="lockBtn"' + (S.me ? "" : " disabled") + ">" + lockLabel(S.me) + "</button></div></div>");
 }
 function vsHTML() {
@@ -1103,8 +1105,7 @@ function cpuPick() {
     SFX.play(k < steps ? "tick" : "select");
     if (k++ < steps) { later(spin, 60 + k * 10); return; }
     S.cpu = pick; S.max = 3; save(); go(2);
-    var note = document.querySelector("#main .lead"); if (note) note.textContent = "대진이 정해졌다. 곧 주사위 화면으로 넘어간다…";
-    autoGo(3, 1800, 2);
+    document.querySelector("#main [data-next=\"3\"]").focus({preventScroll:true});
   })();
 }
 
@@ -1302,7 +1303,6 @@ function runSeg(k) {
     S.raced = k + 1; save();
     if (S.raced < 3) { nextSegment(); return; }
     showRoller();
-    autoGo(4, 2200, 3);
   });
 }
 
