@@ -230,18 +230,38 @@ checkPriority();
 
 // 실제 반전 재대결과 구간 건너뛰기. 시간만 직접 진행하고 이전 경주의 콜백도 다시 호출한다.
 function replay() {
-  const pending = new Set();
+  const pending = new Set(), ticking = new Set();
   ctx.REDUCED = true;
   ctx.setTimeout = fn => { pending.add(fn); return fn; };
   ctx.clearTimeout = fn => pending.delete(fn);
+  ctx.setInterval = fn => { ticking.add(fn); return fn; };
+  ctx.clearInterval = fn => ticking.delete(fn);
   function flush() {
     for (const fn of [...pending]) { pending.delete(fn); fn(); }
   }
+  // v2.4.4 같은 전장 도전: 전장·대진만 같고, 구간마다 주사위 버튼을 눌러 새로 굴려야 경주가 시작된다.
+  function pressRoll() {
+    byId("rollBtn").disabled = false;
+    byId("main").click({target:{closest: sel => sel === "#rollBtn" ? {} : null}});
+    for (let i = 0; ticking.size && i < 100; i++) for (const fn of [...ticking]) fn();
+    assert.equal(ticking.size, 0);
+  }
   Object.assign(ctx.S, {stage:4, max:4, raced:3, lines:[0,0,0], counted:true});
+  const match = JSON.stringify([ctx.S.field, ctx.S.me, ctx.S.cpu]);
   for (const mode of [1,2]) {
     ctx.flipDuel();
     assert.equal(ctx.SEASON, mode);
+    assert.equal(JSON.stringify([ctx.S.field, ctx.S.me, ctx.S.cpu]), match);
+    assert.equal(ctx.S.dice.length, 0);
     for (let k = 0; k < 3; k++) {
+      flush(); flush();
+      assert(!ctx.race.playing);
+      assert.equal(ctx.S.raced, k);
+      assert.equal(ctx.S.dice.length, k);
+      assert.match(byId("roller").innerHTML, new RegExp((k + 1) + '구간.*id="rollBtn"'));
+      pressRoll();
+      assert.equal(ctx.S.dice.length, k + 1);
+      assert(ctx.S.dice[k] >= 1 && ctx.S.dice[k] <= 6);
       flush();
       assert(ctx.race.playing);
       ctx.race.finish();
@@ -257,6 +277,8 @@ function replay() {
   }
   ctx.flipDuel();
   flush();
+  assert(!ctx.race.playing);
+  pressRoll(); flush();
   const old = ctx.race, oldFrame = frame;
   byId("seasonSw").click({target:{closest:()=>({dataset:{season:"2"}})}});
   assert.equal(ctx.SEASON,2);

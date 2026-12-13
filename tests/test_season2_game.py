@@ -438,8 +438,11 @@ console.log(JSON.stringify([calls,mem.a===original,mem.b===JSON.stringify(S),mem
 """)
         calls, source, target, mode, race, state = out
         self.assertEqual((calls, source, target, mode, race), (["cancel", "stop", "boot"], True, True, "2", None))
-        self.assertEqual(state, dict(field="NIKKEI225", me="용기", cpu="성실", lines=[2, 0, 1], dice=[6, 1, 5],
+        # v2.4.4 같은 전장 도전: 전장과 대진만 옮기고 주사위는 비운다. 새 방식에서 구간마다 새로 굴린다.
+        self.assertEqual(state, dict(field="NIKKEI225", me="용기", cpu="성실", lines=[], dice=[],
                                      stage=3, max=3, raced=0, counted=False, record=dict(w=0, l=2, d=0)))
+        self.assertIn("🔁 같은 전장으로 ", self.src)
+        self.assertNotIn("같은 전장·금리", self.src)
         flip = _func(self.src, "flipDuel")
         self.assertLess(flip.index("cancelPending()"), flip.index("loadState()"))
 
