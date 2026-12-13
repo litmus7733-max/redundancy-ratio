@@ -438,10 +438,11 @@ console.log(JSON.stringify([calls,mem.a===original,mem.b===JSON.stringify(S),mem
 """)
         calls, source, target, mode, race, state = out
         self.assertEqual((calls, source, target, mode, race), (["cancel", "stop", "boot"], True, True, "2", None))
-        # v2.4.4: 주사위는 비워 두고 지난 판의 눈은 fix 에만 둔다. 그래서 새 방식에서도 구간마다 직접 던진다.
+        # v2.4.4 같은 전장 도전: 전장과 대진만 옮기고 주사위는 비운다. 새 방식에서 구간마다 새로 굴린다.
         self.assertEqual(state, dict(field="NIKKEI225", me="용기", cpu="성실", lines=[], dice=[],
-                                     fix=dict(dice=[6, 1, 5], lines=[2, 0, 1]),
                                      stage=3, max=3, raced=0, counted=False, record=dict(w=0, l=2, d=0)))
+        self.assertIn("🔁 같은 전장으로 ", self.src)
+        self.assertNotIn("같은 전장·금리", self.src)
         flip = _func(self.src, "flipDuel")
         self.assertLess(flip.index("cancelPending()"), flip.index("loadState()"))
 
@@ -453,42 +454,6 @@ console.log(JSON.stringify([calls,mem.a===original,mem.b===JSON.stringify(S),mem
         self.assertNotIn("go(3)", _func(source, "cpuPick"))
         self.assertNotIn("go(4)", _func(source, "runSeg"))
         self.assertIn('data-next="4"', _func(source, "showRoller"))
-
-    def test_flip_waits_for_each_roll_with_fixed_faces(self):
-        """v2.4.4: 같은 전장·금리 도전은 주사위 버튼을 누를 때까지 기다리고, 누르면 지난 판의 눈과 대사가 나온다."""
-        out = self.js("fixedFace roll nextSegment showRoller segRange codeOf faceCode", """
-const el = {}, doc = id => (el[id] = el[id] || {hidden:false, innerHTML:'', disabled:false, textContent:''});
-const document = {getElementById: doc, querySelector: () => doc('q')};
-const f = {seg_end:[119,239,357], dates:Array.from({length:358},(_, i)=>String(1997+Math.floor(i/12))+'-01'), combos:{}};
-const F = () => f, save = () => {}, SFX = {play(){}}, dieHTML = () => '', slotHTML = () => '', race = null;
-const rateOf = () => ({lines:['a','b','c']}), rollerSay = () => {};
-let ticks, shown = [], ran = [];
-function every(fn){ ticks = fn; }
-function rnd(){ return 0; }
-function presentRate(k, cb){ shown.push(k); }
-let S = {dice:[], lines:[], raced:0, max:3, fix:{dice:[6,1,5], lines:[2,0,1]}};
-const log = [];
-for (let k = 0; k < 3; k++) {
-  nextSegment();
-  log.push([shown.length, /rollBtn/.test(el.roller.innerHTML), /지난 판과 같은 금리/.test(el.roller.innerHTML)]);
-  el.rollBtn = {disabled:false};
-  roll(); let stop = false; while (!stop) ticks(() => { stop = true; });
-  S.raced = k + 1;
-}
-const fixedLog = [S.dice, S.lines, shown];
-S = {dice:[], lines:[], raced:0, max:3, fix:null}; shown = [];
-nextSegment(); const plain = /지난 판과 같은 금리/.test(el.roller.innerHTML);
-el.rollBtn = {disabled:false}; roll(); let stop2 = false; while (!stop2) ticks(() => { stop2 = true; });
-console.log(JSON.stringify([log, fixedLog, plain, S.dice, S.lines]));
-""")
-        log, fixed, plain, dice, lines = out
-        self.assertEqual(log, [[0, True, True], [1, True, True], [2, True, True]])
-        self.assertEqual(fixed, [[6, 1, 5], [2, 0, 1], [0, 1, 2]])
-        self.assertFalse(plain)
-        self.assertEqual((dice, lines), ([1], [0]))
-        again = self.src[self.src.index('act === "again"'):]
-        self.assertIn("S.fix = null", again[:again.index("\n")])
-        self.assertIn("S.fix = null", _func(self.src, "pickField"))
 
     def test_preloaded_and_ordinary_segments(self):
         out = self.js("runSeg nextSegment codeOf faceCode segRange", """

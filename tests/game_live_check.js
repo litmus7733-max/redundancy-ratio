@@ -239,7 +239,7 @@ function replay() {
   function flush() {
     for (const fn of [...pending]) { pending.delete(fn); fn(); }
   }
-  // v2.4.4: 같은 전장·금리 도전도 구간마다 주사위 버튼을 눌러야 경주가 시작되고, 지난 판과 같은 눈이 나온다.
+  // v2.4.4 같은 전장 도전: 전장·대진만 같고, 구간마다 주사위 버튼을 눌러 새로 굴려야 경주가 시작된다.
   function pressRoll() {
     byId("rollBtn").disabled = false;
     byId("main").click({target:{closest: sel => sel === "#rollBtn" ? {} : null}});
@@ -247,19 +247,21 @@ function replay() {
     assert.equal(ticking.size, 0);
   }
   Object.assign(ctx.S, {stage:4, max:4, raced:3, lines:[0,0,0], counted:true});
-  const path = ctx.S.dice.slice();
-  assert.equal(path.length, 3);
+  const match = JSON.stringify([ctx.S.field, ctx.S.me, ctx.S.cpu]);
   for (const mode of [1,2]) {
     ctx.flipDuel();
     assert.equal(ctx.SEASON, mode);
+    assert.equal(JSON.stringify([ctx.S.field, ctx.S.me, ctx.S.cpu]), match);
+    assert.equal(ctx.S.dice.length, 0);
     for (let k = 0; k < 3; k++) {
       flush(); flush();
       assert(!ctx.race.playing);
       assert.equal(ctx.S.raced, k);
       assert.equal(ctx.S.dice.length, k);
-      assert.match(byId("roller").innerHTML, new RegExp((k + 1) + '구간.*지난 판과 같은 금리.*id="rollBtn"'));
+      assert.match(byId("roller").innerHTML, new RegExp((k + 1) + '구간.*id="rollBtn"'));
       pressRoll();
-      assert.equal(ctx.S.dice[k], path[k]);
+      assert.equal(ctx.S.dice.length, k + 1);
+      assert(ctx.S.dice[k] >= 1 && ctx.S.dice[k] <= 6);
       flush();
       assert(ctx.race.playing);
       ctx.race.finish();
@@ -272,7 +274,6 @@ function replay() {
     byId("main").click({target:{closest: sel => sel === "[data-next]" ? {dataset:{next:"4"}} : null}});
     assert.equal(ctx.S.stage, 4);
     assert(byId("main").innerHTML.includes('class="tugL">' + p + '</b>'));
-    assert.equal(JSON.stringify(ctx.S.dice), JSON.stringify(path));
   }
   ctx.flipDuel();
   flush();
